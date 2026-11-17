@@ -1,0 +1,1 @@
+The MCP tool create_user no longer takes a password: the new user sets it on a one-time link, and the tool returns only the link's expiry.

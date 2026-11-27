@@ -14,6 +14,7 @@ fixes (`bf342250c`) and the clean-up of §9 step 9.
 | GPU-2666 | MCP server as a servlet under `/mcp` | implemented |
 | GPU-2667 | 10 more endpoints via the annotation-based registry | implemented, later **removed** with the whole annotation approach (§9) |
 | GPU-2672, GPU-2674 | follow-ups | open |
+| GPU-2792 | `resolve_url`: live URL → page (not in the contract yet, §6.6) | implemented |
 
 ---
 
@@ -314,7 +315,7 @@ development (release candidate 2)", owner of the specification `ioflair`, of the
 `phase` (`one` or `future`), input/output schemas, and permission metadata, plus transport, auth and
 error-mapping conventions.
 
-`McpContractTest` compares every registered tool (`EXEMPT` is empty) with its contract
+`McpContractTest` compares every registered tool except those in `EXEMPT` (e.g. `resolve_url`, §6.6) with its contract
 entry: tool name, phase (must be `one`), required input members and input property names.
 Descriptions, output schemas and the group/access/permission metadata are **not** compared, and not
 every contract tool has to be registered.
@@ -341,6 +342,7 @@ access and phase are taken from `tools.json`.
 | `constructs` | `create_construct`, `update_construct`, `ensure_construct_category`, `assign_construct_to_nodes`, `add_construct_to_package` | write |
 | `admin` | `list_users`, `list_groups`, `get_group_permissions`, `preview_permission_impact` | read |
 | `admin` | `create_user`, `assign_user_to_group`, `remove_user_from_group` | write |
+| — (not in the contract) | `resolve_url` | read |
 
 **Not implemented** (contract phase `future`): `get_publish_state`, `request_tier2_field_mapping`,
 and the `design` group (`create_template`, `update_template`, `link_template_to_folders`,
@@ -428,13 +430,40 @@ Flow: `Writes.pageInNode` → argument validation → `PageResourceImpl#load(upd
 * `upload_file` accepts a URL source only for hosts in `MCP_UPLOAD_URL_HOSTS` (`util/UrlSources`,
   §5.5); with the default (empty) every URL source is refused.
 
+### 6.6 `resolve_url` (GPU-2792)
+
+Resolves a live URL, as a user sees it in the browser, to the published page (use case: prompts
+captured on the live portal, e.g. by a browser extension, that the agent has to relate to a CMS page).
+It builds on the lookup of `GET /rest/page/search?liveUrl=` (`PageResourceImpl#search`), which only
+compares the exact string `hostname/path/filename` (`CONCAT(path, filename)` of the table `publish`),
+and extends it:
+
+* **Normalization** (`ResolveUrlTool#candidates`): protocol, credentials, default ports (80/443),
+  query and fragment removed, host lower-cased, repeated slashes collapsed; candidates with the
+  percent-decoded path (a `+` stays a `+`), with and without `www.`, and with and without trailing
+  slash / `index.html`. The Editor UI does the `www.` fallback on the client; the REST endpoint does
+  not normalize at all.
+* **Lookup order**: publish path, then `publish.nice_url`, then `publish_alt_url` (each stored with the
+  node's hostname as prefix); only `publish.active = 1`. Within one kind, the first candidate wins;
+  ties by node ID, then page ID. `nodeId` restricts the search to one node (channel).
+* The page is loaded with `PageResourceImpl#load` through `RestPermissions.guard` (view permission,
+  no lock), as in `get_page`, and returned as `PageInfo`.
+* **No match is not an error**: the result is `{found: false, tried: [...]}`.
+
+Limits: only published pages are found, and only under the hostname configured on their node. A portal
+that serves the pages under a different domain or path scheme (e.g. headless delivery from Mesh with
+its own routing) is not resolved; that would need a mapping of portal hosts to nodes.
+
+The tool is not in the vendored contract `tools.json` and is therefore listed in
+`McpContractTest.EXEMPT` until the specification is extended.
+
 ---
 
 ## 7. Tests
 
 ### 7.1 Test classes
 
-* **Unit tests, no DB** (73 classes under `cms-core/src/test/java/com/gentics/contentnode/mcp/`):
+* **Unit tests, no DB** (74 classes under `cms-core/src/test/java/com/gentics/contentnode/mcp/`):
   one test class per tool under `tools/`, plus `AbstractMcpToolTest`, `McpToolsTest`,
   `McpContractTest` (§5.6), `McpArgsTest`, `McpSchemasTest`, `auth/*`, `model/{ModelJsonSchemaTest,
   ObjectRefTest, ProblemTest, TagInfoTest}`, `util/*`. Helpers: `tools/ToolAssertions`,

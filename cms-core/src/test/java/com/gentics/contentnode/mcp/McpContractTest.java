@@ -30,9 +30,11 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
  */
 public class McpContractTest {
 	/**
-	 * Registered tools not compared with the contract. The task tools wait for the contract addendum.
+	 * Registered tools not compared with the contract. The task tools wait for the contract addendum; resolve_url
+	 * (GPU-2792, live URL to page for the frontend prompt capture) waits for its addition to the specification.
 	 */
 	private static final Set<String> EXEMPT = Set.of("list_tasks", "create_task", "update_task", "delete_task",
+		"resolve_url",
 		// the contract dropped its password (rc.7); the change is on f-gpu-2776-mcp-create-user, remove once merged
 		"create_user");
 

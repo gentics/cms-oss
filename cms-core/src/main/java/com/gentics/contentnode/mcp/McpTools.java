@@ -57,6 +57,7 @@ import com.gentics.contentnode.mcp.tools.PublishPageTool;
 import com.gentics.contentnode.mcp.tools.RemoveUserFromGroupTool;
 import com.gentics.contentnode.mcp.tools.RenderPreviewTool;
 import com.gentics.contentnode.mcp.tools.ResolveBranchObjectTool;
+import com.gentics.contentnode.mcp.tools.ResolveUrlTool;
 import com.gentics.contentnode.mcp.tools.RestorePageVersionTool;
 import com.gentics.contentnode.mcp.tools.TakeOfflineTool;
 import com.gentics.contentnode.mcp.tools.TranslatePageTool;
@@ -118,7 +119,8 @@ public final class McpTools {
 			new AddConstructToPackageTool(), new ListUsersTool(), new ListGroupsTool(),
 			new GetGroupPermissionsTool(), new CreateUserTool(), new AssignUserToGroupTool(),
 			new RemoveUserFromGroupTool(), new PreviewPermissionImpactTool(), new CreateFolderTool(),
-			new ListTasksTool(), new CreateTaskTool(), new UpdateTaskTool(), new DeleteTaskTool());
+			new ListTasksTool(), new CreateTaskTool(), new UpdateTaskTool(), new DeleteTaskTool(),
+			new ResolveUrlTool());
 
 	/**
 	 * Static class, no instances

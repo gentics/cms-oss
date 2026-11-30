@@ -737,6 +737,7 @@ describe('InteractionCard, a construct request', () => {
         name: { en: 'Terms change table' },
         parts: [{ keyword: 'heading', name: { en: 'Heading' }, type_id: 1, editable: true, mandatory: false, hidden: false }],
         template: '<table>{{cms.tag.parts.heading}}</table>',
+        can_create: true,
     };
 
     // The CMS answers `POST /rest/task` with `task` (or `taskStatus`), GenAIx the answer.

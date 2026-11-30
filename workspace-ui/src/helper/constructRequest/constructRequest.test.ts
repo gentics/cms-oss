@@ -19,6 +19,7 @@ const draft: ConstructDraftPart = {
         { keyword: 'label_old', name: { en: 'Column title old' }, type_id: 1, editable: true, mandatory: false, hidden: false, default: 'Old terms' },
     ],
     template: '<table>{{cms.tag.parts.heading}}</table>',
+    can_create: true,
 };
 
 function request(overrides: Partial<Interaction> = {}): Interaction {

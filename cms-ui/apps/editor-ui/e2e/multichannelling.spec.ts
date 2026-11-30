@@ -4,6 +4,7 @@ import {
     BackgroundJobResponse,
     Page as CMSPage,
     Feature,
+    Folder,
     GcmsPermission,
     LocalizationType,
     Node,
@@ -17,25 +18,28 @@ import {
     Template,
     Variant,
 } from '@gentics/cms-models';
+import { cloneWithSymbols } from '@gentics/common';
 import {
     BASIC_TEMPLATE_ID,
-    URL_TEMPLATE_ID,
     clickModalAction,
+    CONSTRUCT_CATEGORY_TESTS,
+    CONSTRUCT_TEST_PAGE_URL,
     EntityImporter,
     findTableAction,
     findTableRowById,
+    FOLDER_C,
+    FOLDER_C_A,
     GroupImportData,
     IMPORT_ID,
     IMPORT_TYPE,
     IMPORT_TYPE_GROUP,
     IMPORT_TYPE_NODE,
     IMPORT_TYPE_USER,
-    ITEM_TYPE_FOLDER,
     isVariant,
+    ITEM_TYPE_FOLDER,
     ITEM_TYPE_PAGE,
     loginWithForm,
     matchesUrl,
-    matchRequest,
     navigateToApp,
     NODE_FULL,
     NodeImportData,
@@ -45,24 +49,31 @@ import {
     PAGE_FIVE,
     PAGE_FOUR,
     PAGE_NINE,
+    PAGE_SEVEN,
+    PAGE_SIX,
+    PAGE_THREE,
+    PAGE_TWO,
+    PageImportData,
     pickSelectValue,
     TestSize,
+    URL_TEMPLATE_ID,
     UserImportData,
-    FolderImportData,
     wait,
     waitForResponseFrom,
 } from '@gentics/e2e-utils';
-import { cloneWithSymbols } from '@gentics/common';
 import { expect, Locator, test } from '@playwright/test';
 import { AUTH } from './common';
 import {
+    ensureItemVisible,
     findItem,
     findList,
+    findRepoBrowserItem,
     findRepoBrowserList,
     getAlohaIFrame,
     getEditorToolbarContext,
     itemAction,
     navigateToFolder,
+    openPageForEditing,
     selectEditorTab,
     selectNode,
     setupHelperWindowFunctions,
@@ -130,6 +141,11 @@ test.describe('Multichannelling', () => {
     let masterNode: Node;
     let channelNode: Node;
 
+    /** Matches the list-outlet URL of the specified folder, i.E. `(list:node/1/folder/2)` */
+    function folderUrlPattern(nodeId: number, folderId: number): RegExp {
+        return new RegExp(`list:node/${nodeId}/folder/${folderId}(?![0-9])`);
+    }
+
     test.beforeAll(async ({ request }) => {
         IMPORTER.setApiContext(request);
 
@@ -159,6 +175,7 @@ test.describe('Multichannelling', () => {
             {
                 type: AccessControlledType.NODE,
                 instanceId: `${masterNode.folderId}`,
+                subObjects: true,
                 perms: [
                     { type: GcmsPermission.CREATE_ITEMS, value: true },
                     { type: GcmsPermission.READ, value: true },
@@ -166,11 +183,194 @@ test.describe('Multichannelling', () => {
                     { type: GcmsPermission.UPDATE_ITEMS, value: true },
                     { type: GcmsPermission.PUBLISH_PAGES, value: true },
                     { type: GcmsPermission.DELETE_ITEMS, value: true },
+                    // Required for localizing/unlocalizing folders
+                    { type: GcmsPermission.CREATE, value: true },
+                    { type: GcmsPermission.UPDATE_FOLDER, value: true },
+                    { type: GcmsPermission.DELETE_FOLDER, value: true },
                 ],
             },
         ];
 
         await IMPORTER.importData([TEST_GROUP, TEST_USER]);
+    });
+
+    test.describe('Page References', () => {
+        type PageVariant = 'master' | 'inherited' | 'localized' | 'channel';
+
+        /** A page and the node in which it has to be selected/referenced. */
+        interface PageInNode {
+            page: CMSPage;
+            nodeId: number;
+            /** The folder of the page in the node, which differs from `page.folderId` for inherited pages. */
+            folderId: number;
+        }
+
+        const VARIANT_LABELS: Record<PageVariant, string> = {
+            master: 'master page',
+            inherited: 'inherited page',
+            localized: 'localized page',
+            channel: 'channel-only page',
+        };
+
+        /** Inherited pages can't be edited in the channel without localizing them first. */
+        const SOURCE_VARIANTS: PageVariant[] = ['master', 'localized', 'channel'];
+        const TARGET_VARIANTS: PageVariant[] = ['master', 'inherited', 'localized', 'channel'];
+
+        const CHANNEL_SOURCE_PAGE: PageImportData = {
+            [IMPORT_TYPE]: ITEM_TYPE_PAGE,
+            [IMPORT_ID]: 'pageChannelSource',
+
+            folderId: CHANNEL_IMPORT_DATA[IMPORT_ID],
+            nodeId: CHANNEL_IMPORT_DATA[IMPORT_ID],
+            templateId: BASIC_TEMPLATE_ID,
+
+            pageName: 'Channel Source',
+            fileName: 'channel-source',
+            language: 'en',
+        };
+
+        const CHANNEL_TARGET_PAGE: PageImportData = {
+            [IMPORT_TYPE]: ITEM_TYPE_PAGE,
+            [IMPORT_ID]: 'pageChannelTarget',
+
+            folderId: CHANNEL_IMPORT_DATA[IMPORT_ID],
+            nodeId: CHANNEL_IMPORT_DATA[IMPORT_ID],
+            templateId: BASIC_TEMPLATE_ID,
+
+            pageName: 'Channel Target',
+            fileName: 'channel-target',
+            language: 'en',
+        };
+
+        let sources: Record<PageVariant, PageInNode>;
+        let targets: Record<PageVariant, PageInNode>;
+
+        async function localizePage(masterPage: CMSPage): Promise<CMSPage> {
+            await IMPORTER.client.page.localize(masterPage.id, { channelId: channelNode.id }).send();
+            const localized = (await IMPORTER.client.page.get(masterPage.id, { nodeId: channelNode.id }).send()).page;
+            expect(localized.inherited).toBe(false);
+            expect(localized.id).not.toEqual(masterPage.id);
+            return localized;
+        }
+
+        test.beforeEach(async () => {
+            await IMPORTER.importData([CHANNEL_SOURCE_PAGE, CHANNEL_TARGET_PAGE]);
+
+            sources = {
+                master: { page: IMPORTER.get(PAGE_TWO), nodeId: masterNode.id, folderId: masterNode.folderId },
+                inherited: null,
+                localized: { page: await localizePage(IMPORTER.get(PAGE_THREE)), nodeId: channelNode.id, folderId: channelNode.folderId },
+                channel: { page: IMPORTER.get(CHANNEL_SOURCE_PAGE), nodeId: channelNode.id, folderId: channelNode.folderId },
+            };
+
+            targets = {
+                master: { page: IMPORTER.get(PAGE_SIX), nodeId: masterNode.id, folderId: masterNode.folderId },
+                inherited: { page: IMPORTER.get(PAGE_SEVEN), nodeId: channelNode.id, folderId: channelNode.folderId },
+                localized: { page: await localizePage(IMPORTER.get(PAGE_EIGHT)), nodeId: channelNode.id, folderId: channelNode.folderId },
+                channel: { page: IMPORTER.get(CHANNEL_TARGET_PAGE), nodeId: channelNode.id, folderId: channelNode.folderId },
+            };
+        });
+
+        for (const sourceVariant of SOURCE_VARIANTS) {
+            test(`should reference all page variants from a ${VARIANT_LABELS[sourceVariant]}`, {
+                annotation: [{
+                    type: 'ticket',
+                    description: 'SUP-20134',
+                }],
+            }, async ({ page }) => {
+                const source = sources[sourceVariant];
+
+                await setupHelperWindowFunctions(page);
+                await navigateToApp(page);
+                await loginWithForm(page, AUTH.admin);
+                await selectNode(page, source.nodeId);
+
+                const list = findList(page, ITEM_TYPE_PAGE);
+                await ensureItemVisible(list, findItem(list, source.page.id));
+                const { editable } = await openPageForEditing(page, source.page);
+
+                let editButton: Locator;
+
+                await test.step('Insert page reference tag', async () => {
+                    await editable.click();
+                    await editable.clear();
+
+                    await selectEditorTab(page, TAB_ID_CONSTRUCTS);
+                    const category = page.locator(`content-frame gtx-construct-controls .construct-category[data-global-id="${CONSTRUCT_CATEGORY_TESTS}"]`);
+                    const dropdown = await openContext(category);
+                    await dropdown.locator(`[data-global-id="${CONSTRUCT_TEST_PAGE_URL}"]`).click();
+
+                    const tag = editable.locator('.aloha-block');
+                    editButton = tag.locator('.gcn-construct-button-edit');
+                    await expect(editButton).toBeAttached();
+                });
+
+                const modal = page.locator('gtx-tag-editor-modal');
+                const pageEditor = modal.locator('page-url-tag-property-editor');
+                const displayValue = pageEditor.locator('browse-box gtx-input.value-display input[type="text"]');
+                const repoBrowser = page.locator('repository-browser');
+
+                async function findInRepoBrowser(target: PageInNode): Promise<Locator> {
+                    await repoBrowser.locator('gtx-search-bar input').fill(target.page.name);
+                    const item = findRepoBrowserItem(findRepoBrowserList(repoBrowser, ITEM_TYPE_PAGE), target.page.id);
+                    await expect(item).toBeVisible();
+                    return item;
+                }
+
+                for (const targetVariant of TARGET_VARIANTS) {
+                    const target = targets[targetVariant];
+
+                    await test.step(`Select ${VARIANT_LABELS[targetVariant]}`, async () => {
+                        await editButton.click();
+                        await pageEditor.locator('browse-box [data-action="browse"] button').click();
+                        await repoBrowser.waitFor();
+
+                        await selectNode(repoBrowser, target.nodeId);
+                        const item = await findInRepoBrowser(target);
+                        await item.locator('.item-name-only').click();
+                        await clickModalAction(repoBrowser, 'confirm');
+                        await repoBrowser.waitFor({ state: 'detached' });
+
+                        await expect(displayValue).toHaveValue(target.page.name);
+                        await modal.locator('.footer [data-action="confirm"] button').click();
+                        await modal.waitFor({ state: 'detached' });
+                    });
+
+                    await test.step(`Validate ${VARIANT_LABELS[targetVariant]} after reopening`, async () => {
+                        const pageLoadReq = waitForResponseFrom(page, 'GET', `/rest/page/load/${target.page.id}`, {
+                            params: { nodeId: `${target.nodeId}` },
+                        });
+                        const folderLoadReq = waitForResponseFrom(page, 'GET', `/rest/folder/load/${target.folderId}`, {
+                            params: { nodeId: `${target.nodeId}` },
+                        });
+
+                        await editButton.click();
+
+                        const pageLoadRes: PageResponse = await (await pageLoadReq).json();
+                        expect(pageLoadRes.page.id).toEqual(target.page.id);
+                        expect(pageLoadRes.page.folderId).toEqual(target.folderId);
+                        await folderLoadReq;
+
+                        await expect(displayValue).toHaveValue(target.page.name);
+
+                        // The repository browser has to start in the node/folder of the referenced page
+                        await pageEditor.locator('browse-box [data-action="browse"] button').click();
+                        await repoBrowser.waitFor();
+                        await expect(repoBrowser.locator('repository-browser-breadcrumb gtx-breadcrumbs')).toHaveClass(
+                            target.nodeId === channelNode.id ? /isInherited/ : /notInherited/,
+                        );
+                        await findInRepoBrowser(target);
+                        await clickModalAction(repoBrowser, 'cancel');
+                        await repoBrowser.waitFor({ state: 'detached' });
+
+                        // Cancelling the repository browser must not change the selection
+                        await expect(displayValue).toHaveValue(target.page.name);
+                        await modal.locator('.footer [data-action="cancel"] button').click();
+                        await modal.waitFor({ state: 'detached' });
+                    });
+                }
+            });
+        }
     });
 
     test.describe('Edit Mode', () => {
@@ -189,7 +389,8 @@ test.describe('Multichannelling', () => {
 
             // Wait for editor to be ready
             const iframe = await getAlohaIFrame(page);
-            editor = iframe.locator('main .GENTICS_tagname_content[contenteditable="true"]');
+            // Same as in `openPageForEditing`, as the `GENTICS_tagname_*` classes aren't always rendered
+            editor = iframe.locator('main .container [contenteditable="true"]');
             await editor.waitFor({ timeout: 60_000 });
         });
 
@@ -409,13 +610,17 @@ test.describe('Multichannelling', () => {
             testPage = IMPORTER.get(PAGE_FOUR);
 
             const mcCheckReq = waitForResponseFrom(page, 'GET', `/rest/admin/features/${Feature.MULTICHANNELLING}`);
-            const channelFeatReq = waitForResponseFrom(page, 'GET', `/rest/node/features/${channelNode.id}`);
 
             await navigateToApp(page);
             await loginWithForm(page, TEST_USER);
 
             await mcCheckReq;
+            // The overlay blocks any interaction until the app is done with the login
+            await expect(page.locator('logging-in-overlay .logging-in-overlay')).toBeHidden({ timeout: 15_000 });
 
+            // Only start waiting right before selecting the node, as the login itself
+            // may already take longer than the request timeout.
+            const channelFeatReq = waitForResponseFrom(page, 'GET', `/rest/node/features/${channelNode.id}`);
             await selectNode(page, channelNode.id);
 
             const channelFeatRes = await channelFeatReq;
@@ -567,10 +772,10 @@ test.describe('Multichannelling', () => {
 
             await wait(500);
             const notifications = page.locator('gtx-toast');
-            expect(await notifications.all()).toHaveLength(1);
+            await expect(notifications).toHaveCount(1);
             await expect(notifications.locator('.message')).toContainText(localizeBody.messages[0].message);
 
-            await expect(item.locator('.item-primary .localized-icon')).not.toBeVisible();
+            await expect(item.locator('.item-primary .localized-icon')).toBeHidden();
         });
 
         test('should handle a background localization correctly', {
@@ -584,7 +789,7 @@ test.describe('Multichannelling', () => {
             const item = findItem(list, TEST_PAGE.id);
             const backgroundMessage = "Your job 'mocked' needs longer to finish. It is now running in background. You will be informed when it is finished.";
 
-            await page.route(url => matchesUrl(url, `/rest/page/localize/${TEST_PAGE.id}`), async (route, req) => {
+            await page.route((url) => matchesUrl(url, `/rest/page/localize/${TEST_PAGE.id}`), async (route, req) => {
                 if (req.method() !== 'POST') {
                     return route.continue();
                 }
@@ -614,7 +819,7 @@ test.describe('Multichannelling', () => {
 
             await wait(500);
             const notifications = page.locator('gtx-toast');
-            expect(await notifications.all()).toHaveLength(1);
+            await expect(notifications).toHaveCount(1);
             await expect(notifications.locator('.message')).toContainText(backgroundMessage);
 
             await expect(item.locator('.item-primary .inherited-icon')).toBeVisible();
@@ -634,6 +839,106 @@ test.describe('Multichannelling', () => {
             const modal = page.locator('gtx-modal-dialog');
             await expect(modal.locator('.modal-footer [data-action="localize"]')).toBeVisible();
             await expect(modal.locator('.modal-footer [data-action="partial-localize"]')).not.toBeAttached();
+        });
+
+        test('should display the localized folder after localizing the current folder', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20143',
+            }],
+        }, async ({ page }) => {
+            const PARENT_FOLDER = IMPORTER.get(FOLDER_C);
+            const MASTER_FOLDER = IMPORTER.get(FOLDER_C_A);
+            const folderTitle = page.locator('folder-contents > .title');
+
+            await test.step('Navigate to the nested folder', async () => {
+                await navigateToFolder(page, PARENT_FOLDER.id);
+                await navigateToFolder(page, MASTER_FOLDER.id);
+
+                await expect(page).toHaveURL(folderUrlPattern(channelNode.id, MASTER_FOLDER.id));
+                await expect(folderTitle.locator('.title-name')).toHaveText(MASTER_FOLDER.name);
+            });
+
+            let localizedFolder: Folder;
+
+            await test.step('Localize the current folder', async () => {
+                const localizeReq = waitForResponseFrom(page, 'POST', `/rest/folder/localize/${MASTER_FOLDER.id}`);
+                const folderOptions = await openContext(folderTitle.locator('folder-context-menu gtx-dropdown-list'));
+                await folderOptions.locator('[data-action="localize"]').click();
+                await localizeReq;
+
+                localizedFolder = (await IMPORTER.client.folder.get(MASTER_FOLDER.id, { nodeId: channelNode.id }).send()).folder;
+                expect(localizedFolder.inherited).toBe(false);
+                expect(localizedFolder.id).not.toEqual(MASTER_FOLDER.id);
+            });
+
+            await test.step('Validate the localized folder view', async () => {
+                await expect(page).toHaveURL(folderUrlPattern(channelNode.id, localizedFolder.id));
+                await expect(folderTitle.locator('.title-name')).toHaveText(localizedFolder.name);
+
+                // The context menu has to reflect the localized state as well
+                const folderOptions = await openContext(folderTitle.locator('folder-context-menu gtx-dropdown-list'));
+                await expect(folderOptions.locator('[data-action="restore"]')).toBeVisible();
+                await expect(folderOptions.locator('[data-action="localize"]')).not.toBeAttached();
+            });
+        });
+
+        test('should display the inherited folder after unlocalizing the current folder', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20143',
+            }],
+        }, async ({ page }) => {
+            const PARENT_FOLDER = IMPORTER.get(FOLDER_C);
+            const MASTER_FOLDER = IMPORTER.get(FOLDER_C_A);
+            const folderTitle = page.locator('folder-contents > .title');
+
+            let localizedFolder: Folder;
+
+            await test.step('Localize the folder via API', async () => {
+                await IMPORTER.client.folder.localize(MASTER_FOLDER.id, { channelId: channelNode.id }).send();
+
+                localizedFolder = (await IMPORTER.client.folder.get(MASTER_FOLDER.id, { nodeId: channelNode.id }).send()).folder;
+                expect(localizedFolder.inherited).toBe(false);
+                expect(localizedFolder.id).not.toEqual(MASTER_FOLDER.id);
+            });
+
+            await test.step('Navigate to the localized folder', async () => {
+                await navigateToFolder(page, PARENT_FOLDER.id);
+                await navigateToFolder(page, localizedFolder.id);
+
+                await expect(page).toHaveURL(folderUrlPattern(channelNode.id, localizedFolder.id));
+                await expect(folderTitle.locator('.title-name')).toHaveText(localizedFolder.name);
+            });
+
+            await test.step('Unlocalize the current folder', async () => {
+                const folderOptions = await openContext(folderTitle.locator('folder-context-menu gtx-dropdown-list'));
+                await folderOptions.locator('[data-action="restore"]').click();
+
+                const modal = page.locator('multi-delete-modal-modal');
+                await modal.waitFor();
+
+                const unlocalizeReq = waitForResponseFrom(page, 'POST', '/rest/folder/unlocalize');
+                await modal.locator('.modal-footer .confirm-button button').click();
+                const unlocalizeRes = await unlocalizeReq;
+                expect(unlocalizeRes.request().postDataJSON()).toEqual(expect.objectContaining({
+                    ids: [localizedFolder.id],
+                    channelId: channelNode.id,
+                }));
+
+                const inheritedFolder = (await IMPORTER.client.folder.get(MASTER_FOLDER.id, { nodeId: channelNode.id }).send()).folder;
+                expect(inheritedFolder.inherited).toBe(true);
+            });
+
+            await test.step('Validate the inherited folder view', async () => {
+                await expect(page).toHaveURL(folderUrlPattern(channelNode.id, MASTER_FOLDER.id));
+                await expect(folderTitle.locator('.title-name')).toHaveText(MASTER_FOLDER.name);
+
+                // The context menu has to reflect the inherited state as well
+                const folderOptions = await openContext(folderTitle.locator('folder-context-menu gtx-dropdown-list'));
+                await expect(folderOptions.locator('[data-action="localize"]')).toBeVisible();
+                await expect(folderOptions.locator('[data-action="restore"]')).not.toBeAttached();
+            });
         });
     });
 });

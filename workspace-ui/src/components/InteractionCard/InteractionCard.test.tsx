@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Interaction } from '@/services/apiService/genaix/types';
+import type { ConstructDraftPart, Interaction } from '@/services/apiService/genaix/types';
 import { useErrorNotificationStore } from '@/store/useErrorNotificationStore';
 import { useInteractionDraftStore } from '@/store/useInteractionDraftStore';
 import { createWrapper } from '@/test/renderWithProviders';
@@ -361,6 +361,222 @@ describe('InteractionCard', () => {
         expect(await sentAnswer(fetchMock)).toEqual({ values: { login: 'jdoe', age: 42, admin: true } });
     });
 
+    describe('a form field that asks for an image (context-reference reference field, contract 1.0.0-rc.6)', () => {
+        const NODE = { id: 3, name: 'Corporate Website', folderId: 7 };
+        const WORKSHOP = { id: 4411, name: 'team-workshop-2026.jpg', type: 'image' };
+
+        function headerImageForm(property: Record<string, unknown>) {
+            return interaction({
+                kind: 'form',
+                prompt: 'Which header image should the page get?',
+                schema: { type: 'object', required: ['headerImage'], properties: { headerImage: { title: 'Header image', ...property } } },
+            });
+        }
+
+        // The session works in node 3, which has one image; the answer is accepted.
+        function stubSessionCmsAndAnswer() {
+            const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+                const url = new URL(String(input), 'http://app.test');
+
+                if (init?.method === 'POST') {
+                    return Response.json({ id: 'i-1', status: 'answered' });
+                }
+
+                if (url.pathname === '/rest/proxy/genaix/sessions/s-1') {
+                    return Response.json({ id: 's-1', status: 'active', context: { node_id: 3 } });
+                }
+
+                if (url.pathname === '/rest/node') {
+                    return Response.json({ items: [NODE] });
+                }
+
+                if (url.pathname === '/rest/folder/getItems/7') {
+                    return Response.json({ items: [WORKSHOP] });
+                }
+
+                return new Response(null, { status: 404 });
+            });
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            return fetchMock;
+        }
+
+        it('offers an image picker and answers with the picked image as a reference', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionCmsAndAnswer();
+
+            renderCard(headerImageForm({ type: 'object', format: 'context-reference', 'x-reference-types': ['image', 'session_file'] }));
+
+            const send = screen.getByRole('button', { name: 'Send' });
+
+            expect(screen.getByRole('group', { name: /Header image/ })).toBeInTheDocument();
+            expect(screen.queryByRole('textbox', { name: /Header image/ })).not.toBeInTheDocument();
+            expect(send).toBeDisabled();
+
+            await user.click(await screen.findByRole('radio', { name: 'team-workshop-2026.jpg' }));
+            await user.click(send);
+
+            expect(await sentAnswer(fetchMock)).toEqual({
+                values: { headerImage: { type: 'image', id: '4411', node_id: 3, label: 'team-workshop-2026.jpg' } },
+            });
+        });
+
+        it('takes no other image once the answer is sent: the picker is locked with the card', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionCmsAndAnswer();
+
+            renderCard(headerImageForm({ type: 'object', format: 'context-reference', 'x-reference-types': ['image', 'session_file'] }));
+
+            const workshop = await screen.findByRole('radio', { name: 'team-workshop-2026.jpg' });
+
+            expect(workshop).not.toHaveAttribute('aria-disabled', 'true');
+
+            await user.click(workshop);
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+            await sentAnswer(fetchMock);
+
+            await waitFor(() => expect(screen.getByRole('radio', { name: 'team-workshop-2026.jpg' })).toHaveAttribute('aria-disabled', 'true'));
+            expect(screen.getByRole('searchbox', { name: 'Search images' })).toBeDisabled();
+            expect(screen.getByLabelText('Upload image')).toBeDisabled();
+        });
+
+        it('keeps a field without the marker a text field, as GenAIx asks today', () => {
+            stubSessionCmsAndAnswer();
+            renderCard(headerImageForm({ type: 'string' }));
+
+            expect(screen.getByRole('textbox', { name: /Header image/ })).toBeInTheDocument();
+            expect(screen.queryByRole('group', { name: /Header image/ })).not.toBeInTheDocument();
+        });
+
+        it('keeps a reference field for other types a text field (only images are picked here)', () => {
+            stubSessionCmsAndAnswer();
+            renderCard(headerImageForm({ type: 'object', format: 'context-reference', 'x-reference-types': ['page'] }));
+
+            expect(screen.queryByRole('group', { name: /Header image/ })).not.toBeInTheDocument();
+        });
+    });
+
+    describe('a form field or a choice that asks for a CMS form (contract 1.0.0-rc.6)', () => {
+        const NODE = { id: 3, name: 'Corporate Website', folderId: 7 };
+
+        // The session works in node 3, which has a CMS form and an external one; the answer is accepted.
+        function stubSessionFormsAndAnswer() {
+            const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+                const url = new URL(String(input), 'http://app.test');
+
+                if (init?.method === 'POST') {
+                    return Response.json({ id: 'i-1', status: 'answered' });
+                }
+
+                if (url.pathname === '/rest/proxy/genaix/sessions/s-1') {
+                    return Response.json({ id: 's-1', status: 'active', context: { node_id: 3 } });
+                }
+
+                if (url.pathname === '/rest/node') {
+                    return Response.json({ items: [NODE] });
+                }
+
+                if (url.pathname === '/rest/form') {
+                    return Response.json({ items: [{ id: 4410, name: 'Kontaktformular', formType: 'contact' }, { id: 4412, name: 'Newsletter-Anmeldung', formType: 'crm-lead' }] });
+                }
+
+                if (url.pathname === '/rest/form/types') {
+                    return Response.json({ items: [{ type: 'crm-lead', external: true }] });
+                }
+
+                return new Response(null, { status: 404 });
+            });
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            return fetchMock;
+        }
+
+        it('offers a form picker for a reference field that lists form, and answers with the picked form', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionFormsAndAnswer();
+
+            renderCard(interaction({
+                kind: 'form',
+                prompt: 'Which form should the page embed?',
+                schema: { type: 'object', required: ['form'], properties: { form: { title: 'Form', type: 'object', format: 'context-reference', 'x-reference-types': ['form'] } } },
+            }));
+
+            const send = screen.getByRole('button', { name: 'Send' });
+
+            expect(screen.queryByRole('textbox', { name: /Form/ })).not.toBeInTheDocument();
+            expect(send).toBeDisabled();
+
+            await user.click(await screen.findByRole('radio', { name: /Newsletter-Anmeldung/ }));
+            await user.click(send);
+
+            expect(await sentAnswer(fetchMock)).toEqual({
+                values: { form: { type: 'form', id: '4412', node_id: 3, label: 'Newsletter-Anmeldung', external: true } },
+            });
+        });
+
+        // The form a content module picked, confirmed on a choice (08-workflow-modules.md §8.6).
+        const formChoice = interaction({
+            kind: 'choice',
+            prompt: 'Welches Formular soll die Seite einbetten?',
+            options: [
+                { id: 'form-4410', label: 'Kontaktformular', reason: 'Fragt Name, E-Mail und Nachricht ab.', ref: { type: 'form', id: '4410', node_id: 3, label: 'Kontaktformular' } },
+                { id: 'form-4412', label: 'Newsletter-Anmeldung', ref: { type: 'form', id: '4412', node_id: 3, label: 'Newsletter-Anmeldung', external: true } },
+            ],
+            recommended: ['form-4410'],
+            reference_types: ['form'],
+        });
+
+        it('answers a choice with another form picked beside the options as reference, no option selected', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionFormsAndAnswer();
+
+            renderCard(formChoice);
+
+            const [recommended] = screen.getAllByRole('radio');
+
+            expect(recommended).toBeChecked();
+
+            await user.click(within(await screen.findByRole('radiogroup', { name: 'Or pick another form' })).getByRole('radio', { name: /Kontaktformular/ }));
+
+            expect(recommended).not.toBeChecked();
+
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            expect(await sentAnswer(fetchMock)).toEqual({ selected: [], reference: { type: 'form', id: '4410', node_id: 3, label: 'Kontaktformular' } });
+        });
+
+        it('drops a picked form again when an option is chosen after it', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionFormsAndAnswer();
+
+            renderCard(formChoice);
+
+            const picker = await screen.findByRole('radiogroup', { name: 'Or pick another form' });
+
+            await user.click(within(picker).getByRole('radio', { name: /Newsletter-Anmeldung/ }));
+            await user.click(within(screen.getByRole('radiogroup', { name: 'Welches Formular soll die Seite einbetten?' })).getByRole('radio', { name: /Newsletter-Anmeldung/ }));
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            expect(await sentAnswer(fetchMock)).toEqual({ selected: ['form-4412'] });
+        });
+
+        it('shows an option\'s form as a token marked external where it is one', () => {
+            stubSessionFormsAndAnswer();
+            renderCard(formChoice);
+
+            expect(screen.getByTitle('Newsletter-Anmeldung · External')).toBeInTheDocument();
+        });
+
+        it('offers no form picker for a choice without reference_types', () => {
+            stubSessionFormsAndAnswer();
+            renderCard(interaction({ kind: 'choice', prompt: 'Which one?', options: [{ id: 'a', label: 'A' }] }));
+
+            expect(screen.queryByText('Or pick another form')).not.toBeInTheDocument();
+        });
+    });
+
     it('answers an ask_user with the text', async () => {
         const user = userEvent.setup();
         const fetchMock = stubAnswer();
@@ -499,5 +715,145 @@ describe('ConfirmedSettingsCard', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+});
+
+describe('InteractionCard, a construct request', () => {
+    // A choice with the reserved option `request_construct` (`constructRequest.ts`), as proposed to GenAIx.
+    const constructRequest = interaction({
+        kind: 'choice',
+        prompt: 'No construct fits, and you may not create one. How should I go on?',
+        options: [
+            { id: 'request_construct', label: 'Request construct', ref: { type: 'page', id: '9142', node_id: 3, label: 'Terms of use' } },
+            { id: 'continue_without', label: 'Go on without a new construct' },
+        ],
+        recommended: ['request_construct'],
+        run_id: 'r-1',
+    });
+
+    const draft: ConstructDraftPart = {
+        type: 'construct_draft',
+        keyword: 'terms_change_table',
+        name: { en: 'Terms change table' },
+        parts: [{ keyword: 'heading', name: { en: 'Heading' }, type_id: 1, editable: true, mandatory: false, hidden: false }],
+        template: '<table>{{cms.tag.parts.heading}}</table>',
+    };
+
+    // The CMS answers `POST /rest/task` with `task` (or `taskStatus`), GenAIx the answer.
+    function stubCmsAndGenaix(taskStatus = 200) {
+        const fetchMock = vi.fn<typeof fetch>(async (input) => (String(input) === '/rest/task'
+            ? Response.json({ responseInfo: { responseCode: 'OK' }, task: { id: '31', source: 'manual', type: 'requestConstruct', status: 'open', actions: [] } }, { status: taskStatus })
+            : Response.json({ id: 'i-1', status: 'answered' })));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    const posts = (fetchMock: ReturnType<typeof stubCmsAndGenaix>) => fetchMock.mock.calls
+        .filter(([, init]) => init?.method === 'POST')
+        .map(([url, init]) => ({ url: String(url), body: JSON.parse(init?.body as string) as unknown }));
+
+    function renderRequest(constructDraft: ConstructDraftPart | undefined = draft) {
+        return render(<InteractionCard interaction={constructRequest} sessionId="s-1" constructDraft={constructDraft} />, { wrapper: createWrapper() });
+    }
+
+    beforeEach(() => {
+        useErrorNotificationStore.setState({ errors: [] });
+        useInteractionDraftStore.setState({ drafts: {}, locks: {} });
+        vi.stubEnv('VITE_CONSTRUCT_REQUEST_GROUP_ID', '9');
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+    });
+
+    it('creates the task for the group first, then answers with the request option', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubCmsAndGenaix();
+
+        renderRequest();
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+
+        await waitFor(() => expect(posts(fetchMock)).toHaveLength(2));
+
+        const [task, answer] = posts(fetchMock);
+
+        expect(task).toMatchObject({
+            url: '/rest/task',
+            body: {
+                type: 'requestConstruct',
+                title: 'Create construct: Terms change table',
+                assignee: { type: 'group', id: 9 },
+                objects: [{ type: 'page', id: 9142, nodeId: 3, name: 'Terms of use' }],
+                externalKey: 'i-1',
+                genaix: { instruction: expect.stringContaining('terms_change_table') as unknown },
+            },
+        });
+        expect(answer).toEqual({ url: '/rest/proxy/genaix/sessions/s-1/interactions/i-1', body: { answer: { selected: ['request_construct'] } } });
+    });
+
+    it('does not answer when the CMS refuses the task, and can be sent again', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubCmsAndGenaix(400);
+
+        renderRequest();
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+
+        await waitFor(() => expect(useErrorNotificationStore.getState().errors).toMatchObject([{ messageKey: 'chat.constructRequest.failed' }]));
+        expect(posts(fetchMock).map(({ url }) => url)).toEqual(['/rest/task']);
+        expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    });
+
+    it('requests nothing and does not answer without a group set up', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubCmsAndGenaix();
+
+        // Not set means group 2; a value that is no group id leaves none.
+        vi.stubEnv('VITE_CONSTRUCT_REQUEST_GROUP_ID', 'chief-cc');
+        renderRequest();
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+
+        expect(useErrorNotificationStore.getState().errors).toMatchObject([{ messageKey: 'chat.constructRequest.noGroup' }]);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('requests nothing and does not answer without the draft', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubCmsAndGenaix();
+
+        // Not `renderRequest(undefined)`: `undefined` takes the parameter's default, the draft.
+        render(<InteractionCard interaction={constructRequest} sessionId="s-1" />, { wrapper: createWrapper() });
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+
+        expect(useErrorNotificationStore.getState().errors).toMatchObject([{ messageKey: 'chat.constructRequest.noDraft' }]);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('only answers when the user goes on without a new construct', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubCmsAndGenaix();
+
+        renderRequest();
+        await user.click(screen.getByRole('radio', { name: /Go on without a new construct/ }));
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+
+        await waitFor(() => expect(posts(fetchMock)).toEqual([
+            { url: '/rest/proxy/genaix/sessions/s-1/interactions/i-1', body: { answer: { selected: ['continue_without'] } } },
+        ]));
+    });
+
+    it('gives the composer no answer while the request is chosen, so it cannot skip the task', async () => {
+        const user = userEvent.setup();
+
+        stubCmsAndGenaix();
+        renderRequest();
+
+        expect(useInteractionDraftStore.getState().drafts['i-1']).toBeUndefined();
+
+        await user.click(screen.getByRole('radio', { name: /Go on without a new construct/ }));
+
+        expect(useInteractionDraftStore.getState().drafts['i-1']).toEqual({ selected: ['continue_without'] });
     });
 });

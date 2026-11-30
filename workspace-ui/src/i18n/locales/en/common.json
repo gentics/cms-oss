@@ -84,9 +84,12 @@
         },
         "image": {
             "swap": "Swap the image",
+            "choose": "Choose an image",
+            "chooseFile": "Choose a file",
             "search": "Search images",
             "use": "Use image",
             "upload": "Upload image",
+            "uploadFile": "Upload file",
             "cancel": "Cancel",
             "loading": "Loading images …",
             "empty": "No images found.",
@@ -202,7 +205,8 @@
                 "file": "Files",
                 "project": "Project",
                 "template": "Templates",
-                "language": "Languages"
+                "language": "Languages",
+                "form": "Forms"
             },
             "clearScope": "Remove filter",
             "loading": "Searching",
@@ -280,6 +284,11 @@
             "error": "Something went wrong, the run continues",
             "auth": "No access to the {{connector}} connection"
         },
+        "constructRequest": {
+            "failed": "The construct could not be requested.",
+            "noGroup": "No group is set up for construct requests.",
+            "noDraft": "The construct's draft is missing, so it cannot be requested."
+        },
         "interaction": {
             "title": {
                 "ask_user": "Question",
@@ -301,6 +310,12 @@
             "expired": "Expired",
             "approve": "Yes",
             "reject": "No",
+            "imageUploading": "Uploading the image … {{percent}} %",
+            "imageNoNode": "This session works in no CMS node, so there are no images to choose from.",
+            "imageNoNodeUpload": "This session works in no CMS node, so you can only upload an image.",
+            "imageUploadFailed": "The image could not be uploaded.",
+            "fileUploading": "Uploading the file … {{percent}} %",
+            "fileUploadFailed": "The file could not be uploaded.",
             "answerFailed": "The answer could not be sent",
             "answerFirst": "Answer the question above first",
             "setting": {
@@ -326,7 +341,13 @@
             "required": "Selection required",
             "enterValue": "Enter a value…",
             "stillToChoose": "Still to choose: {{names}}",
-            "confirm": "Confirm"
+            "confirm": "Confirm",
+            "pickForm": "Or pick another form",
+            "formSearch": "Search forms",
+            "formLoading": "Loading forms …",
+            "formNoMatch": "No forms found.",
+            "formFailed": "The forms could not be loaded.",
+            "formNoNode": "This session works in no CMS node, so there are no forms to choose from."
         },
         "sideRun": "Answered beside the running plan"
     },
@@ -337,13 +358,13 @@
         "actions": {
             "release": "Release",
             "publish": "Publish",
-            "request_review": "Request review",
+            "request_review": "Request publication",
             "discard": "Discard"
         },
         "pending": {
             "release": "Releasing…",
             "publish": "Publishing…",
-            "request_review": "Requesting review…",
+            "request_review": "Requesting publication…",
             "discard": "Discarding…"
         },
         "count": {
@@ -351,8 +372,8 @@
             "pending_other": "{{count}} pages to publish",
             "published_one": "{{count}} published",
             "published_other": "{{count}} published",
-            "review_requested_one": "{{count}} in review",
-            "review_requested_other": "{{count}} in review",
+            "review_requested_one": "{{count}} requested",
+            "review_requested_other": "{{count}} requested",
             "failed_one": "{{count}} failed",
             "failed_other": "{{count}} failed"
         },
@@ -361,7 +382,7 @@
             "anyway": {
                 "release": "Release anyway",
                 "publish": "Publish anyway",
-                "request_review": "Request review anyway"
+                "request_review": "Request publication anyway"
             }
         },
         "transitionFailed": "The plan could not be changed",
@@ -495,7 +516,7 @@
                 "done": "Done",
                 "released": "Ready to publish",
                 "published": "Published",
-                "review_requested": "Waiting for review",
+                "review_requested": "Waiting for publication",
                 "discarded": "Discarded",
                 "superseded": "Replaced by a newer plan"
             },
@@ -555,9 +576,9 @@
         "one": "Published",
         "many_one": "{{count}} page published",
         "many_other": "{{count}} pages published",
-        "inReview": "Sent to review",
-        "manyInReview_one": "{{count}} page sent to review",
-        "manyInReview_other": "{{count}} pages sent to review",
+        "inReview": "Publication requested",
+        "manyInReview_one": "Publication requested for {{count}} page",
+        "manyInReview_other": "Publication requested for {{count}} pages",
         "openPage": "Open the page",
         "openPreview": "Open the preview",
         "openSession": "Open this session",
@@ -592,16 +613,16 @@
                 "release_other": "Not released: {{count}} checks have warnings.",
                 "publish_one": "Not published: {{count}} check has a warning.",
                 "publish_other": "Not published: {{count}} checks have warnings.",
-                "request_review_one": "No review requested: {{count}} check has a warning.",
-                "request_review_other": "No review requested: {{count}} checks have warnings."
+                "request_review_one": "No publication requested: {{count}} check has a warning.",
+                "request_review_other": "No publication requested: {{count}} checks have warnings."
             },
             "blocking": {
                 "release_one": "Not released: {{count}} blocking check must be fixed.",
                 "release_other": "Not released: {{count}} blocking checks must be fixed.",
                 "publish_one": "Not published: {{count}} blocking check must be fixed.",
                 "publish_other": "Not published: {{count}} blocking checks must be fixed.",
-                "request_review_one": "No review requested: {{count}} blocking check must be fixed.",
-                "request_review_other": "No review requested: {{count}} blocking checks must be fixed."
+                "request_review_one": "No publication requested: {{count}} blocking check must be fixed.",
+                "request_review_other": "No publication requested: {{count}} blocking checks must be fixed."
             }
         },
         "approvalChain": "Approval",
@@ -617,7 +638,7 @@
             "done": "Done",
             "released": "Released",
             "published": "Published",
-            "review_requested": "In review",
+            "review_requested": "Publication requested",
             "discarded": "Discarded",
             "superseded": "Superseded"
         },
@@ -636,20 +657,20 @@
         "publication": {
             "pending": "Not published",
             "published": "Published",
-            "review_requested": "Review requested",
+            "review_requested": "Publication requested",
             "failed": "Failed"
         },
         "page": {
             "issues_one": "{{count}} open issue",
             "issues_other": "{{count}} open issues",
             "canPublish": "You may publish this page.",
-            "needsReview": "Needs a review: you may not publish this page."
+            "needsReview": "You may not publish this page, only request its publication."
         },
         "actions": {
             "release": "Release",
             "publish": "Publish",
             "publishRemaining": "Publish remaining",
-            "request_review": "Request review",
+            "request_review": "Request publication",
             "discard": "Discard"
         },
         "gate": {
@@ -662,15 +683,86 @@
             "restore": "The plan is closed and the pages it changed go back to their version from before it.",
             "cancel": "Cancel",
             "confirm": "Discard"
-        }
+        },
+        "forms": "Forms",
+        "unnamedForm": "Form {{id}}"
     },
-    "todos": {
-        "title": "Open to-dos",
+    "tasks": {
+        "title": "Open tasks",
+        "toggle": "Tasks",
+        "openCount_zero": "No open tasks",
+        "openCount_one": "{{count}} open task",
+        "openCount_other": "{{count}} open tasks",
+        "empty": "No open tasks.",
+        "otherBrokenLinks_one": "{{count}} more page with broken links you may edit",
+        "otherBrokenLinks_other": "{{count}} more pages with broken links you may edit",
+        "brokenLinkPages_one": "{{count}} page with broken links you may edit",
+        "brokenLinkPages_other": "{{count}} pages with broken links you may edit",
         "groups": {
-            "released": "Ready to publish",
-            "review_requested": "Waiting for review",
-            "waiting_for_input": "Waiting for your answer"
-        }
+            "genaix": "Ready to publish",
+            "publishQueue": "Waiting for your approval",
+            "linkChecker": "Broken links",
+            "assigned": "Assigned to you",
+            "group": "Open to take"
+        },
+        "name": {
+            "approvePublish": "Publish {{name}}",
+            "approveOffline": "Take {{name}} offline",
+            "fixBrokenLinks": "Fix the links on {{name}}",
+            "genaixReadyToPublish": "{{name}} is ready to publish",
+            "requestConstruct": "New tag type for {{name}}"
+        },
+        "meta": {
+            "requestedBy": "Asked by {{name}}",
+            "brokenLinks_one": "{{count}} broken link",
+            "brokenLinks_other": "{{count}} broken links",
+            "forGroup": "For {{name}}",
+            "due": "Due {{date}}"
+        },
+        "assignee": {
+            "assignedTo": "Assigned to {{name}}"
+        },
+        "actions": {
+            "approve": "Publish",
+            "approveOffline": "Take offline",
+            "assignBack": "Assign",
+            "compare": "Compare",
+            "open": "Open",
+            "view": "View live",
+            "fixWithGenaix": "Fix with GenAIx",
+            "startSession": "Start session",
+            "editWithGenaix": "Edit with GenAIx",
+            "showDetails": "See details",
+            "hideDetails": "Hide details",
+            "openLinkChecker": "View in link checker",
+            "claim": "Assign to me",
+            "unclaim": "Give back",
+            "complete": "Done"
+        },
+        "instruction": {
+            "fixBrokenLinks": "Fix the broken links on this page:\n{{urls}}",
+            "default": "Help me with this task."
+        },
+        "assignBack": {
+            "title": "Assign for revision",
+            "recipients": "Users",
+            "message": "Message",
+            "cancel": "Cancel",
+            "failed": "The page could not be assigned."
+        },
+        "constructRequest": {
+            "title": "Create construct: {{name}}",
+            "intro": "Create the construct \"{{name}}\" ({{keyword}}) in the CMS. It was requested because the requester may not create constructs.",
+            "names": "Names: {{names}}",
+            "description": "Description: {{description}}",
+            "nodes": "Nodes: {{ids}}",
+            "parts": "Parts:",
+            "partType": "type {{typeId}}",
+            "mandatory": "mandatory",
+            "default": "default: {{value}}",
+            "template": "Template:"
+        },
+        "actionFailed": "The task could not be updated."
     },
     "ui": {
         "close": "Close",
@@ -718,7 +810,9 @@
             "link": "As a link",
             "linkText": "To the buttons",
             "quiet": "Quiet text button",
-            "sources": "Sources"
+            "sources": "Sources",
+            "disclosure": "Disclosure heading",
+            "section": "Waiting for your approval"
         },
         "checkbox": {
             "title": "Checkbox",
@@ -806,6 +900,9 @@
         "drawer": {
             "title": "Drawer",
             "open": "Open drawer",
+            "openRight": "Open from the right",
+            "headingRight": "Open tasks",
+            "bodyRight": "A wide drawer from the right, e.g. for the open tasks.",
             "heading": "Sessions",
             "description": "Your recent sessions.",
             "option": "Show archived",
@@ -852,9 +949,11 @@
                 "citationsBare": "Without markers and snippets",
                 "fileNamed": "With name",
                 "fileUnnamed": "Without name",
+                "designRevision": "With pages and text (shown by the fallback rule)",
                 "unknownWithText": "Unknown type, with text",
                 "unknownWithoutText": "Unknown type, without text (shows nothing)",
-                "brokenTable": "Known type that fails to render"
+                "brokenTable": "Known type that fails to render",
+                "listForms": "With a CMS form and an external form"
             }
         }
     },
@@ -901,7 +1000,10 @@
             "service_unavailable": "The AI service is currently unavailable.",
             "plan_not_revisable": "This plan is closed for good and can no longer be changed.",
             "dependency_order": "A step comes before a step it depends on.",
-            "revise_plan_missing": "There is no plan to revise."
+            "revise_plan_missing": "There is no plan to revise.",
+            "design_target_required": "A design needs a design target.",
+            "design_target_immutable": "The design target of a session cannot be changed.",
+            "design_revision_conflict": "This design revision is outdated: a newer one exists."
         },
         "cms": {
             "AUTHREQUIRED": "Please log in to the CMS.",
@@ -985,6 +1087,17 @@
         "publish_one": "object to publish",
         "publish_other": "objects to publish",
         "construct_one": "construct",
-        "construct_other": "constructs"
+        "construct_other": "constructs",
+        "create_form_one": "form",
+        "create_form_other": "forms",
+        "update_form_one": "form edited",
+        "update_form_other": "forms edited",
+        "delete_form_one": "form deleted",
+        "delete_form_other": "forms deleted",
+        "delete_one": "object deleted",
+        "delete_other": "objects deleted"
+    },
+    "reference": {
+        "external": "External"
     }
 }

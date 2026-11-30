@@ -1,5 +1,5 @@
 import { TAB_ID_CONSTRUCTS } from '@gentics/cms-integration-api-models';
-import { Page as CmsPage, PageSaveRequest, Raw, StringTagPartProperty, Template } from '@gentics/cms-models';
+import { Page as CmsPage, Feature, PageSaveRequest, Raw, StringTagPartProperty, Template } from '@gentics/cms-models';
 import {
     BASIC_TEMPLATE_ID,
     clickModalAction,
@@ -65,6 +65,7 @@ import {
     pickPaletteColor,
     rerouteAlohaConfig,
     selectEditorTab,
+    activateEditable,
     selectNode,
     selectRangeIn,
     selectTextIn,
@@ -659,7 +660,7 @@ test.describe('Page Editing', () => {
                     test(`should toggle format "${bind.tag}" with a keybind correctly`, async ({ page }) => {
                         await openEditingPageInEditmode(page);
 
-                        await mainEditable.click();
+                        await activateEditable(mainEditable);
                         await mainEditable.clear();
                         await mainEditable.fill(TEXT);
 
@@ -683,7 +684,7 @@ test.describe('Page Editing', () => {
                 const TEXT = 'Test-Text';
 
                 await openEditingPageInEditmode(page);
-                await mainEditable.click();
+                await activateEditable(mainEditable);
                 await mainEditable.clear();
                 await mainEditable.fill(TEXT);
 
@@ -838,7 +839,7 @@ test.describe('Page Editing', () => {
 
                 // Enter some sample text in multiple lines
                 const LINES = ['test content', 'foo bar', 'final text'];
-                await inlineEditable.click();
+                await activateEditable(inlineEditable);
                 await inlineEditable.fill(LINES[0]);
                 await inlineEditable.press('Enter');
                 await inlineEditable.type(LINES[1]);
@@ -1028,6 +1029,12 @@ test.describe('Page Editing', () => {
                 const TEMPLATE = IMPORTER.get(BASIC_TEMPLATE_ID) as Template;
                 const TEMPLATE_TAGS = Object.keys(TEMPLATE.templateTags);
 
+                // Copied tags are only created as new tags with this feature.
+                // It is applied to the editor when the page is re-opened below.
+                await IMPORTER.setupFeatures({
+                    [Feature.COPY_TAGS]: true,
+                });
+
                 await test.step('Create internal link', async () => {
                     // Type content
                     await mainEditable.click();
@@ -1190,9 +1197,14 @@ test.describe('Page Editing', () => {
                 }
 
                 async function selectLinkAndOpenModal(): Promise<Locator> {
+                    // Activate the editable first, as clicking the link in an inactive editable doesn't activate it.
+                    await activateEditable(mainEditable);
+
                     const linkElement = mainEditable.locator('a');
                     await linkElement.click();
 
+                    // After re-opening the page, the toolbar isn't guaranteed to be on the formatting tab
+                    await selectEditorTab(page, 'formatting');
                     const insertLinkButton = findAlohaComponent(page, {
                         slot: 'insertLink',
                         action: 'secondary',
@@ -1396,6 +1408,84 @@ test.describe('Page Editing', () => {
                 const tableTab = page.locator('gtx-page-editor-tabs button[data-id="table"]');
 
                 await expect(tableTab).toContainClass('active');
+            });
+
+            test('should apply alignments to selected table cells only', {
+                annotation: [{
+                    type: 'ticket',
+                    description: 'SUP-19751',
+                }],
+            }, async ({ page }) => {
+                const SLOT_ALIGN = 'alignMenu';
+                const COLUMN_INDEX = 0;
+                const ROW_INDEX = 1;
+                const CELL_ROW_INDEX = 2;
+                const CELL_COLUMN_INDEX = 0;
+
+                // Matrix of the expected `text-align` value for each cell (`[row][column]`)
+                const expected: string[][] = Array.from({ length: ROW_COUNT }, () => Array.from({ length: COLUMN_COUNT }, () => ''));
+
+                await addTemporaryAlohaPlugin(page, ['common/table', 'common/align']);
+                await editPageAndCreateTable(page);
+
+                const table = mainEditable.locator('table');
+                await expect(table).toBeVisible();
+
+                const rows = table.locator('tr:not(.aloha-table-selectcolumn)');
+                await expect(rows).toHaveCount(ROW_COUNT);
+
+                function findCell(row: number, column: number): Locator {
+                    return rows.nth(row).locator('td:not(.aloha-table-selectrow)').nth(column);
+                }
+
+                async function applyAlignment(alignment: string): Promise<void> {
+                    await selectEditorTab(page, 'formatting');
+                    await findAlohaComponent(page, { slot: SLOT_ALIGN }).click();
+                    await findDynamicDropdown(page, SLOT_ALIGN).locator(`.select-menu-entry[data-id="${alignment}"]`).click();
+                }
+
+                async function verifyAlignments(): Promise<void> {
+                    for (let row = 0; row < ROW_COUNT; row++) {
+                        for (let column = 0; column < COLUMN_COUNT; column++) {
+                            const cell = findCell(row, column);
+                            // Check the inline style, as the computed `text-align` would be inherited by the content
+                            await expect.poll(
+                                () => cell.evaluate((el: HTMLElement) => el.style.textAlign),
+                                { message: `text-align of cell [${row}, ${column}]` },
+                            ).toBe(expected[row][column]);
+                            // The alignment has to be applied to the cell itself, not to the content
+                            await expect(cell.locator('[style*="text-align"]')).toHaveCount(0);
+                        }
+                    }
+                }
+
+                await test.step('Align a column', async () => {
+                    await table.locator('.aloha-table-selectcolumn td').nth(COLUMN_INDEX + 1).click();
+                    await applyAlignment('center');
+
+                    for (let row = 0; row < ROW_COUNT; row++) {
+                        expected[row][COLUMN_INDEX] = 'center';
+                    }
+                    await verifyAlignments();
+                });
+
+                await test.step('Align a row', async () => {
+                    await rows.nth(ROW_INDEX).locator('.aloha-table-selectrow').click();
+                    await applyAlignment('right');
+
+                    for (let column = 0; column < COLUMN_COUNT; column++) {
+                        expected[ROW_INDEX][column] = 'right';
+                    }
+                    await verifyAlignments();
+                });
+
+                await test.step('Align a single cell', async () => {
+                    await findCell(CELL_ROW_INDEX, CELL_COLUMN_INDEX).locator('.aloha-table-cell-editable').click();
+                    await applyAlignment('justify');
+
+                    expected[CELL_ROW_INDEX][CELL_COLUMN_INDEX] = 'justify';
+                    await verifyAlignments();
+                });
             });
 
             async function editPageAndCreateTable(page) {
@@ -1632,7 +1722,7 @@ test.describe('Page Editing', () => {
                 }],
             }, async ({ page }) => {
                 // Clear the content
-                await mainEditable.click();
+                await activateEditable(mainEditable);
                 await mainEditable.clear();
 
                 await selectEditorTab(page, 'gtx.constructs');
@@ -1652,8 +1742,13 @@ test.describe('Page Editing', () => {
 
                 await test.step('Save, and re-open the page', async () => {
                     // Save the page, close it, open it again
+                    // Wait for the save to be done, as otherwise closing would prompt to discard the changes
+                    const saveReq = page.waitForResponse(matchRequest('POST', `/rest/page/save/${editingPage.id}`));
                     await editorAction(page, 'save');
+                    await saveReq;
                     await editorAction(page, 'close');
+                    // Wait until content-frame is actually closed before trying to go to edit-mode
+                    await page.locator('content-frame').waitFor({ state: 'detached' });
                     await openEditingPageInEditmode(page);
 
                     // We can't reuse the locator from the other step, as it's a new iframe
@@ -1674,7 +1769,7 @@ test.describe('Page Editing', () => {
                 // Mark as slow, since we have a lot of timeouts/waits since we hold down a key for prolonged time.
                 test.slow();
 
-                await mainEditable.click();
+                await activateEditable(mainEditable);
                 await mainEditable.fill('text before');
                 expect(await selectRangeIn(mainEditable, 11, 11)).toEqual(true);
 
@@ -1761,7 +1856,7 @@ test.describe('Page Editing', () => {
                     description: 'SUP-20135',
                 }],
             }, async ({ page }) => {
-                await mainEditable.click();
+                await activateEditable(mainEditable);
                 await mainEditable.press('Enter');
                 await mainEditable.fill('text beforetextafter');
                 await expect(mainEditable.locator('p')).toHaveCount(1);

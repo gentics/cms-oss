@@ -2,14 +2,19 @@ import { CheckIcon, CircleCheckIcon, CircleQuestionMarkIcon, MessageSquareIcon, 
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FormReferenceField } from '@/components/FormReferenceField/FormReferenceField';
+import { ImageReferenceField, type ImageReferenceType } from '@/components/ImageReferenceField/ImageReferenceField';
 import { PartCard } from '@/components/MessageParts/PartCard';
 import { SelectableList } from '@/components/MessageParts/SelectableList';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { constructRequestTask, isConstructRequest, requestsConstruct } from '@/helper/constructRequest/constructRequest';
 import { errorMessageKey } from '@/helper/errorMapper/errorMapper';
+import { useCreateCmsTask } from '@/hooks/useCmsTasks';
 import { useAnswerInteraction } from '@/hooks/useGenaixQueries';
 import { lockAfterFailure, useInteractionLock } from '@/hooks/useInteractionLock';
-import type { Interaction, InteractionAnswer, UserSettingPart } from '@/services/apiService/genaix/types';
+import type { ConstructDraftPart, ContextReference, Interaction, InteractionAnswer, UserSettingPart } from '@/services/apiService/genaix/types';
+import { constructRequestGroupId } from '@/services/cmsApiService/cmsTaskApi';
 import { useErrorNotificationStore } from '@/store/useErrorNotificationStore';
 import { useInteractionDraftStore } from '@/store/useInteractionDraftStore';
 
@@ -33,7 +38,20 @@ interface KindProps {
     interaction: Interaction;
     onSubmit: Submit;
     disabled: boolean;
+    sessionId: string;
 }
+
+/** One property of a flat `form` schema (contract `Interaction.schema`: one property, one field). */
+interface SchemaProperty {
+    type?: string;
+    title?: string;
+    description?: string;
+    enum?: unknown[];
+    format?: string;
+    'x-reference-types'?: unknown;
+}
+
+const IMAGE_REFERENCE_TYPES: readonly ImageReferenceType[] = ['image', 'session_file'];
 
 // `ask_user`: free text, at most 4000 characters (contract `TextAnswer`).
 function AskUser({ interaction, onSubmit, disabled }: KindProps) {
@@ -68,8 +86,9 @@ function recommendedOf(interaction: Interaction): string[] {
 // addition): what GenAIx recommends first, preselected, with a "Recommended" badge, and every option with
 // why it is offered (`reason`). With `other_allowed`, "Something else" takes the user's own text, sent as
 // `other`: instead of the option in a single choice (`selected` then empty), besides those chosen in a
-// multiple one.
-function Choice({ interaction, onSubmit, disabled }: KindProps) {
+// multiple one. With `reference_types` naming `form` (rc.6, e.g. the form a page embeds), a form picker below the
+// options takes another existing form, sent as `reference`, in the same way.
+function Choice({ interaction, onSubmit, disabled, sessionId }: KindProps) {
     const { t } = useTranslation();
     const recommended = useMemo(() => recommendedOf(interaction), [interaction]);
     const items = useMemo(() => {
@@ -83,23 +102,46 @@ function Choice({ interaction, onSubmit, disabled }: KindProps) {
     const [selected, setSelected] = useState<string[]>(recommended);
     const [isOther, setIsOther] = useState(false);
     const [otherText, setOtherText] = useState('');
+    const [reference, setReference] = useState<ContextReference | undefined>(undefined);
     const isMulti = interaction.multi ?? false;
     const other = interaction.other_allowed && isOther ? otherText.trim() : '';
+    const picksForm = interaction.reference_types?.includes('form') ?? false;
+    const pickLabel = t('chat.interaction.pickForm');
     const answer = useMemo(() => {
-        if (other) {
-            return { selected, other };
+        if (other || reference) {
+            return { selected, ...(other && { other }), ...(reference && { reference }) };
         }
 
         return selected.length > 0 ? { selected } : undefined;
-    }, [selected, other]);
+    }, [selected, other, reference]);
 
-    useDraft(interaction.id, answer);
+    // Requesting a construct creates a CMS task first (`InteractionCard`), which a reply from the composer would skip.
+    useDraft(interaction.id, isConstructRequest(interaction) && requestsConstruct(answer) ? undefined : answer);
+
+    // In a single choice an option, "Something else" and a picked form each replace the others.
+    function select(ids: string[]) {
+        setSelected(ids);
+
+        if (!isMulti) {
+            setReference(undefined);
+        }
+    }
 
     function selectOther(isSelected: boolean) {
         setIsOther(isSelected);
 
         if (isSelected && !isMulti) {
             setSelected([]);
+            setReference(undefined);
+        }
+    }
+
+    function pickReference(picked: ContextReference) {
+        setReference(picked);
+
+        if (!isMulti) {
+            setSelected([]);
+            setIsOther(false);
         }
     }
 
@@ -109,7 +151,7 @@ function Choice({ interaction, onSubmit, disabled }: KindProps) {
                 items={items}
                 multi={isMulti}
                 value={selected}
-                onChange={setSelected}
+                onChange={select}
                 label={interaction.prompt}
                 other={interaction.other_allowed
                     ? {
@@ -124,6 +166,12 @@ function Choice({ interaction, onSubmit, disabled }: KindProps) {
                     }
                     : undefined}
             />
+            {picksForm && (
+                <div className={styles.field}>
+                    <span className={styles.fieldLabel}>{pickLabel}</span>
+                    <FormReferenceField sessionId={sessionId} value={reference} onChange={pickReference} label={pickLabel} disabled={disabled} />
+                </div>
+            )}
             <div className={styles.actions}>
                 <Button variant="primary" size="sm" disabled={disabled || !answer} onClick={() => answer && onSubmit(answer)}>
                     {t('chat.interaction.send')}
@@ -183,12 +231,31 @@ function Confirm({ interaction, onSubmit, disabled }: KindProps) {
     );
 }
 
-/** One property of a flat `form` schema (contract `Interaction.schema`: one property, one field). */
-interface SchemaProperty {
-    type?: string;
-    title?: string;
-    description?: string;
-    enum?: unknown[];
+/**
+ * What a reference field may name, as far as an image picker can offer it; `null` for any other field. A reference
+ * field is `type: 'object'` with `format: 'context-reference'` and the allowed `ContextReference` types in
+ * `x-reference-types`; its value is a `ContextReference` (`FormAnswer.values`).
+ * Contract since `1.0.0-rc.6` (`openapi.yaml`, `Interaction.schema`, "A reference field"); this function,
+ * `isFormReference` and their tests are the only places that read the marker. Other reference types than images and
+ * forms still fall through to a text input, which rc.6 rules out (separate ticket, `TODO-reference-field-types.md`).
+ */
+function referenceTypes(property: SchemaProperty): ImageReferenceType[] | null {
+    const allowed = property['x-reference-types'];
+
+    if (property.type !== 'object' || property.format !== 'context-reference' || !Array.isArray(allowed)) {
+        return null;
+    }
+
+    const types = IMAGE_REFERENCE_TYPES.filter((type) => allowed.includes(type));
+
+    return types.length > 0 ? types : null;
+}
+
+/** Whether a reference field may name a CMS form (`x-reference-types` lists `form`): it is then a form picker. */
+function isFormReference(property: SchemaProperty): boolean {
+    const allowed = property['x-reference-types'];
+
+    return property.type === 'object' && property.format === 'context-reference' && Array.isArray(allowed) && allowed.includes('form');
 }
 
 function schemaOf(interaction: Interaction): { properties: [string, SchemaProperty][]; required: string[] } {
@@ -199,13 +266,15 @@ function schemaOf(interaction: Interaction): { properties: [string, SchemaProper
     return { properties: Object.entries(properties), required };
 }
 
-// `form`: one field per property of the flat schema (contract `FormAnswer`); GenAIx validates the values.
-function Form({ interaction, onSubmit, disabled }: KindProps) {
+// `form`: one field per property of the flat schema (contract `FormAnswer`); GenAIx validates the values. A field that
+// asks for a form (`isFormReference`) is a form picker (`FormReferenceField`), one that asks for an image
+// (`referenceTypes`) an image picker (`ImageReferenceField`); the value of either is a reference.
+function Form({ interaction, onSubmit, disabled, sessionId }: KindProps) {
     const { t } = useTranslation();
     const { properties, required } = useMemo(() => schemaOf(interaction), [interaction]);
-    const [values, setValues] = useState<Record<string, string | boolean>>({});
+    const [values, setValues] = useState<Record<string, string | boolean | ContextReference | undefined>>({});
 
-    function set(key: string, value: string | boolean) {
+    function set(key: string, value: string | boolean | ContextReference | undefined) {
         setValues((current) => ({ ...current, [key]: value }));
     }
 
@@ -242,6 +311,35 @@ function Form({ interaction, onSubmit, disabled }: KindProps) {
                 const label = property.title || key;
                 const isRequired = required.includes(key);
                 const mark = isRequired ? <span className={styles.required} aria-hidden>*</span> : null;
+                const references = referenceTypes(property);
+
+                if (isFormReference(property)) {
+                    const value = values[key];
+
+                    return (
+                        <div key={key} className={styles.field}>
+                            <span id={id} className={styles.fieldLabel}>{label}{mark}</span>
+                            <FormReferenceField
+                                sessionId={sessionId}
+                                value={typeof value === 'object' ? value : undefined}
+                                onChange={(reference) => set(key, reference)}
+                                label={label}
+                                disabled={disabled}
+                            />
+                            {property.description && <span className={styles.hint}>{property.description}</span>}
+                        </div>
+                    );
+                }
+
+                if (references) {
+                    return (
+                        <div key={key} className={styles.field}>
+                            <span id={id} className={styles.fieldLabel}>{label}{mark}</span>
+                            <ImageReferenceField sessionId={sessionId} types={references} onChange={(reference) => set(key, reference)} labelledBy={id} disabled={disabled} />
+                            {property.description && <span className={styles.hint}>{property.description}</span>}
+                        </div>
+                    );
+                }
 
                 if (property.type === 'boolean') {
                     return (
@@ -455,10 +553,15 @@ const KINDS: Record<Interaction['kind'], (props: KindProps) => ReactNode> = {
  * `interaction.resolved` comes (`useInteractionLock`). A refused answer is shown as an error
  * notification; `409` already answered and `410` expired keep the card locked, any other failure
  * unlocks it.
+ *
+ * A construct request (`isConstructRequest`) answered with its request option first creates a task with
+ * `constructDraft` for the group set up for it (`constructRequestGroupId`), and answers only once the CMS has
+ * it: without a group, a draft or the task, GenAIx gets no answer and the card stays open.
  */
-export function InteractionCard({ interaction, sessionId }: { interaction: Interaction; sessionId: string }) {
-    const { t } = useTranslation();
+export function InteractionCard({ interaction, sessionId, constructDraft }: { interaction: Interaction; sessionId: string; constructDraft?: ConstructDraftPart }) {
+    const { t, i18n } = useTranslation();
     const answer = useAnswerInteraction(sessionId);
+    const createTask = useCreateCmsTask();
     const lock = useInteractionLock(interaction);
     const Kind = KINDS[interaction.kind];
 
@@ -473,6 +576,43 @@ export function InteractionCard({ interaction, sessionId }: { interaction: Inter
         }
 
         drafts.lock(interaction.id, 'sending');
+
+        if (isConstructRequest(interaction) && 'selected' in value && requestsConstruct(value)) {
+            requestConstruct(value);
+        } else {
+            send(value);
+        }
+    }
+
+    function requestConstruct(value: InteractionAnswer) {
+        const groupId = constructRequestGroupId();
+        const fail = (messageKey: string, detailKey?: string) => {
+            useInteractionDraftStore.getState().unlock(interaction.id);
+            useErrorNotificationStore.getState().addError({ messageKey, detailKey });
+        };
+
+        if (groupId === undefined) {
+            fail('chat.constructRequest.noGroup');
+
+            return;
+        }
+
+        if (!constructDraft) {
+            fail('chat.constructRequest.noDraft');
+
+            return;
+        }
+
+        const language = i18n.language.split('-')[0] ?? 'en';
+
+        createTask.mutate(constructRequestTask(constructDraft, interaction, groupId, t, language), {
+            onSuccess: () => send(value),
+            onError: (error) => fail('chat.constructRequest.failed', errorMessageKey(error)),
+        });
+    }
+
+    // Sends the answer; the card is already locked as `sending`.
+    function send(value: InteractionAnswer) {
         answer.mutate({ interactionId: interaction.id, answer: value }, {
             onSuccess: () => useInteractionDraftStore.getState().lock(interaction.id, 'answered'),
             onError: (error) => {
@@ -496,7 +636,7 @@ export function InteractionCard({ interaction, sessionId }: { interaction: Inter
             >
                 {/* A settings review is its fields alone; its prompt is not shown. */}
                 {interaction.kind !== 'settings_review' && <p className={styles.prompt}>{interaction.prompt}</p>}
-                <Kind interaction={interaction} onSubmit={submit} disabled={Boolean(lock)} />
+                <Kind interaction={interaction} onSubmit={submit} disabled={Boolean(lock)} sessionId={sessionId} />
             </PartCard>
         </div>
     );

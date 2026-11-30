@@ -2393,7 +2393,9 @@ export type ScheduleSaveRequest = Partial<WriteableSchedule>;
 
 // CONTENT STAGING /////////////////////////////////////////////////////////////////////////////////////////////////////
 
-export interface ContentPackageListOptions extends BaseListOptionsWithPaging<ContentPackage> {}
+export interface ContentPackageListOptions extends BaseListOptionsWithPaging<ContentPackage> {
+    stats?: boolean;
+}
 
 export interface ContentPackageSyncOptions {
     wait?: number;
@@ -2507,20 +2509,6 @@ export interface TranslationRequestOptions {
     language: string;
     locked?: boolean;
     channelId?: number;
-}
-
-// LICENSE /////////////////////////////////////////////////////////////////////////////////////////////////////
-
-export interface LicenseUpdateRequest {
-    licenseKey: string;
-    pushToContentRepositories?: boolean;
-}
-
-export interface LicenseContentRepositoryInfoOptions extends BaseListOptionsWithPaging<'name' | 'url'> {}
-
-export interface PushLicenseRequest {
-    crIds?: number[];
-    all?: boolean;
 }
 
 // API TOKENS /////////////////////////////////////////////////////////////////////////////////////////////////////

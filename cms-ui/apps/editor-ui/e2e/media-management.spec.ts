@@ -1,12 +1,17 @@
-import { AccessControlledType, GcmsPermission } from '@gentics/cms-models';
-import { cloneWithSymbols } from '@gentics/common';
+import { AccessControlledType, Feature, GcmsPermission, NodeFeature, SelectTagPartProperty } from '@gentics/cms-models';
 import {
     clickModalAction,
+    dismissNotifications,
     EntityImporter,
     FILE_ONE,
+    FIXTURE_FILE_PDF1,
     FIXTURE_FILE_TXT1,
     FIXTURE_IMAGE_JPEG1,
     FIXTURE_IMAGE_JPEG2,
+    FIXTURE_IMAGE_JPEG3,
+    FixtureFile,
+    findNotification,
+    getFileName,
     GroupImportData,
     IMAGE_ONE,
     IMPORT_ID,
@@ -26,10 +31,12 @@ import {
     UserImportData,
     waitForResponseFrom,
 } from '@gentics/e2e-utils';
-import { expect, Page, test } from '@playwright/test';
+import { cloneWithSymbols } from '@gentics/common';
+import { expect, Locator, Page, test } from '@playwright/test';
 import {
     closeObjectPropertyEditor,
     editorAction,
+    ensureObjectPropertyGroupExpanded,
     findImage,
     findItem,
     findList,
@@ -117,6 +124,72 @@ test.describe('Media Management', () => {
             await loginWithForm(page, TEST_USER);
             await selectNode(page, IMPORTER.get(NODE_MINIMAL).id);
         });
+    }
+
+    /**
+     * Uploads the fixture as the specified type, and opens the properties of it.
+     * @returns The uploaded entity and the file-preview element.
+     */
+    async function setupForReplace(
+        page: Page,
+        type: 'file' | 'image',
+        fixture: FixtureFile,
+    ): Promise<{ entity: { id: number; name: string }; preview: Locator }> {
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.READ_ITEMS, value: true },
+                    { type: GcmsPermission.UPDATE_ITEMS, value: true },
+                    { type: GcmsPermission.CREATE_ITEMS, value: true },
+                ],
+            },
+        ]);
+
+        const uploadedFiles = await uploadFiles(page, type, [fixture]);
+        const entity = uploadedFiles[fixture.fixturePath];
+
+        const list = findList(page, type);
+        const item = type === ITEM_TYPE_IMAGE
+            ? await findImage(list, entity.id)
+            : findItem(list, entity.id);
+        await itemAction(item, 'properties');
+
+        const preview = page.locator('content-frame gtx-file-preview');
+        await preview.waitFor({ state: 'visible' });
+
+        // Remove the notifications from the upload, to not interfere with the replace notifications
+        await dismissNotifications(page);
+        await expect(findNotification(page)).toHaveCount(0);
+
+        return { entity, preview };
+    }
+
+    /**
+     * Selects the fixture in the replace file-picker and waits for the upload to finish.
+     */
+    async function replaceWith(page: Page, preview: Locator, id: number, fixture: FixtureFile): Promise<void> {
+        const replaceReq = waitForResponseFrom(page, 'POST', `/rest/file/save/${id}`, {
+            timeout: 20_000,
+        });
+        await preview.locator('[data-action="replace"] input[type="file"]').setInputFiles(fixture.fixturePath);
+        await replaceReq;
+    }
+
+    async function setKeepFileName(preview: Locator, keep: boolean): Promise<void> {
+        const checkbox = preview.locator('.keep-filename gtx-checkbox');
+        const input = checkbox.locator('input[type="checkbox"]');
+        if ((await input.isChecked()) !== keep) {
+            await checkbox.locator('label').click();
+        }
+        if (keep) {
+            await expect(input).toBeChecked();
+        } else {
+            await expect(input).not.toBeChecked();
+        }
     }
 
     test('should not be possible to edit the file properties without permissions', {
@@ -506,5 +579,260 @@ test.describe('Media Management', () => {
         await toggleDisplayAllCheckbox(page, files, 'toggle-wastebin', true);
         await toggleDisplayAllCheckbox(page, images, 'toggle-wastebin', false);
         await toggleDisplayAllCheckbox(page, images, 'toggle-wastebin', true);
+    });
+
+    test('should show a warning when replacing a file with a different file extension', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20269',
+        }],
+    }, async ({ page }) => {
+        const { entity, preview } = await setupForReplace(page, ITEM_TYPE_FILE, FIXTURE_FILE_TXT1);
+        await setKeepFileName(preview, true);
+
+        await replaceWith(page, preview, entity.id, FIXTURE_FILE_PDF1);
+
+        const warning = findNotification(page, `file-replace-type-changed:${entity.id}`);
+        await expect(warning).toBeVisible();
+        await expect(warning.locator('.message')).toContainText(entity.name);
+        await expect(warning.locator('.message')).toContainText(getFileName(FIXTURE_FILE_PDF1));
+    });
+
+    test('should not show a warning when replacing an image with an equivalent file extension', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20269',
+        }],
+    }, async ({ page }) => {
+        const { entity, preview } = await setupForReplace(page, ITEM_TYPE_IMAGE, FIXTURE_IMAGE_JPEG1);
+        await setKeepFileName(preview, true);
+
+        // `.jpg` -> `.jpeg` should be considered the same extension
+        await replaceWith(page, preview, entity.id, FIXTURE_IMAGE_JPEG3);
+
+        // The warning would be shown before the success notification, so once the success is visible
+        // we can safely check that no warning has been shown.
+        await expect(findNotification(page, `file-replace-success:${entity.id}`)).toBeVisible();
+        await expect(findNotification(page, `file-replace-type-changed:${entity.id}`)).toHaveCount(0);
+        await expect(findNotification(page, `file-replace-error:${entity.id}`)).toHaveCount(0);
+    });
+
+    test('should switch to the image view when replacing a file with an image', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20269',
+        }],
+    }, async ({ page }) => {
+        const { entity, preview } = await setupForReplace(page, ITEM_TYPE_FILE, FIXTURE_FILE_TXT1);
+        await setKeepFileName(preview, false);
+
+        await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/file/${entity.id}/`));
+        await expect(preview.locator('.preview-pane.file')).toBeVisible();
+
+        await replaceWith(page, preview, entity.id, FIXTURE_IMAGE_JPEG1);
+
+        await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/image/${entity.id}/editProperties`));
+        await expect(preview.locator('.preview-pane.image')).toBeVisible();
+
+        await expect(findItem(findList(page, ITEM_TYPE_FILE), entity.id)).toHaveCount(0);
+        await expect(findItem(findList(page, ITEM_TYPE_IMAGE), entity.id)).toBeVisible();
+    });
+
+    test('should switch to the file view when replacing an image with a file', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20269',
+        }],
+    }, async ({ page }) => {
+        const { entity, preview } = await setupForReplace(page, ITEM_TYPE_IMAGE, FIXTURE_IMAGE_JPEG1);
+        await setKeepFileName(preview, false);
+
+        await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/image/${entity.id}/`));
+        await expect(preview.locator('.preview-pane.image')).toBeVisible();
+
+        await replaceWith(page, preview, entity.id, FIXTURE_FILE_TXT1);
+
+        await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/file/${entity.id}/editProperties`));
+        await expect(preview.locator('.preview-pane.file')).toBeVisible();
+
+        await expect(findItem(findList(page, ITEM_TYPE_IMAGE), entity.id)).toHaveCount(0);
+        await expect(findItem(findList(page, ITEM_TYPE_FILE), entity.id)).toBeVisible();
+    });
+
+    test.describe('Upload Properties', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-19822',
+        }],
+    }, () => {
+        const OBJECT_PROPERTY_TYPE_FILE = '10008';
+        const OBJECT_PROPERTY_TYPE_IMAGE = '10011';
+
+        /**
+         * Enables both upload features globally, but only activates the specified ones on the node.
+         */
+        async function setupWithUploadFeatures(page: Page, nodeFeatures: NodeFeature[]): Promise<void> {
+            await test.step('Enable upload features', async () => {
+                await IMPORTER.setupFeatures({
+                    [Feature.UPLOAD_FILE_PROPERTIES]: true,
+                    [Feature.UPLOAD_IMAGE_PROPERTIES]: true,
+                });
+                for (const feature of nodeFeatures) {
+                    await IMPORTER.client.node.activateFeature(IMPORTER.get(NODE_MINIMAL).id, feature).send();
+                }
+            });
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.READ_ITEMS, value: true },
+                        { type: GcmsPermission.UPDATE_ITEMS, value: true },
+                        { type: GcmsPermission.CREATE_ITEMS, value: true },
+                    ],
+                },
+                ...[OBJECT_PROPERTY_TYPE_FILE, OBJECT_PROPERTY_TYPE_IMAGE].map((instanceId) => ({
+                    type: AccessControlledType.OBJECT_PROPERTY_TYPE,
+                    instanceId,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.UPDATE, value: true },
+                    ],
+                })),
+            ]);
+        }
+
+        /**
+         * Edits the properties and the color object-property in the upload properties modal and saves it.
+         */
+        async function editInUploadModal(page: Page, type: 'file' | 'image', id: number, name: string, description: string): Promise<void> {
+            const modal = page.locator('image-properties-modal');
+            await expect(modal).toBeVisible();
+
+            await test.step('Edit properties', async () => {
+                const form = modal.locator('combined-properties-editor .properties-content gtx-file-properties');
+                await form.locator('[formcontrolname="name"] input').fill(name);
+                await form.locator('[formcontrolname="description"] input').fill(description);
+            });
+
+            await test.step('Edit object-property', async () => {
+                const group = modal.locator(`combined-properties-editor .properties-tabs .tab-group[data-id="${TEST_CATEGORY_ID}"]`);
+                await ensureObjectPropertyGroupExpanded(group);
+                await group.locator(`.tab-link[data-id="object.${OBJECT_PROPERTY_COLOR}"]`).click();
+
+                const colorSelect = modal.locator('gentics-tag-editor select-tag-property-editor gtx-select');
+                await pickSelectValue(colorSelect, `${COLOR_ID}`);
+            });
+
+            await test.step('Save changes', async () => {
+                const saveReq = waitForResponseFrom(page, 'POST', `/rest/${type}/save/${id}`);
+                await clickModalAction(modal, 'confirm');
+                await saveReq;
+                await expect(modal).toHaveCount(0);
+            });
+        }
+
+        async function findUploadedItem(page: Page, type: 'file' | 'image', id: number): Promise<Locator> {
+            const list = findList(page, type);
+            return type === ITEM_TYPE_IMAGE
+                ? findImage(list, id)
+                : findItem(list, id);
+        }
+
+        async function loadUploadedItem(type: 'file' | 'image', id: number) {
+            return type === ITEM_TYPE_IMAGE
+                ? (await IMPORTER.client.image.get(id).send()).image
+                : (await IMPORTER.client.file.get(id).send()).file;
+        }
+
+        for (const { type, feature, fixture, extension } of [
+            { type: ITEM_TYPE_FILE, feature: NodeFeature.UPLOAD_FILE_PROPERTIES, fixture: FIXTURE_FILE_TXT1, extension: 'txt' },
+            { type: ITEM_TYPE_IMAGE, feature: NodeFeature.UPLOAD_IMAGE_PROPERTIES, fixture: FIXTURE_IMAGE_JPEG1, extension: 'jpg' },
+        ] as const) {
+            test(`should be possible to edit the properties and object-properties of an uploaded ${type} with "${feature}"`, async ({ page }) => {
+                await setupWithUploadFeatures(page, [feature]);
+
+                const uploadedFiles = await uploadFiles(page, type, [fixture]);
+                const entity = uploadedFiles[fixture.fixturePath];
+
+                const newName = `upload-properties-${type}.${extension}`;
+                const newDescription = `Description of the uploaded ${type}`;
+                await editInUploadModal(page, type, entity.id, newName, newDescription);
+
+                await test.step('Verify saved values', async () => {
+                    const loaded = await loadUploadedItem(type, entity.id);
+                    expect(loaded.name).toEqual(newName);
+                    expect(loaded.description).toEqual(newDescription);
+
+                    const colorProp = loaded.tags[`object.${OBJECT_PROPERTY_COLOR}`];
+                    expect(colorProp.active).toBe(true);
+                    const select = Object.values(colorProp.properties)
+                        .find((prop) => prop.type === 'SELECT') as SelectTagPartProperty;
+                    expect(select.selectedOptions.map((opt) => opt.id)).toEqual([COLOR_ID]);
+                });
+
+                await test.step('Verify values in the properties editor', async () => {
+                    const item = await findUploadedItem(page, type, entity.id);
+                    await expect(item).toContainText(newName);
+                    await itemAction(item, 'properties');
+
+                    await openFilePropertiesTab(page);
+                    const form = page.locator('content-frame combined-properties-editor .properties-content gtx-file-properties');
+                    await expect(form.locator('[formcontrolname="name"] input')).toHaveValue(newName);
+                    await expect(form.locator('[formcontrolname="description"] input')).toHaveValue(newDescription);
+
+                    await openObjectPropertyEditor(page, TEST_CATEGORY_ID, OBJECT_PROPERTY_COLOR);
+                    const colorSelect = page.locator('content-frame gentics-tag-editor select-tag-property-editor gtx-select');
+                    await expect(colorSelect.locator('gtx-dropdown-trigger .view-value')).toHaveAttribute('data-value', `${COLOR_ID}`);
+                });
+            });
+        }
+
+        test('should not open the upload properties modal when the features are not activated for the node', async ({ page }) => {
+            await setupWithUploadFeatures(page, []);
+
+            const files = await uploadFiles(page, ITEM_TYPE_FILE, [FIXTURE_FILE_TXT1]);
+            const images = await uploadFiles(page, ITEM_TYPE_IMAGE, [FIXTURE_IMAGE_JPEG1]);
+            const file = files[FIXTURE_FILE_TXT1.fixturePath];
+            const image = images[FIXTURE_IMAGE_JPEG1.fixturePath];
+
+            // An open modal would block the interaction with the lists
+            await itemAction(findItem(findList(page, ITEM_TYPE_FILE), file.id), 'properties');
+            await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/file/${file.id}/`));
+            await itemAction(await findImage(findList(page, ITEM_TYPE_IMAGE), image.id), 'properties');
+            await expect(page).toHaveURL(new RegExp(`detail:node/\\d+/image/${image.id}/`));
+
+            await expect(page.locator('image-properties-modal')).toHaveCount(0);
+        });
+
+        test('should only open the upload properties modal for files when only "upload_file_properties" is active', async ({ page }) => {
+            await setupWithUploadFeatures(page, [NodeFeature.UPLOAD_FILE_PROPERTIES]);
+
+            await uploadFiles(page, ITEM_TYPE_IMAGE, [FIXTURE_IMAGE_JPEG1]);
+            const uploaded = await uploadFiles(page, ITEM_TYPE_FILE, [FIXTURE_FILE_TXT1]);
+            const entity = uploaded[FIXTURE_FILE_TXT1.fixturePath];
+
+            // The modals are opened in upload order, so only the one for the second upload may be present
+            const modal = page.locator('image-properties-modal');
+            await expect(modal).toHaveCount(1);
+            await expect(modal.locator('.modal-title')).toContainText(entity.name);
+        });
+
+        test('should only open the upload properties modal for images when only "upload_image_properties" is active', async ({ page }) => {
+            await setupWithUploadFeatures(page, [NodeFeature.UPLOAD_IMAGE_PROPERTIES]);
+
+            await uploadFiles(page, ITEM_TYPE_FILE, [FIXTURE_FILE_TXT1]);
+            const uploaded = await uploadFiles(page, ITEM_TYPE_IMAGE, [FIXTURE_IMAGE_JPEG1]);
+            const entity = uploaded[FIXTURE_IMAGE_JPEG1.fixturePath];
+
+            // The modals are opened in upload order, so only the one for the second upload may be present
+            const modal = page.locator('image-properties-modal');
+            await expect(modal).toHaveCount(1);
+            await expect(modal.locator('.modal-title')).toContainText(entity.name);
+        });
     });
 });

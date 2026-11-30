@@ -78,9 +78,12 @@
         },
         "image": {
             "swap": "Bild tauschen",
+            "choose": "Bild auswählen",
+            "chooseFile": "Datei auswählen",
             "search": "Bilder suchen",
             "use": "Bild verwenden",
             "upload": "Bild hochladen",
+            "uploadFile": "Datei hochladen",
             "cancel": "Abbrechen",
             "loading": "Bilder werden geladen …",
             "empty": "Keine Bilder gefunden.",
@@ -196,7 +199,8 @@
                 "file": "Dateien",
                 "project": "Projekt",
                 "template": "Templates",
-                "language": "Sprachen"
+                "language": "Sprachen",
+                "form": "Formulare"
             },
             "clearScope": "Filter entfernen",
             "loading": "Suche läuft",
@@ -300,6 +304,12 @@
             "expired": "Abgelaufen",
             "approve": "Ja",
             "reject": "Nein",
+            "imageUploading": "Bild wird hochgeladen … {{percent}} %",
+            "imageNoNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es keine Bilder zur Auswahl.",
+            "imageNoNodeUpload": "Diese Session arbeitet in keinem CMS-Knoten, daher können Sie nur ein Bild hochladen.",
+            "imageUploadFailed": "Das Bild konnte nicht hochgeladen werden.",
+            "fileUploading": "Datei wird hochgeladen … {{percent}} %",
+            "fileUploadFailed": "Die Datei konnte nicht hochgeladen werden.",
             "answerFailed": "Die Antwort konnte nicht gesendet werden",
             "answerFirst": "Beantworten Sie zuerst die Frage oben",
             "setting": {
@@ -325,7 +335,13 @@
             "required": "Auswahl erforderlich",
             "enterValue": "Wert eingeben…",
             "stillToChoose": "Noch zu wählen: {{names}}",
-            "confirm": "Bestätigen"
+            "confirm": "Bestätigen",
+            "pickForm": "Oder ein anderes Formular wählen",
+            "formSearch": "Formulare suchen",
+            "formLoading": "Formulare werden geladen …",
+            "formNoMatch": "Keine Formulare gefunden.",
+            "formFailed": "Die Formulare konnten nicht geladen werden.",
+            "formNoNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es keine Formulare zur Auswahl."
         },
         "sideRun": "Neben dem laufenden Plan beantwortet"
     },
@@ -652,7 +668,9 @@
             "restore": "Der Plan wird geschlossen und die Seiten, die er geändert hat, gehen auf ihre Version von vorher zurück.",
             "cancel": "Abbrechen",
             "confirm": "Verwerfen"
-        }
+        },
+        "forms": "Formulare",
+        "unnamedForm": "Formular {{id}}"
     },
     "tasks": {
         "title": "Offene Aufgaben",
@@ -916,9 +934,11 @@
                 "citationsBare": "Ohne Marker und Auszüge",
                 "fileNamed": "Mit Namen",
                 "fileUnnamed": "Ohne Namen",
+                "designRevision": "Mit Seiten und Text (über die Fallback-Regel)",
                 "unknownWithText": "Unbekannter Typ, mit Text",
                 "unknownWithoutText": "Unbekannter Typ, ohne Text (zeigt nichts)",
-                "brokenTable": "Bekannter Typ, der nicht dargestellt werden kann"
+                "brokenTable": "Bekannter Typ, der nicht dargestellt werden kann",
+                "listForms": "Mit einem CMS-Formular und einem externen Formular"
             }
         }
     },
@@ -965,7 +985,10 @@
             "service_unavailable": "Der KI-Dienst ist derzeit nicht verfügbar.",
             "plan_not_revisable": "Dieser Plan ist endgültig abgeschlossen und kann nicht mehr geändert werden.",
             "dependency_order": "Ein Schritt steht vor einem Schritt, von dem er abhängt.",
-            "revise_plan_missing": "Es gibt keinen Plan zum Überarbeiten."
+            "revise_plan_missing": "Es gibt keinen Plan zum Überarbeiten.",
+            "design_target_required": "Ein Design braucht ein Designziel.",
+            "design_target_immutable": "Das Designziel einer Sitzung kann nicht geändert werden.",
+            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere."
         },
         "cms": {
             "AUTHREQUIRED": "Bitte melden Sie sich im CMS an.",
@@ -1049,6 +1072,17 @@
         "publish_one": "Objekt zu veröffentlichen",
         "publish_other": "Objekte zu veröffentlichen",
         "construct_one": "Baustein",
-        "construct_other": "Bausteine"
+        "construct_other": "Bausteine",
+        "create_form_one": "Formular",
+        "create_form_other": "Formulare",
+        "update_form_one": "Formular bearbeitet",
+        "update_form_other": "Formulare bearbeitet",
+        "delete_form_one": "Formular gelöscht",
+        "delete_form_other": "Formulare gelöscht",
+        "delete_one": "Objekt gelöscht",
+        "delete_other": "Objekte gelöscht"
+    },
+    "reference": {
+        "external": "Extern"
     }
 }

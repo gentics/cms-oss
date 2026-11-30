@@ -38,6 +38,7 @@ import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.Consumer;
 import com.gentics.contentnode.etc.ContentNodeHelper;
@@ -57,6 +58,7 @@ import com.gentics.contentnode.factory.WastebinFilter;
 import com.gentics.contentnode.factory.object.UserLanguageFactory;
 import com.gentics.contentnode.i18n.CNDictionary;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
@@ -89,6 +91,7 @@ import com.gentics.contentnode.rest.model.response.PagedConstructListResponse;
 import com.gentics.contentnode.rest.model.response.ResponseCode;
 import com.gentics.contentnode.rest.model.response.ResponseInfo;
 import com.gentics.contentnode.rest.resource.ConstructResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.ConstructCategoryParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.ConstructParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.EmbedParameterBean;
@@ -131,10 +134,12 @@ public class ConstructResourceImpl implements ConstructResource {
 			@BeanParam PagingParameterBean paging,
 			@BeanParam ConstructParameterBean constructFilter,
 			@BeanParam PermsParameterBean perms,
-			@BeanParam EmbedParameterBean embed
+			@BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branchParam
 	) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			TransactionManager.getCurrentTransaction().setPublishData(new PublishData(true, false, false, true));
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
 
 			if (paging == null || paging.pageSize != 0) {
 				prefillDictionaries(true, true, embeddedParameterContainsAttribute(embed, "category"));
@@ -143,11 +148,11 @@ public class ConstructResourceImpl implements ConstructResource {
 			List<com.gentics.contentnode.object.Construct> constructs;
 
 			if (constructFilter != null && constructFilter.pageId != null) {
-				constructs = fetchPageConstructs(constructFilter.pageId);
+				constructs = fetchPageConstructs(constructFilter.pageId, branch);
 			} else if (constructFilter != null && constructFilter.nodeId != null) {
-				constructs = fetchNodeConstructs(constructFilter.nodeId);
+				constructs = fetchNodeConstructs(constructFilter.nodeId, branch);
 			} else {
-				constructs = fetchSystemConstructs();
+				constructs = fetchSystemConstructs(branch);
 			}
 
 			if (filter != null || constructFilter != null) {
@@ -176,8 +181,9 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Path("/load/{constructId}")
 	public ConstructLoadResponse load(
 			@PathParam("constructId") final Integer id,
-			@BeanParam EmbedParameterBean embed) throws NodeException {
-			return get(id.toString(), embed);
+			@BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
+			return get(id.toString(), embed, branchParam);
 	}
 
 	/**
@@ -418,12 +424,26 @@ public class ConstructResourceImpl implements ConstructResource {
 	 * @param id The id of the node whose constructs are to be fetched.
 	 * @return  A list of constructs.
 	 */
-	private List<com.gentics.contentnode.object.Construct> fetchNodeConstructs(final Integer id) throws NodeException {
+	private List<com.gentics.contentnode.object.Construct> fetchNodeConstructs(final Integer id, Branch branch) throws NodeException {
 		List<com.gentics.contentnode.object.Construct> constructs = new ArrayList<com.gentics.contentnode.object.Construct>();
 
 		Node node = loadNode(Integer.toString(id));
 
-		constructs.addAll(node.getConstructs());
+		if (branch == null) {
+			constructs.addAll(node.getConstructs());
+		} else {
+			// constructs are assigned to the (topmost) master node
+			Node assignmentNode = node;
+			if (node.isChannel()) {
+				List<Node> masterNodes = node.getMasterNodes();
+				assignmentNode = masterNodes.get(masterNodes.size() - 1);
+			}
+			for (com.gentics.contentnode.object.Construct construct : ConstructBranchHandler.getView(branch)) {
+				if (construct.getNodes().contains(assignmentNode)) {
+					constructs.add(construct);
+				}
+			}
+		}
 
 		return constructs;
 	}
@@ -483,7 +503,7 @@ public class ConstructResourceImpl implements ConstructResource {
 	 * @param id The id of the page whose constructs are to be fetched.
 	 * @return  A list of constructs.
 	 */
-	private List<com.gentics.contentnode.object.Construct> fetchPageConstructs(final Integer id) throws NodeException {
+	private List<com.gentics.contentnode.object.Construct> fetchPageConstructs(final Integer id, Branch branch) throws NodeException {
 		List<com.gentics.contentnode.object.Construct> constructs = new ArrayList<com.gentics.contentnode.object.Construct>();
 		Transaction t = TransactionManager.getCurrentTransaction();
 		Node channel = null;
@@ -508,6 +528,13 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		for (Tag tag : tags) {
 			construct = tag.getConstruct();
+			if (branch != null) {
+				// use the version of the construct in the branch (if the construct is marked as deleted in the branch, the tag still uses the original)
+				com.gentics.contentnode.object.Construct resolved = ConstructBranchHandler.resolve(branch, construct);
+				if (resolved != null) {
+					construct = resolved;
+				}
+			}
 			if (!constructs.contains(construct)) {
 				constructs.add(construct);
 			}
@@ -515,7 +542,7 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		Integer nodeId = ObjectTransformer.getInteger(page.getFolder().getNode().getId(), null);
 
-		List<com.gentics.contentnode.object.Construct> nodeConstructs = fetchNodeConstructs(nodeId);
+		List<com.gentics.contentnode.object.Construct> nodeConstructs = fetchNodeConstructs(nodeId, branch);
 
 		for (com.gentics.contentnode.object.Construct nodeConstruct : nodeConstructs) {
 			if (!constructs.contains(nodeConstruct)) {
@@ -530,23 +557,27 @@ public class ConstructResourceImpl implements ConstructResource {
 	 * Fetch all constructs available in this Content.Node installation.
 	 * @return  A list of constructs.
 	 */
-	private List<com.gentics.contentnode.object.Construct> fetchSystemConstructs() throws NodeException {
+	private List<com.gentics.contentnode.object.Construct> fetchSystemConstructs(Branch branch) throws NodeException {
 		List<com.gentics.contentnode.object.Construct> constructs = new ArrayList<com.gentics.contentnode.object.Construct>();
 
-		final List<Integer> ids = new Vector<Integer>();
+		if (branch == null) {
+			final List<Integer> ids = new Vector<Integer>();
 
-		DBUtils.executeStatement("SELECT id FROM construct", new SQLExecutor() {
-			@Override
-			public void handleResultSet(ResultSet result) throws SQLException, NodeException {
-				while (result.next()) {
-					ids.add(result.getInt("id"));
+			DBUtils.executeStatement("SELECT id FROM construct WHERE branch_id = 0", new SQLExecutor() {
+				@Override
+				public void handleResultSet(ResultSet result) throws SQLException, NodeException {
+					while (result.next()) {
+						ids.add(result.getInt("id"));
+					}
 				}
-			}
-		});
+			});
 
-		// This will be an expensive operation on installations with many
-		// constructs and the cache is not (yet) populated.
-		constructs.addAll(TransactionManager.getCurrentTransaction().getObjects(com.gentics.contentnode.object.Construct.class, ids));
+			// This will be an expensive operation on installations with many
+			// constructs and the cache is not (yet) populated.
+			constructs.addAll(TransactionManager.getCurrentTransaction().getObjects(com.gentics.contentnode.object.Construct.class, ids));
+		} else {
+			constructs.addAll(ConstructBranchHandler.getView(branch));
+		}
 
 		// Because we must filter out those that are not assigned to any node
 		// that the user may see
@@ -568,18 +599,20 @@ public class ConstructResourceImpl implements ConstructResource {
 			@QueryParam("category")                        final Integer categoryId,
 			@QueryParam("partTypeId")                      final List<Integer> partTypeId,
 			@QueryParam("sortby")    @DefaultValue("name") final ConstructSortAttribute sortBy,
-			@QueryParam("sortorder") @DefaultValue("asc")  final SortOrder sortOrder
+			@QueryParam("sortorder") @DefaultValue("asc")  final SortOrder sortOrder,
+			@BeanParam                                     final BranchParameterBean branchParam
 			) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			TransactionManager.getCurrentTransaction().setPublishData(new PublishData(true, false, false, true));
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
 			if (maxItems != 0) {
 				prefillDictionaries(true, true, false);
 			}
 
 			List<com.gentics.contentnode.object.Construct> constructs;
 
-			constructs = (null != pageId) ? fetchPageConstructs(pageId)
-					: (null != nodeId) ? fetchNodeConstructs(nodeId) : fetchSystemConstructs();
+			constructs = (null != pageId) ? fetchPageConstructs(pageId, branch)
+					: (null != nodeId) ? fetchNodeConstructs(nodeId, branch) : fetchSystemConstructs(branch);
 
 			AndFilter filter = buildFilter(new NodeObjectFilter[] {
 				createChangeableFilter(changeable), createConstructCategoryFilter(categoryId), createConstructSearchFilter(search), createPartTypeIdFilter(partTypeId)
@@ -614,7 +647,8 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Path("/delete/{constructId}/{idOrKeyname}")
 	public GenericResponse deletePart(
 			@PathParam("constructId") final String constructId,
-			@PathParam("idOrKeyname") final String idOrKeyname
+			@PathParam("idOrKeyname") final String idOrKeyname,
+			@BeanParam BranchParameterBean branchParam
 	) throws NodeException {
 		Transaction t        = null;
 		Part part            = null;
@@ -623,9 +657,10 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
 
 			// Load the passed construct
-			construct = t.getObject(com.gentics.contentnode.object.Construct.class, constructId, true);
+			construct = ConstructBranchHandler.resolve(branch, t.getObject(com.gentics.contentnode.object.Construct.class, constructId, branch == null));
 
 			if (construct == null) {
 				I18nString message = new CNI18nString("construct.notfound");
@@ -640,10 +675,23 @@ public class ConstructResourceImpl implements ConstructResource {
 				throw new InsufficientPrivilegesException(message.toString(), construct, PermType.update);
 			}
 
+			// in a branch, the construct is copied into the branch (if not done before)
+			int originId = 0;
+			if (branch != null) {
+				construct = ConstructBranchHandler.getEditable(branch, construct);
+				originId = construct.getBranchOriginId();
+			}
+
 			// First, check if keynameOrId is an integer
 			if (StringUtils.isInteger(idOrKeyname)) {
 				// If yes, try to load the object by this ID
 				part = t.getObject(Part.class, idOrKeyname, true);
+
+				if (part != null && originId > 0 && ObjectTransformer.getInt(part.getConstructId(), 0) == originId) {
+					// the part belongs to the original construct, so use the corresponding part of the copy in the branch
+					int originPartId = part.getId();
+					part = construct.getParts().stream().filter(p -> p.getBranchOriginId() == originPartId).findFirst().orElse(null);
+				}
 
 				if (part != null && !part.getConstructId().equals(construct.getId())) {
 					// If the part doesn't belong to the passed constructId,
@@ -688,7 +736,7 @@ public class ConstructResourceImpl implements ConstructResource {
 
 	@Override
 	@POST
-	public ConstructLoadResponse create(Construct construct, @QueryParam("nodeId") List<Integer> nodeIds) throws NodeException {
+	public ConstructLoadResponse create(Construct construct, @QueryParam("nodeId") List<Integer> nodeIds, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		if (construct == null) {
 			throw new MissingFieldException("construct");
 		}
@@ -701,6 +749,7 @@ public class ConstructResourceImpl implements ConstructResource {
 		}
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = trx.getTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
 
 			for (Integer nodeId : nodeIds) {
 				Folder folder = getNode(Integer.toString(nodeId), ObjectPermission.view).getFolder();
@@ -712,6 +761,9 @@ public class ConstructResourceImpl implements ConstructResource {
 			}
 
 			com.gentics.contentnode.object.Construct object = com.gentics.contentnode.object.Construct.REST2NODE.apply(construct, t.createObject(com.gentics.contentnode.object.Construct.class));
+			if (branch != null) {
+				object.setBranchId(branch.getId());
+			}
 			object.save();
 
 			for (Integer nodeId : nodeIds) {
@@ -732,11 +784,13 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Path("/{id}")
 	public ConstructLoadResponse get(
 			@PathParam("id") String id,
-			@BeanParam EmbedParameterBean embed) throws NodeException {
+			@BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = TransactionManager.getCurrentTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
 
-			com.gentics.contentnode.rest.model.Construct restConstruct = ModelBuilder.getConstruct(findConstruct(id, PermType.read, t));
+			com.gentics.contentnode.rest.model.Construct restConstruct = ModelBuilder.getConstruct(findConstruct(id, PermType.read, t, branch));
 
 			if (embeddedParameterContainsAttribute(embed, "category")) {
 				com.gentics.contentnode.object.Construct.EMBED_CATEGORY.accept(restConstruct);
@@ -753,12 +807,19 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Override
 	@PUT
 	@Path("/{id}")
-	public ConstructLoadResponse update(@PathParam("id") String id, Construct model, @QueryParam("nodeId") List<Integer> nodeIds) throws NodeException {
+	public ConstructLoadResponse update(@PathParam("id") String id, Construct model, @QueryParam("nodeId") List<Integer> nodeIds,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		Transaction t        = null;
 		com.gentics.contentnode.object.Construct construct = null;
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			if (branch != null) {
+				ConstructLoadResponse response = updateInBranch(branch, id, model, nodeIds);
+				trx.success();
+				return response;
+			}
 
 			// Load the passed construct
 			construct = findConstruct(id, PermType.update, t);
@@ -797,12 +858,18 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Override
 	@DELETE
 	@Path("/{id}")
-	public GenericResponse delete(@PathParam("id") String id) throws NodeException {
+	public GenericResponse delete(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		Transaction t        = null;
 		com.gentics.contentnode.object.Construct construct = null;
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			if (branch != null) {
+				ConstructBranchHandler.delete(branch, findConstruct(id, PermType.delete, t, branch));
+				trx.success();
+				return new GenericResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully deleted construct"));
+			}
 
 			// Load the passed construct
 			construct = findConstruct(id, PermType.delete, t);
@@ -815,6 +882,38 @@ public class ConstructResourceImpl implements ConstructResource {
 			trx.success();
 
 			return new GenericResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully deleted construct"));
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/reset")
+	public GenericResponse reset(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw ConstructBranchHandler.badRequest("construct.branch.required");
+			}
+			ConstructBranchHandler.reset(branch, id);
+			trx.success();
+			return new GenericResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully reset construct"));
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/keep")
+	public ConstructLoadResponse keep(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw ConstructBranchHandler.badRequest("construct.branch.required");
+			}
+			com.gentics.contentnode.object.Construct kept = ConstructBranchHandler.keep(branch, id);
+			ConstructLoadResponse response = new ConstructLoadResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully kept construct"));
+			response.setConstruct(ModelBuilder.getConstruct(kept));
+			trx.success();
+			return response;
 		}
 	}
 
@@ -842,9 +941,9 @@ public class ConstructResourceImpl implements ConstructResource {
 			Filter<ConstructCategory> constructsFilter = null;
 			List<com.gentics.contentnode.object.Construct> constructs = null;
 			if (categoryFilters != null && categoryFilters.pageId != null) {
-				constructs = fetchPageConstructs(categoryFilters.pageId);
+				constructs = fetchPageConstructs(categoryFilters.pageId, null);
 			} else if (categoryFilters != null && categoryFilters.nodeId != null) {
-				constructs = fetchNodeConstructs(categoryFilters.nodeId);
+				constructs = fetchNodeConstructs(categoryFilters.nodeId, null);
 			}
 			if (constructs != null) {
 				final List<com.gentics.contentnode.object.Construct> finalList = constructs;
@@ -1012,21 +1111,21 @@ public class ConstructResourceImpl implements ConstructResource {
 	@POST
 	@Path("/link/nodes")
 	@Override
-	public GenericResponse link(BulkLinkUpdateRequest request) throws NodeException {
-		return changeLinkStatus(request, true);
+	public GenericResponse link(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return changeLinkStatus(request, true, branchParam);
 	}
 
 	@POST
 	@Path("/unlink/nodes")
 	@Override
-	public GenericResponse unlink(BulkLinkUpdateRequest request) throws NodeException {
-		return changeLinkStatus(request, false);
+	public GenericResponse unlink(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return changeLinkStatus(request, false, branchParam);
 	}
 
 	@Override
 	@GET
 	@Path("/{id}/nodes")
-	public NodeList listConstructNodes(@PathParam("id") String constructId) throws NodeException {
+	public NodeList listConstructNodes(@PathParam("id") String constructId, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
 
@@ -1034,7 +1133,8 @@ public class ConstructResourceImpl implements ConstructResource {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.read);
 			}
-			com.gentics.contentnode.object.Construct construct = findConstruct(constructId, PermType.read, t);
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
+			com.gentics.contentnode.object.Construct construct = findConstruct(constructId, PermType.read, t, branch);
 			List<com.gentics.contentnode.rest.model.Node> constructs = new ArrayList<>(construct.getNodes().size());
 			for (Node node : construct.getNodes()) {
 				if (checkViewPermission(node)) {
@@ -1050,16 +1150,27 @@ public class ConstructResourceImpl implements ConstructResource {
 		}
 	}
 
-	private GenericResponse changeLinkStatus(BulkLinkUpdateRequest request, boolean add) throws NodeException {
+	private GenericResponse changeLinkStatus(BulkLinkUpdateRequest request, boolean add, BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
+			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
 
 			for (Integer nodeId : request.getIds()) {
 				Node node = loadNode(Integer.toString(nodeId));
 
 				for (String constructId : request.getTargetIds()) {
-					com.gentics.contentnode.object.Construct update = findConstruct(constructId, PermType.update, t);
-					if (add) {
+					com.gentics.contentnode.object.Construct update = findConstruct(constructId, PermType.update, t, branch);
+					if (branch != null) {
+						// in a branch, change the node assignment of the copy in the branch
+						com.gentics.contentnode.object.Construct editable = ConstructBranchHandler.getEditable(branch, update);
+						List<Node> nodes = editable.getNodes();
+						if (add && !nodes.contains(node)) {
+							nodes.add(node);
+						} else if (!add) {
+							nodes.remove(node);
+						}
+						editable.save();
+					} else if (add) {
 						node.addConstruct(update);
 					} else {
 						node.removeConstruct(update);
@@ -1072,10 +1183,129 @@ public class ConstructResourceImpl implements ConstructResource {
 	}
 
 	protected com.gentics.contentnode.object.Construct findConstruct(String id, PermType permType, Transaction t) throws ReadOnlyException, NodeException {
+		return findConstruct(id, permType, t, null);
+	}
+
+	// Variants for the default branch (not REST endpoints themselves), which narrow the declared exception type to NodeException
+
+	@Override
+	public PagedConstructListResponse list(FilterParameterBean filter, SortParameterBean sorting, PagingParameterBean paging,
+			ConstructParameterBean constructFilter, PermsParameterBean perms, EmbedParameterBean embed) throws NodeException {
+		return list(filter, sorting, paging, constructFilter, perms, embed, null);
+	}
+
+	@Override
+	public ConstructLoadResponse load(Integer id, EmbedParameterBean embed) throws NodeException {
+		return load(id, embed, null);
+	}
+
+	@Override
+	@Deprecated
+	public ConstructListResponse list(Integer skipCount, Integer maxItems, String search, Boolean changeable, Integer pageId, Integer nodeId,
+			Integer categoryId, List<Integer> partTypeId, ConstructSortAttribute sortBy, SortOrder sortOrder) throws NodeException {
+		return list(skipCount, maxItems, search, changeable, pageId, nodeId, categoryId, partTypeId, sortBy, sortOrder, null);
+	}
+
+	@Override
+	public GenericResponse deletePart(String constructId, String idOrKeyname) throws NodeException {
+		return deletePart(constructId, idOrKeyname, null);
+	}
+
+	@Override
+	public ConstructLoadResponse create(Construct construct, List<Integer> nodeIds) throws NodeException {
+		return create(construct, nodeIds, null);
+	}
+
+	@Override
+	public ConstructLoadResponse get(String id, EmbedParameterBean embed) throws NodeException {
+		return get(id, embed, null);
+	}
+
+	@Override
+	public ConstructLoadResponse update(String id, Construct construct, List<Integer> nodeIds) throws NodeException {
+		return update(id, construct, nodeIds, null);
+	}
+
+	@Override
+	public GenericResponse delete(String id) throws NodeException {
+		return delete(id, null);
+	}
+
+	@Override
+	public GenericResponse link(BulkLinkUpdateRequest request) throws NodeException {
+		return link(request, null);
+	}
+
+	@Override
+	public GenericResponse unlink(BulkLinkUpdateRequest request) throws NodeException {
+		return unlink(request, null);
+	}
+
+	@Override
+	public NodeList listConstructNodes(String constructId) throws NodeException {
+		return listConstructNodes(constructId, null);
+	}
+
+	/**
+	 * Update the construct in the given branch. If the construct belongs to the default branch, it is copied into the branch first.
+	 * @param branch branch
+	 * @param id construct ID
+	 * @param model updated construct data
+	 * @param nodeIds optional IDs of new node assignments
+	 * @return response
+	 * @throws NodeException
+	 */
+	protected ConstructLoadResponse updateInBranch(Branch branch, String id, Construct model, List<Integer> nodeIds) throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+
+		com.gentics.contentnode.object.Construct construct = ConstructBranchHandler.getEditable(branch, findConstruct(id, PermType.update, t, branch));
+		ConstructBranchHandler.translateModel(model, construct);
+		com.gentics.contentnode.object.Construct.REST2NODE.apply(model, construct);
+
+		if (nodeIds != null && !nodeIds.isEmpty()) {
+			// all nodes, for which the assignment exists or is requested, must be visible (like in the default branch)
+			NodeObjectFilter permFilter = PermissionFilter.get(ObjectPermission.view);
+			List<Node> nodes = construct.getNodes();
+			for (Node node : t.getObjects(Node.class, DBUtils.select("SELECT id FROM node", DBUtils.IDS))) {
+				boolean assigned = nodes.contains(node);
+				boolean requested = nodeIds.contains(node.getId());
+				if (!assigned && !requested) {
+					continue;
+				}
+				if (!permFilter.matches(node)) {
+					I18nString message = new CNI18nString("folder.nopermission");
+					message.setParameter("0", node.getFolder().getId().toString());
+					throw new InsufficientPrivilegesException(message.toString(), null, null, com.gentics.contentnode.object.Construct.TYPE_CONSTRUCT, node.getId(), PermType.updateconstructs);
+				}
+				if (assigned && !requested) {
+					nodes.remove(node);
+				} else if (!assigned && requested) {
+					nodes.add(node);
+				}
+			}
+		}
+		construct.save();
+
+		ConstructLoadResponse response = new ConstructLoadResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully updated construct"));
+		response.setConstruct(ModelBuilder.getConstruct(t.getObject(com.gentics.contentnode.object.Construct.class, construct.getId())));
+		return response;
+	}
+
+	/**
+	 * Find the construct with given ID in the given branch and check the permission
+	 * @param id construct ID (internal or external). In a branch, this may also be the ID of the original construct in the default branch.
+	 * @param permType permission to check
+	 * @param t transaction
+	 * @param branch branch (null for the default branch)
+	 * @return construct (editable, if no branch is given). In a branch, this may be a construct of the default branch, which is not (yet) copied into the branch.
+	 * @throws ReadOnlyException
+	 * @throws NodeException
+	 */
+	protected com.gentics.contentnode.object.Construct findConstruct(String id, PermType permType, Transaction t, Branch branch) throws ReadOnlyException, NodeException {
 		com.gentics.contentnode.object.Construct construct = null;
 
-		// Load the passed construct
-		construct = t.getObject(com.gentics.contentnode.object.Construct.class, id, true);
+		// Load the passed construct (constructs, which are not visible in the branch, are treated as not existent)
+		construct = ConstructBranchHandler.resolve(branch, t.getObject(com.gentics.contentnode.object.Construct.class, id, branch == null));
 
 		if (construct == null) {
 			I18nString message = new CNI18nString("construct.notfound");

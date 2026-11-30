@@ -17,6 +17,7 @@ public abstract class C {
 		public final static String DATASOURCE_ENTRY = "datasource_value";
 		public final static String DATASOURCE = "datasource";
 		public final static String DICUSER = "dicuser";
+		public static final String BRANCH = "branch";
 		public final static String CONTENTFILE = "contentfile";
 		public final static String FOLDER = "folder";
 		public static final String OBJPROP = "objprop";

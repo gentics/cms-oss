@@ -24,10 +24,13 @@ import java.util.Vector;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.tuple.Pair;
+
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.events.DependencyObject;
@@ -192,6 +195,20 @@ public class ConstructFactory extends AbstractFactory {
 		@Updateable
 		protected boolean editorControlInside;
 
+		@DataField("branch_id")
+		@Updateable
+		protected int branchId;
+
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
+		@DataField("branch_deleted")
+		@Updateable
+		protected boolean branchDeleted;
+
+		@DataField("branch_base_hash")
+		protected String branchBaseHash = "";
+
 
 		/**
 		 * Create an empty instance
@@ -266,7 +283,7 @@ public class ConstructFactory extends AbstractFactory {
 				ResultSet rs = null;
 
 				try {
-					stmt = t.prepareStatement("SELECT id FROM part WHERE construct_id = ?");
+					stmt = t.prepareStatement("SELECT id FROM part WHERE construct_id = ? AND branch_deleted = 0");
 					stmt.setInt(1, getId());
 
 					rs = stmt.executeQuery();
@@ -329,7 +346,7 @@ public class ConstructFactory extends AbstractFactory {
 
 				try {
 					stmt = t.prepareStatement(
-							"SELECT value.id FROM part,value WHERE part.construct_id = ? AND "
+							"SELECT value.id FROM part,value WHERE part.construct_id = ? AND part.branch_deleted = 0 AND "
 									+ "part.id = value.part_id AND value.contenttag_id = 0 AND value.templatetag_id = 0 AND " + "value.objtag_id = 0");
 					stmt.setInt(1, getId());
 
@@ -571,6 +588,26 @@ public class ConstructFactory extends AbstractFactory {
 			return editorControlInside;
 		}
 
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
+		}
+
 		/**
 		 * Load the node ids
 		 * @return list of node ids
@@ -654,8 +691,17 @@ public class ConstructFactory extends AbstractFactory {
 				part.delete();
 			}
 
-			// delete the construct
+			// delete the parts, which were marked as deleted in a branch (they are not returned by getParts())
 			Transaction t = TransactionManager.getCurrentTransaction();
+			if (getBranchId() != 0) {
+				List<Integer> deletedPartIds = DBUtils.select("SELECT id FROM part WHERE construct_id = ? AND branch_deleted = 1",
+						ps -> ps.setInt(1, getId()), DBUtils.IDLIST);
+				for (Part part : t.getObjects(Part.class, deletedPartIds)) {
+					part.delete();
+				}
+			}
+
+			// delete the construct
 			ConstructFactory factory = (ConstructFactory) t.getObjectFactory(Construct.class);
 
 			factory.deleteConstruct(this);
@@ -923,6 +969,41 @@ public class ConstructFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchId(int branchId) {
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) {
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) {
+			if (branchBaseHash == null) {
+				branchBaseHash = "";
+			}
+			if (!StringUtils.isEqual(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public void setEditorControlStyle(EditorControlStyle editorControlStyle) {
 			if (this.editorControlStyle != editorControlStyle) {
 				if (logger.isDebugEnabled()) {
@@ -962,6 +1043,9 @@ public class ConstructFactory extends AbstractFactory {
 
 			boolean dicEntriesChanged = false;
 
+			// names and keywords must be unique among the constructs visible in the branch of this construct (excluding this construct and its original)
+			Pair<String, Object[]> viewRestriction = ConstructBranchHandler.getViewRestriction(branchId, ObjectTransformer.getInt(getId(), -1), branchOriginId);
+
 			// save names
 			if (nameId <= 0) {
 				nameId = CNDictionary.createNewOutputId();
@@ -972,7 +1056,8 @@ public class ConstructFactory extends AbstractFactory {
 			for (UserLanguage lang : languages) {
 				int id = lang.getId();
 				// make the name unique
-				editableName.put(id, CNDictionary.makeUnique(nameId, id, ObjectTransformer.getString(editableName.get(id), ""), C.Tables.CONSTRUCT, "name_id"));
+				editableName.put(id, CNDictionary.makeUnique(nameId, id, ObjectTransformer.getString(editableName.get(id), ""), C.Tables.CONSTRUCT, "name_id",
+						viewRestriction.getLeft(), viewRestriction.getRight()));
 				dicEntriesChanged |= CNDictionary.saveDicUserEntry(nameId, id, ObjectTransformer.getString(editableName.get(id), ""));
 			}
 
@@ -991,7 +1076,8 @@ public class ConstructFactory extends AbstractFactory {
 			}
 
 			// make the keyword unique
-			setKeyword(UniquifyHelper.makeUnique(keyword, MAX_KEYWORD_LENGTH, "SELECT keyword FROM construct WHERE id != ? AND keyword = ?", ObjectTransformer.getInt(getId(), -1)));
+			setKeyword(UniquifyHelper.makeUnique(keyword, MAX_KEYWORD_LENGTH, "SELECT keyword FROM construct WHERE " + viewRestriction.getLeft() + " AND keyword = ?",
+					viewRestriction.getRight()));
 
 			boolean isModified = this.modified;
 			boolean doDirtingDueToModification = false;
@@ -1057,6 +1143,10 @@ public class ConstructFactory extends AbstractFactory {
 					DBUtils.executeInsert("INSERT IGNORE INTO construct_node (construct_id, node_id) VALUES (?, ?)", new Object[] { getId(), id });
 				}
 			}
+			if (!toUnassign.isEmpty() || !toAssign.isEmpty()) {
+				// the cached construct holds the IDs of the assigned nodes (like in Node.addConstruct() and Node.removeConstruct())
+				t.dirtObjectCache(Construct.class, getId());
+			}
 
 			isModified |= dicEntriesChanged;
 
@@ -1116,7 +1206,13 @@ public class ConstructFactory extends AbstractFactory {
 				List<Part> partsToRemove = t.getObjects(Part.class, partIdsToRemove);
 
 				for (Part part : partsToRemove) {
-					part.delete();
+					if (getBranchId() != 0 && part.getBranchOriginId() > 0) {
+						// the part of a copy in a branch, which corresponds to a part of the original construct, is only marked as deleted,
+						// so that it can be distinguished from parts added to the original construct later
+						ConstructBranchHandler.markPartDeleted(part);
+					} else {
+						part.delete();
+					}
 				}
 				isModified = true;
 			}
@@ -1224,7 +1320,8 @@ public class ConstructFactory extends AbstractFactory {
 		public List<Construct> getConstructs() throws NodeException {
 			final List<Integer> constructIds = new Vector<Integer>();
 
-			DBUtils.executeStatement("SELECT id FROM construct WHERE category_id = ?", new SQLExecutor() {
+			// constructs in branches are not returned here
+			DBUtils.executeStatement("SELECT id FROM construct WHERE category_id = ? AND branch_id = 0", new SQLExecutor() {
 				@Override
 				public void prepareStatement(PreparedStatement stmt) throws SQLException {
 					stmt.setObject(1, getId());
@@ -1467,8 +1564,8 @@ public class ConstructFactory extends AbstractFactory {
 
 		if (Construct.class.equals(clazz)) {
 			String[] preloadSql = new String[] {
-				"SELECT construct_id AS id, id AS id2 FROM part WHERE construct_id IN " + idSql,
-				"SELECT part.construct_id AS id, value.id AS id2 FROM part,value WHERE part.id = value.part_id AND "
+				"SELECT construct_id AS id, id AS id2 FROM part WHERE branch_deleted = 0 AND construct_id IN " + idSql,
+				"SELECT part.construct_id AS id, value.id AS id2 FROM part,value WHERE part.branch_deleted = 0 AND part.id = value.part_id AND "
 						+ "value.contenttag_id = 0 AND value.templatetag_id = 0 AND value.objtag_id = 0 AND " + "part.construct_id IN " + idSql };
 
 			return batchLoadDbObjects(clazz, ids, info, BATCHLOAD_CONSTRUCT_SQL, preloadSql);
@@ -1548,13 +1645,14 @@ public class ConstructFactory extends AbstractFactory {
 			List<Integer> outputIds = new Vector<Integer>();
 			Collection<ConstructCategory> deleteList = getDeleteList(t, ConstructCategory.class);
 
+			List<Integer> deletedConstructIds = deletedConstructs.stream().map(c -> ObjectTransformer.getInteger(c.getId(), null)).collect(Collectors.toList());
 			for (ConstructCategory category : deleteList) {
-				List<Construct> constructs = new Vector<Construct>(category.getConstructs());
+				// this includes constructs in branches, which also lose their category
+				List<Integer> constructIds = DBUtils.select("SELECT id FROM construct WHERE category_id = ?", st -> st.setObject(1, category.getId()),
+						DBUtils.IDLIST);
 
-				constructs.removeAll(deletedConstructs);
-				for (Construct c : constructs) {
-					losingCategory.add(ObjectTransformer.getInteger(c.getId(), null));
-				}
+				constructIds.removeAll(deletedConstructIds);
+				losingCategory.addAll(constructIds);
 				outputIds.add(category.getNameId());
 			}
 

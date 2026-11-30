@@ -50,6 +50,7 @@ import com.gentics.contentnode.factory.perm.EditPermType;
 import com.gentics.contentnode.factory.perm.PublishPermType;
 import com.gentics.contentnode.factory.perm.ViewPermType;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.ContentFile;
@@ -1219,6 +1220,8 @@ public class PermHandler {
 			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_VIEW);
 		} else if (object instanceof PortalImplementation) {
 			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_VIEW);
+		} else if (object instanceof Branch) {
+			return canView(null, Branch.class, null) && checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_VIEW);
 		} else if (object instanceof Datasource) {
 			if (!canView(null, Datasource.class, null)) {
 				return false;
@@ -1434,6 +1437,8 @@ public class PermHandler {
 				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof PortalImplementation) {
 				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
+			} else if (object instanceof Branch) {
+				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof Datasource) {
 				return true;
 			} else if (object instanceof Role) {
@@ -1524,6 +1529,8 @@ public class PermHandler {
 				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof PortalImplementation) {
 				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
+			} else if (object instanceof Branch) {
+				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof Datasource) {
 				return true;
 			} else if (object instanceof ObjectTagDefinition) {
@@ -1705,6 +1712,9 @@ public class PermHandler {
 		} else if (PortalImplementation.class.isAssignableFrom(clazz)) {
 			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
 					&& checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATIONS, null, PERM_VIEW));
+		} else if (Branch.class.isAssignableFrom(clazz)) {
+			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
+					&& checkPermissionBit(Branch.TYPE_BRANCHES, null, PERM_VIEW));
 		} else if (Datasource.class.isAssignableFrom(clazz)) {
 			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
 					&& checkPermissionBit(Datasource.TYPE_DATASOURCE, null, PERM_VIEW));
@@ -1797,6 +1807,8 @@ public class PermHandler {
 			return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENTS, null, PERM_CONTENTREPOSITORY_CREATE);
 		} else if (PortalImplementation.class.isAssignableFrom(clazz)) {
 			return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATIONS, null, PERM_CONTENTREPOSITORY_CREATE);
+		} else if (Branch.class.isAssignableFrom(clazz)) {
+			return checkPermissionBit(Branch.TYPE_BRANCHES, null, PERM_CONTENTREPOSITORY_CREATE);
 		} else if (Datasource.class.isAssignableFrom(clazz)) {
 			return true;
 		} else if (Node.class.isAssignableFrom(clazz)) {

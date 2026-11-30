@@ -1252,7 +1252,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all construct IDs
-			List<Integer> constructIds = DBUtils.select("SELECT id FROM construct", rs -> {
+			List<Integer> constructIds = DBUtils.select("SELECT id FROM construct WHERE branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1528,10 +1528,11 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected Construct getConstruct(String construct) throws NodeException {
 		Construct nodeObject = TransactionManager.getCurrentTransaction().getObject(Construct.class, construct);
-		if (nodeObject != null) {
+		// constructs in branches cannot be added to packages
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
-		int constructId = DBUtils.select("SELECT id FROM construct WHERE keyword = ?", pst -> {
+		int constructId = DBUtils.select("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0", pst -> {
 			pst.setString(1, construct);
 		}, rs -> {
 			if (rs.next()) {

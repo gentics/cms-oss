@@ -5697,7 +5697,8 @@ public class FolderFactory extends AbstractFactory {
 				Object id = getId();
 
 				// TODO multichannelling support
-				pst = t.prepareStatement("SELECT construct_id FROM construct_node WHERE node_id = ?");
+				// constructs in branches are not returned here
+				pst = t.prepareStatement("SELECT construct_id FROM construct_node WHERE node_id = ? AND construct_id NOT IN (SELECT id FROM construct WHERE branch_id != 0)");
 				pst.setObject(1, id);
 				res = pst.executeQuery();
 

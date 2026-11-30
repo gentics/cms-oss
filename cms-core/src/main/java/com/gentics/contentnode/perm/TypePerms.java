@@ -27,6 +27,7 @@ import com.gentics.contentnode.factory.ChannelTrx;
 import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.ContentRepository;
@@ -376,6 +377,35 @@ public enum TypePerms {
 			false,
 			NamedPerm.copy(NamedPerm.read).category("portal_implementation"),
 			NamedPerm.copy(NamedPerm.setperm).category("portal_implementation"), NamedPerm.copy(NamedPerm.update).category("portal_implementation"), NamedPerm.copy(NamedPerm.delete).category("portal_implementation")),
+
+	branchadmin(Branch.TYPE_BRANCHES,
+			"branches",
+			contentadmin,
+			NamedPerm.read,
+			NamedPerm.setperm,
+			NamedPerm.create),
+
+	branch(Branch.TYPE_BRANCH,
+			id -> {
+				if (id == null) {
+					return I18NHelper.get("branch");
+				}
+				Transaction t = TransactionManager.getCurrentTransaction();
+				Branch branch = t.getObject(Branch.class, id);
+				if (branch != null) {
+					return branch.getName();
+				} else {
+					return null;
+				}
+			},
+			null,
+			branchadmin,
+			(id, channelId) -> DBUtils.select("SELECT id FROM branch ORDER BY name", DBUtils.IDLIST),
+			null,
+			false,
+			false,
+			NamedPerm.copy(NamedPerm.read).category("branch"),
+			NamedPerm.copy(NamedPerm.setperm).category("branch"), NamedPerm.copy(NamedPerm.update).category("branch"), NamedPerm.copy(NamedPerm.delete).category("branch")),
 
 	searchindexmaintenance(10400,
 			"search.maintenance",

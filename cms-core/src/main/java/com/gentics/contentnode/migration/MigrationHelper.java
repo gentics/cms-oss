@@ -249,7 +249,7 @@ public class MigrationHelper {
 		Set<Construct> tagTypes = new HashSet<>();
 
 		IntegerColumnRetriever ids = new IntegerColumnRetriever("id");
-		DBUtils.executeStatement("SELECT id FROM construct", ids);
+		DBUtils.executeStatement("SELECT id FROM construct WHERE branch_id = 0", ids);
 
 		// This will be an expensive operation on installations with many
 		// constructs and the cache is not (yet) populated.

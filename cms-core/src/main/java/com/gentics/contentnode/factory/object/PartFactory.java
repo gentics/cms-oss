@@ -156,6 +156,9 @@ public class PartFactory extends AbstractFactory {
 		@Updateable
 		protected String externalEditorUrl = "";
 
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
 		protected final static String DEFAULT_VALUE = "defaultvalue";
 
 		public FactoryPart(NodeObjectInfo info) {
@@ -194,6 +197,11 @@ public class PartFactory extends AbstractFactory {
 
 		public String getKeyname() {
 			return keyword;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
 		}
 
 		public boolean isHidden() {
@@ -504,6 +512,14 @@ public class PartFactory extends AbstractFactory {
 							this.infoText, infoText));
 				}
 				this.infoText = infoText;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
 				this.modified = true;
 			}
 		}

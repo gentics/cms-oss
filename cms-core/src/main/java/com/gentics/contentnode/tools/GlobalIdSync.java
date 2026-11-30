@@ -223,7 +223,7 @@ public class GlobalIdSync {
 			switch (objectType) {
 			case construct:
 				ArrayNode constructNodes = mapper.createArrayNode();
-				List<Construct> constructs = getObjects(Construct.class, "SELECT id FROM construct");
+				List<Construct> constructs = getObjects(Construct.class, "SELECT id FROM construct WHERE branch_id = 0");
 
 				for (Construct construct : constructs) {
 					constructNodes.add(getConstruct(construct, mapper));
@@ -290,7 +290,7 @@ public class GlobalIdSync {
 					final List<Integer> ids = new Vector<Integer>();
 
 					// try to find the construct by keyword
-					DBUtils.executeStatement("SELECT id FROM construct WHERE keyword = ?", new SQLExecutor() {
+					DBUtils.executeStatement("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0", new SQLExecutor() {
 						@Override
 						public void prepareStatement(PreparedStatement stmt) throws SQLException {
 							stmt.setString(1, constructNode.get("keyword").asText());

@@ -658,4 +658,20 @@ public abstract class Part extends AbstractContentObject implements I18nNamedNod
 			return null;
 		}
 	}
+
+	/**
+	 * Get the ID of the part of the original construct, which corresponds to this part of a construct copy in a branch.
+	 * 0 for parts of constructs in the default branch and for parts, which were created in a branch.
+	 * @return ID of the original part
+	 */
+	public abstract int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original part
+	 * @param branchOriginId ID of the original part
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		failReadOnly();
+	}
 }

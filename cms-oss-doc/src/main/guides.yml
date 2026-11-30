@@ -93,6 +93,9 @@ index:
     - title: "Portal Implementations"
       url: "admin_portal_implementations"
       text: "Managing Portal Implementations and publishing them into Mesh ContentRepositories"
+    - title: "Branches"
+      url: "admin_branches"
+      text: "Preparing modifications in branches and merging them into the default branch"
     - title: Node specific settings
       url: admin_node_settings
       text: Explains how node specific settings can be configured and retrieved vir the REST API

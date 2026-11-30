@@ -3516,7 +3516,7 @@ public class PageResourceImpl implements PageResource {
 		Integer id = null;
 
 		try {
-			pst = t.prepareStatement("SELECT id FROM construct WHERE keyword = ? LIMIT 1");
+			pst = t.prepareStatement("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0 LIMIT 1");
 			pst.setString(1, keyword);
 			res = pst.executeQuery();
 

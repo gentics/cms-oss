@@ -824,7 +824,7 @@ recommends the one that allows the registration form:
   "missing": [
     { "key": "template", "label": "Template",
       "recommended": "17",
-      "reason": "Nur die Kampagnen-Landingpage erlaubt den Baustein form_embed, den das Anmeldeformular braucht.",
+      "reason": "Nur die Kampagnen-Landingpage erlaubt den Formular-Baustein gtxform, den das Anmeldeformular braucht.",
       "options": [
         { "value": "17", "label": "Kampagnen-Landingpage",
           "ref": { "type": "template", "id": "17", "node_id": 3 } },
@@ -1974,6 +1974,6 @@ content, then answers with the option's id. A `construct_draft` part says `can_c
 `choice` whose options are groups (`ref` of type `group`) with `reference_types: ["group"]`, so the
 client shows a group picker beside them. For a user the plan created (in `cms_objects`), the
 client offers the password link and fetches it with `POST /rest/user/{id}/passwordLink` on the
-administrator's own CMS session; it never comes from GenAIx (`04-mcp-scope.md` §4.6,
-`08-workflow-modules.md` §8.4). The Design Studio section (documents 10 to 15) is new and not
+administrator's own CMS session; it never comes from GenAIx (`03-genaix-api.md` §9.3 walks the
+whole flow; `04-mcp-scope.md` §4.6, `08-workflow-modules.md` §8.4). The Design Studio section (documents 10 to 15) is new and not
 implemented by GenAIx yet.

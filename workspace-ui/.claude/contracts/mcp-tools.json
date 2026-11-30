@@ -46,8 +46,8 @@
     },
     {
       "version": "1.0.0-rc.7",
-      "summary": "Draft. The design group for the Design Studio pilot.",
-      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md."
+      "summary": "Draft. The design group for the Design Studio pilot. Forms: get_form_type, the form definition, generated names, versions.",
+      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md. Forms (2026-11-26): new get_form_type in forms_read, the form type's configuration; the FormDefinition definition, the shape the CMS form editor saves; create_form and update_form check data against the type and refuse with invalid-data listing every reason; new:<anything> placeholders are named <control or block key>_<UUID v4 without dashes> by the server and existing names are kept; get_form, create_form and update_form return the form's version. A control's settings are checked where the form editor keeps them (propertyPath, else formGridOptions.<id>, in the schema property for a backend setting, else in the ui-schema element), options as [{value, label}], and every page needs its pagename."
     }
   ],
   "status": "1.0.0-rc.6 draft, proposed for agreement; 1.0.0-rc.5 stays agreed until then; 1.0.0 at the demo-readiness checkpoint",
@@ -8059,7 +8059,22 @@
                 "type": "boolean"
               },
               "data": {
-                "description": "The form's definition, in the shape its form type uses."
+                "$ref": "#/definitions/FormDefinition"
+              },
+              "version": {
+                "type": "object",
+                "description": "The form's current version, as the CMS form editor's version history shows it. A write over a version the caller has not seen is the caller's to prevent.",
+                "properties": {
+                  "number": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "number"
+                ]
               }
             },
             "required": [
@@ -8081,7 +8096,7 @@
         {
           "name": "list_form_types",
           "title": "List form types",
-          "description": "Lists the form types a node offers, each saying whether it is external. create_form needs one that is not.",
+          "description": "Lists the form types a node offers, each saying whether it is external. create_form needs one that is not; get_form_type gives what a type allows.",
           "group": "forms_read",
           "access": "read",
           "roles": [
@@ -8155,6 +8170,103 @@
             ],
             "notes": "Limited to the types assigned to the node."
           }
+        },
+        {
+          "name": "get_form_type",
+          "title": "Get form type",
+          "description": "Reads one form type's configuration on a node: the controls and blocks a form of this type may contain, each with its settings (select options included), the form-level options such as adminEmailTemplateOptions and captchaOptions, and whether the type is external. Build a form's definition only from what this returns; create_form and update_form refuse anything else.",
+          "group": "forms_read",
+          "access": "read",
+          "roles": [
+            "content_creator",
+            "chief_content_creator",
+            "cmp_admin"
+          ],
+          "scenarios": [],
+          "phase": "two",
+          "implementation": {
+            "kind": "generated"
+          },
+          "permissions": [
+            {
+              "type": "node",
+              "perms": [
+                "view"
+              ],
+              "confirm": false
+            }
+          ],
+          "idempotent": true,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "nodeId": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "nodeId",
+              "type"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "nameI18n": {
+                "type": "object"
+              },
+              "external": {
+                "type": "boolean"
+              },
+              "pluginName": {
+                "type": "string"
+              },
+              "controls": {
+                "type": "object",
+                "description": "Control key -> its configuration (labelI18n, settings, aggregate)."
+              },
+              "blocks": {
+                "type": "object",
+                "description": "Block key -> its configuration (labelI18n, settings, container)."
+              },
+              "flows": {
+                "type": "array",
+                "description": "The submission flows a form of this type may use; a form's flowId names one."
+              },
+              "adminEmailTemplateOptions": {
+                "type": "array"
+              },
+              "captchaOptions": {
+                "type": "array"
+              },
+              "submitOnce": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "external",
+              "controls"
+            ]
+          },
+          "cms": {
+            "endpoints": [
+              {
+                "method": "GET",
+                "path": "/form/types/{type}"
+              }
+            ],
+            "notes": "FormResource.getFormTypeconfiguration, configured per installation under forms.types. A type not assigned to the node is not-found."
+          }
         }
       ]
     },
@@ -8170,7 +8282,7 @@
         {
           "name": "create_form",
           "title": "Create form",
-          "description": "Creates one offline CMS form in a folder, or in the node's default form folder when folderId is left out. formType must not be an external type: such a form is refused with external-form-read-only, because external forms come from their external system.",
+          "description": "Creates one offline CMS form in a folder, or in the node's default form folder when folderId is left out. formType must not be an external type: such a form is refused with external-form-read-only, because external forms come from their external system. data must fit the form type (get_form_type): a control or block the type lacks, a select value that is not an option or a label missing for one of the form's languages is refused with invalid-data listing every reason, and nothing is created. Name new controls and blocks new:<anything>; the server names them.",
           "group": "forms_write",
           "access": "write",
           "roles": [
@@ -8223,7 +8335,7 @@
                 }
               },
               "data": {
-                "description": "The form's definition, in the shape its form type uses."
+                "$ref": "#/definitions/FormDefinition"
               }
             },
             "required": [
@@ -8237,6 +8349,21 @@
             "properties": {
               "ref": {
                 "$ref": "#/definitions/ObjectRef"
+              },
+              "version": {
+                "type": "object",
+                "description": "The form's current version, as the CMS form editor's version history shows it. A write over a version the caller has not seen is the caller's to prevent.",
+                "properties": {
+                  "number": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "number"
+                ]
               }
             },
             "required": [
@@ -8256,7 +8383,7 @@
         {
           "name": "update_form",
           "title": "Update form",
-          "description": "Changes one form's name, description, languages or definition, and completes its own lock cycle. A published form stays online in its published version until publish_form. Refused with external-form-read-only for an external form.",
+          "description": "Changes one form's name, description, languages or definition, and completes its own lock cycle. data replaces the whole definition and is checked like create_form's; names the form already has are kept, new:<anything> placeholders are named by the server. A published form stays online in its published version until publish_form. Refused with external-form-read-only for an external form.",
           "group": "forms_write",
           "access": "write",
           "roles": [
@@ -8306,7 +8433,7 @@
                 }
               },
               "data": {
-                "description": "The form's definition, in the shape its form type uses."
+                "$ref": "#/definitions/FormDefinition"
               }
             },
             "required": [
@@ -8324,6 +8451,21 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "version": {
+                "type": "object",
+                "description": "The form's current version, as the CMS form editor's version history shows it. A write over a version the caller has not seen is the caller's to prevent.",
+                "properties": {
+                  "number": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "number"
+                ]
               }
             },
             "required": [
@@ -11413,6 +11555,19 @@
           }
         }
       }
+    },
+    "FormDefinition": {
+      "type": "object",
+      "description": "A CMS form's definition, the shape the CMS form editor saves. schema.properties holds one entry per control, keyed by its name: {name, type, mandatory?, formPage?, formGridOptions?: {...}}; type is a control key of the form type. ui-schema.pages is the form's pages, each {pagename: {<lang>: text}, elements: [...]}, an element {type: property (container or aggregate for one holding elements), id: <the control's name or the block's id>, label?: {<lang>: text}, description?: {<lang>: text}, uiSchemaPage: <page index>, formGridOptions: {type: <control or block key>, numberOfColumns: 1-12, inForm, inSummary, ...}, elements?: [...] for a container}. Form-level settings sit beside them: flowId, formWidth, adminEmailAddress, adminEmailSubject, adminEmailTemplate, adminEmailNodeId, adminEmailPageId, captchaId, successNodeId, successPageId, successUrlI18n, templateContext. get_form_type gives the controls, blocks and settings a type allows. SETTINGS: a control's setting is stored where the form editor keeps it, at its propertyPath when it has one, else at formGridOptions.<setting id>, in the control's schema property when the setting is backend: true, else in its ui-schema element. An options setting is a list [{value: <text stored on submission>, label: {<lang>: text}}]. NAMES: never invent a name. Give each new control or block an id of the form new:<anything>, the same in its schema.properties key, its name and its element id, and in any condition that refers to it; the server replaces every new: placeholder with <control or block key>_<UUID v4 without dashes>, the name the form editor gives, and keeps every other name, so stored submissions stay attached. schema.key and ui-schema.key (one UUID per form) and version are filled in when missing. A write replaces the whole definition: send all of it, not a change.",
+      "properties": {
+        "schema": {
+          "type": "object"
+        },
+        "ui-schema": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
     }
   }
 }

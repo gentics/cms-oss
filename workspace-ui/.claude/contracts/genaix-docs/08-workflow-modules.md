@@ -1568,8 +1568,21 @@ default `on_error: fail`, refuses the release.
 Since `1.0.0-rc.6`. Creates, edits and deletes CMS Forms through a plan. `produces: [form]`,
 `plan_approval: true`, with write bindings for `create_form`, `update_form` and `delete_form`.
 `publish` takes a plan's forms online before its pages. A `delete` item needs its own `confirm`,
-naming the form and the pages that embed it (`get_related` with `uses_form`), on top of the plan's acceptance. External forms are not
+naming the form and the pages that embed it (`get_related` with `uses_form`), on top of the plan's acceptance;
+GenAIx refuses `delete_form` until that confirmation is accepted (since `1.0.0-rc.7`). External forms are not
 offered here, and the CMS tools refuse every write to one, so the rule holds whatever a module does.
+
+**What the user decides** (since `1.0.0-rc.7`). The form's fields come from the request: each field's control,
+its label in every form language, whether it is required, options and validation where the request implies
+them. The form type follows from what the request describes, among the node's internal types, read with
+`get_form_type`. Nothing the request leaves open is filled in unseen: when several types fit, the run asks a
+`choice` with the best fit in `recommended`; for an internal form it asks who receives the submissions and
+where the user lands after submitting (a page, with `reference_types: ["page"]`, or a URL); folder and
+languages are recommendations with their reason. The plan item shows the form type, folder, languages,
+recipient, success target and every field before the plan is accepted. The model never names a control or
+block: it uses `new:` placeholders and the server names them (`04-mcp-scope.md` §4.7). A form is changed only
+at the version the run last read; GenAIx refuses a write over a newer one until the run reads the form again.
+Discarding a plan keeps the forms it created, offline, like its pages.
 
 Picking a form is not this module's work. A content module that needs one, with no form in the
 context, searches for candidates and confirms its pick on a `choice`: the recommended option first

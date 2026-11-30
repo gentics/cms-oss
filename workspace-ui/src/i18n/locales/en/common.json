@@ -1094,6 +1094,12 @@
         "update_form_other": "forms edited",
         "delete_form_one": "form deleted",
         "delete_form_other": "forms deleted",
+        "create_user_one": "user",
+        "create_user_other": "users",
+        "update_user_one": "user edited",
+        "update_user_other": "users edited",
+        "update_group_one": "group edited",
+        "update_group_other": "groups edited",
         "delete_one": "object deleted",
         "delete_other": "objects deleted"
     },

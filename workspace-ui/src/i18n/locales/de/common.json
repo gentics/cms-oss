@@ -1094,6 +1094,12 @@
         "update_form_other": "Formulare bearbeitet",
         "delete_form_one": "Formular gelöscht",
         "delete_form_other": "Formulare gelöscht",
+        "create_user_one": "Benutzer",
+        "create_user_other": "Benutzer",
+        "update_user_one": "Benutzer bearbeitet",
+        "update_user_other": "Benutzer bearbeitet",
+        "update_group_one": "Gruppe bearbeitet",
+        "update_group_other": "Gruppen bearbeitet",
         "delete_one": "Objekt gelöscht",
         "delete_other": "Objekte gelöscht"
     },

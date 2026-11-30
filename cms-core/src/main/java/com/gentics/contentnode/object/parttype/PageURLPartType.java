@@ -116,7 +116,7 @@ public class PageURLPartType extends UrlPartType {
 
 		if (property.getPageId() != null) {
 			setTargetPage(t.getObject(Page.class, property.getPageId(), -1, false));
-			setNode(t.getObject(Node.class, property.getNodeId()));
+			setNode(t.getObject(Node.class, property.getNodeId(), -1, false));
 		} else {
 			setExternalTarget(property.getStringValue());
 		}

@@ -1,0 +1,72 @@
+/* Print layout: content only, no navigation */
+
+header .header-actions,
+.side-nav,
+.right-panel,
+.breadcrumb,
+.skip-link,
+#edge-badge {
+	display: none !important;
+}
+
+body {
+	font-size: 10pt;
+	color: #000;
+	background: #fff;
+}
+
+header {
+	padding: 8px 0;
+}
+
+.hero-small {
+	background: none;
+	padding: 0;
+}
+
+.hero-small .container {
+	margin-left: 0;
+}
+
+.hero-small h1 {
+	color: #000;
+	font-size: 24pt;
+}
+
+.side-nav ~ .layout-wrapper {
+	margin-left: 0;
+}
+
+.side-nav ~ .layout-wrapper::before {
+	display: none;
+}
+
+.layout-wrapper {
+	display: block;
+	min-height: 0;
+}
+
+.main-section {
+	max-width: none;
+	padding: 0;
+}
+
+.table-responsive {
+	overflow: visible;
+	box-shadow: none;
+}
+
+pre,
+.syntaxhighlighter {
+	white-space: pre-wrap;
+}
+
+footer {
+	background: none;
+	color: #000;
+	padding: 16px 0;
+}
+
+.footer-note a {
+	color: #000;
+}

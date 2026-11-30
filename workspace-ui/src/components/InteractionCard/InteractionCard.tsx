@@ -3,13 +3,14 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { useTranslation } from 'react-i18next';
 
 import { FormReferenceField } from '@/components/FormReferenceField/FormReferenceField';
-import { ImageReferenceField, type ImageReferenceType } from '@/components/ImageReferenceField/ImageReferenceField';
 import { PartCard } from '@/components/MessageParts/PartCard';
 import { SelectableList } from '@/components/MessageParts/SelectableList';
+import { ReferencePicker } from '@/components/ReferencePicker/ReferencePicker';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { constructRequestTask, isConstructRequest, requestsConstruct } from '@/helper/constructRequest/constructRequest';
 import { errorMessageKey } from '@/helper/errorMapper/errorMapper';
+import { useChoiceAnswer } from '@/hooks/useChoiceAnswer';
 import { useCreateCmsTask } from '@/hooks/useCmsTasks';
 import { useAnswerInteraction } from '@/hooks/useGenaixQueries';
 import { lockAfterFailure, useInteractionLock } from '@/hooks/useInteractionLock';
@@ -51,8 +52,6 @@ interface SchemaProperty {
     'x-reference-types'?: unknown;
 }
 
-const IMAGE_REFERENCE_TYPES: readonly ImageReferenceType[] = ['image', 'session_file'];
-
 // `ask_user`: free text, at most 4000 characters (contract `TextAnswer`).
 function AskUser({ interaction, onSubmit, disabled }: KindProps) {
     const { t } = useTranslation();
@@ -86,8 +85,9 @@ function recommendedOf(interaction: Interaction): string[] {
 // addition): what GenAIx recommends first, preselected, with a "Recommended" badge, and every option with
 // why it is offered (`reason`). With `other_allowed`, "Something else" takes the user's own text, sent as
 // `other`: instead of the option in a single choice (`selected` then empty), besides those chosen in a
-// multiple one. With `reference_types` naming `form` (rc.6, e.g. the form a page embeds), a form picker below the
-// options takes another existing form, sent as `reference`, in the same way.
+// multiple one. With `reference_types` (rc.6), "Or pick it yourself" offers a picker below the options, a form
+// picker ("Or pick another form") where they name `form` (e.g. the form a page embeds); the picked object is sent
+// as `reference`, likewise instead of the option or besides the chosen ones.
 function Choice({ interaction, onSubmit, disabled, sessionId }: KindProps) {
     const { t } = useTranslation();
     const recommended = useMemo(() => recommendedOf(interaction), [interaction]);
@@ -99,77 +99,44 @@ function Choice({ interaction, onSubmit, disabled, sessionId }: KindProps) {
 
         return [...options.filter(({ id }) => recommended.includes(id)), ...options.filter(({ id }) => !recommended.includes(id))];
     }, [interaction, recommended, t]);
-    const [selected, setSelected] = useState<string[]>(recommended);
-    const [isOther, setIsOther] = useState(false);
-    const [otherText, setOtherText] = useState('');
-    const [reference, setReference] = useState<ContextReference | undefined>(undefined);
     const isMulti = interaction.multi ?? false;
-    const other = interaction.other_allowed && isOther ? otherText.trim() : '';
-    const picksForm = interaction.reference_types?.includes('form') ?? false;
-    const pickLabel = t('chat.interaction.pickForm');
-    const answer = useMemo(() => {
-        if (other || reference) {
-            return { selected, ...(other && { other }), ...(reference && { reference }) };
-        }
-
-        return selected.length > 0 ? { selected } : undefined;
-    }, [selected, other, reference]);
+    const pickableTypes = interaction.reference_types ?? [];
+    const picksForm = pickableTypes.includes('form');
+    const pickerLabelId = `interaction-${interaction.id}-reference`;
+    const pickerLabel = picksForm ? t('chat.interaction.pickForm') : t('chat.interaction.reference.orPick');
+    const choice = useChoiceAnswer({ recommended, isMulti, otherAllowed: interaction.other_allowed ?? false });
+    const { answer } = choice;
 
     // Requesting a construct creates a CMS task first (`InteractionCard`), which a reply from the composer would skip.
     useDraft(interaction.id, isConstructRequest(interaction) && requestsConstruct(answer) ? undefined : answer);
-
-    // In a single choice an option, "Something else" and a picked form each replace the others.
-    function select(ids: string[]) {
-        setSelected(ids);
-
-        if (!isMulti) {
-            setReference(undefined);
-        }
-    }
-
-    function selectOther(isSelected: boolean) {
-        setIsOther(isSelected);
-
-        if (isSelected && !isMulti) {
-            setSelected([]);
-            setReference(undefined);
-        }
-    }
-
-    function pickReference(picked: ContextReference) {
-        setReference(picked);
-
-        if (!isMulti) {
-            setSelected([]);
-            setIsOther(false);
-        }
-    }
 
     return (
         <div className={styles.fields}>
             <SelectableList
                 items={items}
                 multi={isMulti}
-                value={selected}
-                onChange={select}
+                value={choice.selected}
+                onChange={choice.select}
                 label={interaction.prompt}
                 other={interaction.other_allowed
                     ? {
                         label: t('chat.interaction.other'),
                         fieldLabel: t('chat.interaction.otherAnswer'),
                         placeholder: t('chat.interaction.otherPlaceholder'),
-                        isSelected: isOther,
-                        text: otherText,
-                        onSelect: selectOther,
-                        onTextChange: setOtherText,
+                        isSelected: choice.isOther,
+                        text: choice.otherText,
+                        onSelect: choice.selectOther,
+                        onTextChange: choice.typeOther,
                         disabled,
                     }
                     : undefined}
             />
-            {picksForm && (
+            {pickableTypes.length > 0 && (
                 <div className={styles.field}>
-                    <span className={styles.fieldLabel}>{pickLabel}</span>
-                    <FormReferenceField sessionId={sessionId} value={reference} onChange={pickReference} label={pickLabel} disabled={disabled} />
+                    <span id={pickerLabelId} className={styles.fieldLabel}>{pickerLabel}</span>
+                    {picksForm
+                        ? <FormReferenceField sessionId={sessionId} value={choice.reference} onChange={choice.pickReference} label={pickerLabel} disabled={disabled} />
+                        : <ReferencePicker key={choice.pickerReset} sessionId={sessionId} types={pickableTypes} onChange={choice.pickReference} labelledBy={pickerLabelId} disabled={disabled} />}
                 </div>
             )}
             <div className={styles.actions}>
@@ -232,23 +199,20 @@ function Confirm({ interaction, onSubmit, disabled }: KindProps) {
 }
 
 /**
- * What a reference field may name, as far as an image picker can offer it; `null` for any other field. A reference
- * field is `type: 'object'` with `format: 'context-reference'` and the allowed `ContextReference` types in
- * `x-reference-types`; its value is a `ContextReference` (`FormAnswer.values`).
- * Contract since `1.0.0-rc.6` (`openapi.yaml`, `Interaction.schema`, "A reference field"); this function,
- * `isFormReference` and their tests are the only places that read the marker. Other reference types than images and
- * forms still fall through to a text input, which rc.6 rules out (separate ticket, `TODO-reference-field-types.md`).
+ * What a reference field may name; `null` for any other field. A reference field is `type: 'object'` with
+ * `format: 'context-reference'` and the allowed `ContextReference` types in `x-reference-types`; its value is a
+ * `ContextReference` (`FormAnswer.values`). Contract since `1.0.0-rc.6` (`openapi.yaml`, `Interaction.schema`, "A
+ * reference field"); this function, `isFormReference` and their tests are the only places that read the marker. Never
+ * a text input, also for types no picker offers (`ReferencePicker`).
  */
-function referenceTypes(property: SchemaProperty): ImageReferenceType[] | null {
+function referenceTypes(property: SchemaProperty): string[] | null {
     const allowed = property['x-reference-types'];
 
     if (property.type !== 'object' || property.format !== 'context-reference' || !Array.isArray(allowed)) {
         return null;
     }
 
-    const types = IMAGE_REFERENCE_TYPES.filter((type) => allowed.includes(type));
-
-    return types.length > 0 ? types : null;
+    return allowed.filter((type) => typeof type === 'string');
 }
 
 /** Whether a reference field may name a CMS form (`x-reference-types` lists `form`): it is then a form picker. */
@@ -266,9 +230,9 @@ function schemaOf(interaction: Interaction): { properties: [string, SchemaProper
     return { properties: Object.entries(properties), required };
 }
 
-// `form`: one field per property of the flat schema (contract `FormAnswer`); GenAIx validates the values. A field that
-// asks for a form (`isFormReference`) is a form picker (`FormReferenceField`), one that asks for an image
-// (`referenceTypes`) an image picker (`ImageReferenceField`); the value of either is a reference.
+// `form`: one field per property of the flat schema (contract `FormAnswer`); GenAIx validates the values. A reference
+// field is a picker, its value a reference: a form picker (`FormReferenceField`) where it may name a form
+// (`isFormReference`), else `ReferencePicker` (`referenceTypes`).
 function Form({ interaction, onSubmit, disabled, sessionId }: KindProps) {
     const { t } = useTranslation();
     const { properties, required } = useMemo(() => schemaOf(interaction), [interaction]);
@@ -335,7 +299,7 @@ function Form({ interaction, onSubmit, disabled, sessionId }: KindProps) {
                     return (
                         <div key={key} className={styles.field}>
                             <span id={id} className={styles.fieldLabel}>{label}{mark}</span>
-                            <ImageReferenceField sessionId={sessionId} types={references} onChange={(reference) => set(key, reference)} labelledBy={id} disabled={disabled} />
+                            <ReferencePicker sessionId={sessionId} types={references} onChange={(reference) => set(key, reference)} labelledBy={id} disabled={disabled} />
                             {property.description && <span className={styles.hint}>{property.description}</span>}
                         </div>
                     );

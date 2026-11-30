@@ -3987,7 +3987,7 @@ paths:
                                 status: created
                                 verbatim: true
                               - id: blk-form
-                                construct_keyword: form_embed
+                                construct_keyword: gtxform
                                 label: Anmeldung Info-Webinar
                                 status: created
                         references: []
@@ -4376,7 +4376,7 @@ paths:
                   value: |
                     id: 31
                     event: interaction.requested
-                    data: {"seq":31,"ts":"2026-10-07T09:23:16Z","session_id":"9f1b6e4a-3c2d-4f7a-8b51-0d6e2a9c4f13","run_id":"c4e7a2b1-9d3f-4a86-b0c5-7e1f8d2a6b94","plan_id":"5b0e7c2a-91d4-4f6b-8a3e-2c7d9f1e4a60","type":"interaction.requested","interaction":{"id":"e3f7b1a9-2c64-4d08-95b7-1a8e0c5d7f36","kind":"settings_review","prompt":"Ich habe diese Einstellungen abgeleitet - bitte bestaetigen oder korrigieren. Das Template konnte ich nicht ableiten: die Landingpage braucht ein Anmeldeformular fuer das Webinar, und nur die Kampagnen-Landingpage erlaubt den Baustein form_embed. Bei der Themenseite wuerde die Anmeldung nur ein Link werden.","proposed":[{"key":"folder","value":"42","label":"Richtlinien","source":"context","ref":{"type":"folder","id":"42","label":"Richtlinien","node_id":3,"path":"/Richtlinien/"}},{"key":"language","value":"de","label":"Deutsch","source":"text","evidence":"auf Deutsch"}],"missing":[{"key":"template","label":"Template","recommended":"17","reason":"Nur die Kampagnen-Landingpage erlaubt den Baustein form_embed, den das Anmeldeformular braucht.","options":[{"value":"17","label":"Kampagnen-Landingpage","ref":{"type":"template","id":"17","node_id":3}},{"value":"21","label":"Themenseite","ref":{"type":"template","id":"21","node_id":3}}]}],"blocking":true,"requested_at":"2026-10-07T09:23:16Z","expires_at":"2026-10-07T09:33:16Z","status":"pending","run_id":"c4e7a2b1-9d3f-4a86-b0c5-7e1f8d2a6b94","step_id":"content_create/st-2"}}
+                    data: {"seq":31,"ts":"2026-10-07T09:23:16Z","session_id":"9f1b6e4a-3c2d-4f7a-8b51-0d6e2a9c4f13","run_id":"c4e7a2b1-9d3f-4a86-b0c5-7e1f8d2a6b94","plan_id":"5b0e7c2a-91d4-4f6b-8a3e-2c7d9f1e4a60","type":"interaction.requested","interaction":{"id":"e3f7b1a9-2c64-4d08-95b7-1a8e0c5d7f36","kind":"settings_review","prompt":"Ich habe diese Einstellungen abgeleitet - bitte bestaetigen oder korrigieren. Das Template konnte ich nicht ableiten: die Landingpage braucht ein Anmeldeformular fuer das Webinar, und nur die Kampagnen-Landingpage erlaubt den Baustein gtxform. Bei der Themenseite wuerde die Anmeldung nur ein Link werden.","proposed":[{"key":"folder","value":"42","label":"Richtlinien","source":"context","ref":{"type":"folder","id":"42","label":"Richtlinien","node_id":3,"path":"/Richtlinien/"}},{"key":"language","value":"de","label":"Deutsch","source":"text","evidence":"auf Deutsch"}],"missing":[{"key":"template","label":"Template","recommended":"17","reason":"Nur die Kampagnen-Landingpage erlaubt den Baustein gtxform, den das Anmeldeformular braucht.","options":[{"value":"17","label":"Kampagnen-Landingpage","ref":{"type":"template","id":"17","node_id":3}},{"value":"21","label":"Themenseite","ref":{"type":"template","id":"21","node_id":3}}]}],"blocking":true,"requested_at":"2026-10-07T09:23:16Z","expires_at":"2026-10-07T09:33:16Z","status":"pending","run_id":"c4e7a2b1-9d3f-4a86-b0c5-7e1f8d2a6b94","step_id":"content_create/st-2"}}
 
                     id: 34
                     event: interaction.resolved
@@ -6022,7 +6022,7 @@ paths:
                         severity: pass
                         blocking: true
                         message: >-
-                          hero_teaser, text_columns, quote_block and form_embed are all
+                          hero_teaser, text_columns, quote_block and gtxform are all
                           allowed by template Kampagnen-Landingpage.
                         source:
                           type: gate
@@ -6032,9 +6032,9 @@ paths:
                         kind: script
                         evidence:
                           template_id: 17
-                          allowed_by_template: [hero_teaser, text_columns, quote_block, form_embed, image_text]
-                          assigned_to_node: [hero_teaser, text_columns, quote_block, form_embed, terms_change_table]
-                          used: [hero_teaser, text_columns, quote_block, form_embed]
+                          allowed_by_template: [hero_teaser, text_columns, quote_block, gtxform, image_text]
+                          assigned_to_node: [hero_teaser, text_columns, quote_block, gtxform, terms_change_table]
+                          used: [hero_teaser, text_columns, quote_block, gtxform]
                       - id: content_create/chk-no-duplicate
                         workflow: content_create
                         label: No duplicate page on this topic

@@ -1051,7 +1051,7 @@ data: {"seq":8, ..., "message_id":"8d31b7f4-...","part_index":0,"patch_format":"
 
 id: 31
 event: interaction.requested
-data: {"seq":31, ..., "plan_id":"5b0e7c2a-...", "interaction":{"id":"e3f7b1a9-...","kind":"settings_review","prompt":"Ich habe diese Einstellungen abgeleitet...","proposed":[{"key":"folder","value":"42","label":"Richtlinien","source":"context","ref":{"type":"folder","id":"42","node_id":3,"path":"/Richtlinien/"}},{"key":"language","value":"de","label":"Deutsch","source":"text","evidence":"auf Deutsch"}],"missing":[{"key":"template","recommended":"17","reason":"Nur die Kampagnen-Landingpage erlaubt den Baustein form_embed, ...","options":[{"value":"17","label":"Kampagnen-Landingpage"},{"value":"21","label":"Themenseite"}]}],"step_id":"content_create/st-2"}}
+data: {"seq":31, ..., "plan_id":"5b0e7c2a-...", "interaction":{"id":"e3f7b1a9-...","kind":"settings_review","prompt":"Ich habe diese Einstellungen abgeleitet...","proposed":[{"key":"folder","value":"42","label":"Richtlinien","source":"context","ref":{"type":"folder","id":"42","node_id":3,"path":"/Richtlinien/"}},{"key":"language","value":"de","label":"Deutsch","source":"text","evidence":"auf Deutsch"}],"missing":[{"key":"template","recommended":"17","reason":"Nur die Kampagnen-Landingpage erlaubt den Formular-Baustein gtxform, ...","options":[{"value":"17","label":"Kampagnen-Landingpage"},{"value":"21","label":"Themenseite"}]}],"step_id":"content_create/st-2"}}
 # The run moves to waiting_for_input; only heartbeats flow until it resolves (seq 34,
 # interaction.resolved, posted via POST /sessions/{session_id}/interactions/{interaction_id}).
 # The answer is a list of setting parts; interaction.resolved carries the message_id of the
@@ -1785,6 +1785,61 @@ stream shows `tool.failed` for `create_construct` (`424 cms_request_failed`, the
 `detail`) followed by `error {recoverable: true}`, and the run continues without the construct. A
 client can therefore see a construct refused even without a `can_create: false` draft; it offers the
 same request only if it chooses to, from the refused tool and its `detail`.
+
+### 9.3 Creating a user (since `1.0.0-rc.7`)
+
+An administrator asks in the conversation, for example "Create a user test who may view and create
+pages and folders on all nodes, but may not change tag types or publish." The session agent hands
+this to `admin_user` (`08-workflow-modules.md` §8.4). That module creates the user in an **existing**
+group: it never creates groups or changes permissions. The CMS tool is `create_user`
+(`04-mcp-scope.md` §4.6), which takes no password.
+
+```mermaid
+sequenceDiagram
+    actor A as Administrator
+    participant W@{ "type": "boundary" } as Workspace UI
+    participant G@{ "type": "control" } as GenAIx
+    participant C@{ "type": "entity" } as CMS
+    A->>W: "Create user test who may ..."
+    W->>G: POST /sessions/{id}/messages
+    G->>C: Look the person up, read the groups and their permissions
+    alt several groups fit
+        G-->>W: interaction.requested, choice of groups
+        A->>W: Picks a group (or another one by reference)
+        W->>G: Answer
+    end
+    G-->>W: interaction.requested, confirm naming user and group
+    A->>W: Confirms
+    W->>G: Answer
+    G->>C: create_user (no password)
+    C-->>G: user, passwordLink.expiresAt
+    G-->>W: run.completed, the user in the plan's cms_objects
+    W->>C: POST /rest/user/{id}/passwordLink (administrator's session)
+    C-->>W: the one-time link
+    W-->>A: Shows the link to hand over
+```
+
+What the client sees, in order:
+
+1. **The group, when it is a choice.** GenAIx reads the groups and their permissions first. When
+   several groups grant everything asked and nothing excluded, it asks one `choice`: each option is a
+   group with its `ref` (`{type: "group", id}`) and what it grants as `reason`, the narrowest in
+   `recommended`, and `reference_types: ["group"]`, so the administrator may answer with another group
+   (§9). When exactly one fits, there is no choice. When none fits, the text names the missing
+   permissions and offers the closest groups the same way; a group with exactly those permissions is
+   set up in the Admin UI.
+2. **One confirm.** It names the login, the e-mail and the group with what it grants. Accepting it
+   accepts the plan (§6.5); there is no plan card. GenAIx then creates exactly that user in exactly
+   that group: a write that differs is refused.
+3. **The password link.** The run's answer reports when the link expires, never the link itself, and
+   the new user is in the plan's `cms_objects` (`type: "user"`). The client fetches the link with
+   `POST /rest/user/{id}/passwordLink` on the administrator's own CMS session and shows it; GenAIx never
+   sees or stores it. The link is single-use and valid for 24 hours; fetching it again revokes the
+   earlier one, and fetching needs the permission to edit that user.
+
+The CMS refuses removing a user's last group and removing the caller from a group; the run reports
+either refusal in its answer. Questions about users and groups that change nothing go to
+`admin_research`, which asks no confirmation. `examples/s4-admin-user.sse` is a full transcript.
 
 ## 10. Files and the per-session filesystem
 

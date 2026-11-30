@@ -694,21 +694,46 @@ Notes.
 Since `1.0.0-rc.6`. Forms are found with `search_content` and `types: ["form"]`.
 `list_folder_items` does not list forms.
 
-A form is embedded through the CMS's default form construct. The CMS ships it with the Forms
-module, and it renders the form for the PHP and the Java portal. The agent always embeds with this
-construct: add it with `add_page_tag` and set the form with `update_page_tags`. It never embeds
-through another construct and never creates one. If the page's template does not allow the
-construct, the agent tells the user and embeds nothing. The construct's keyword is not fixed yet;
-`form_embed` in this package's examples is illustrative.
+A form is embedded through the CMS's default form construct `gtxform` (category Gentics CMP
+Standard), whose part `form` (type 42, `CMSFORM`) holds the form and whose Handlebars part renders it
+with `gtx_form` for the node's portal type, Java when the node has none. The CMS assigns it to no node:
+linking it to a node is a setup step of each installation. The agent always embeds with this
+construct: add it with `add_page_tag` and set the form with `update_page_tags` on the part `form`. It
+never embeds through another construct and never creates one. If the node has no `gtxform`, or the
+page's template does not allow it, the agent tells the user and embeds nothing.
 
 | Tool | Purpose | Input | Output | CMS | Access | Role |
 |---|---|---|---|---|---|---|
-| `get_form` | Read one form, with `external` and its definition | `{ formId, nodeId? }` | `{ ref, name, description, formType, external, languages, online, modified, locked, data }` | `GET /form/{id}` | R | any |
+| `get_form` | Read one form, with `external` and its definition | `{ formId, nodeId? }` | `{ ref, name, description, formType, external, languages, online, modified, locked, data, version }` | `GET /form/{id}` | R | any |
 | `list_form_types` | The form types of a node, with `external` | `{ nodeId }` | `{ items[] }` | `GET /form/types` | R | any |
-| `create_form` | Create an offline CMS form | `{ folderId?, nodeId?, name, description?, formType, languages, data? }` | `{ ref }` | `POST /form` | **W** | CC |
-| `update_form` | Change one form in its own lock cycle | `{ formId, nodeId?, name?, description?, languages?, data? }` | `{ ref, changed }` | `PUT /form/{id}` | **W** | CC |
+| `get_form_type` | What a form of one type may contain (since `1.0.0-rc.7`) | `{ nodeId, type }` | `{ type, external, controls, blocks, flows, adminEmailTemplateOptions, captchaOptions, ... }` | `GET /form/types/{type}` | R | any |
+| `create_form` | Create an offline CMS form | `{ folderId?, nodeId?, name, description?, formType, languages, data? }` | `{ ref, version }` | `POST /form` | **W** | CC |
+| `update_form` | Change one form in its own lock cycle | `{ formId, nodeId?, name?, description?, languages?, data? }` | `{ ref, changed, version }` | `PUT /form/{id}` | **W** | CC |
 | `delete_form` | Move a form to the wastebin, never a hard delete | `{ formId, nodeId? }` | `{ ref, deleted, restorable }` | `DELETE /form/{id}` | **W** | CC |
 | `publish_form` | Put a form online, called by the harness only | `{ formId, nodeId? }` | `{ ref, online }` | `PUT /form/{id}/online` | **W** | CC |
+
+**A form's definition** (`data`, since `1.0.0-rc.7`) is what the CMS form editor saves
+(`definitions.FormDefinition` in `mcp/tools.json`): `schema.properties` holds one entry per control,
+keyed by its name, `ui-schema.pages` the pages with their `pagename` and elements, each element naming
+its control or block in `formGridOptions.type`; the form-level settings (`flowId`, `formWidth`, the
+`adminEmail*` settings, `captchaId`, the `success*` target, `templateContext`) sit beside them. A
+control's setting is stored where the form editor keeps it: at its `propertyPath` when it has one,
+else at `formGridOptions.<setting id>`, in the control's schema property when the setting is
+`backend: true`, else in its ui-schema element. An options setting is a list of `{value, label}`,
+`value` the text stored on submission and `label` a text per language. The
+form's name and description are the form's own, not part of `data`. The CMS stores `data` as sent and
+checks nothing, so the server does: `create_form` and `update_form` refuse a definition that does not
+fit the type `get_form_type` describes (a control or block it lacks, a setting stored elsewhere than
+the editor keeps it, an option without `value` or `label`, a select value that is not an option, a
+page without `pagename`, a label, description or page name missing for one of the form's languages) with
+`invalid-data` listing every reason, and write nothing. `data` replaces the whole definition.
+
+**Names are the server's** (since `1.0.0-rc.7`). A client names each new control or block
+`new:<anything>`, the same in its `schema.properties` key, its `name`, its element `id` and any
+condition referring to it. The server replaces each placeholder with `<control or block key>_<UUID v4
+without dashes>`, the name the form editor gives, and keeps every other name, so submissions stored
+under it stay attached. `get_form`, `create_form` and `update_form` return the form's `version`;
+every save is a new one.
 
 An external form comes from its external system. Every write to one, and a `create_form` with an
 external `formType`, is refused with the problem type `external-form-read-only` (`422`). `delete_form`

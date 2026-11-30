@@ -22,7 +22,6 @@ import {
     GCMSInfoAPI,
     GCMSKeycloakAPI,
     GCMSLanguageAPI,
-    GCMSLicenseAPI,
     GCMSLinkCheckerAPI,
     GCMSMarkupLanguageAPI,
     GCMSMessagingAPI,
@@ -392,6 +391,8 @@ export class GCMSRestClient implements GCMSRootAPI {
     } as const;
 
     public elasticSearch: GCMSElasticSearchAPI = {
+        listIndices: (options) => this.executeMappedJsonRequest(GET, '/index', null, options),
+        rebuildIndex: (index, options) => this.executeMappedJsonRequest(PUT, `/index/${index}/rebuild`, null, options),
         search: (type, body, options) => this.executeMappedJsonRequest(POST, `/elastic/${type}/_search`, body, options),
     } as const;
 
@@ -557,8 +558,8 @@ export class GCMSRestClient implements GCMSRootAPI {
         restoreFromWastebin: (id, options) => this.executeMappedJsonRequest(POST, `/form/wastebin/${id}/restore`, null, options),
         deleteFromWastebin: (id, options) => this.executeMappedJsonRequest(DELETE, `/form/wastebin/${id}`, null, options),
 
-        usageInPages: (options) => this.executeMappedJsonRequest(GET, '/form/usage/pages', null, options),
-        usageInTemplates: (options) => this.executeMappedJsonRequest(GET, '/form/usage/templates', null, options),
+        usageInPages: (options) => this.executeMappedJsonRequest(GET, '/form/usage/page', null, options),
+        usageInTemplates: (options) => this.executeMappedJsonRequest(GET, '/form/usage/template', null, options),
         usageInTotal: (options) => this.executeMappedJsonRequest(GET, '/form/usage/total', null, options),
     } as const;
 
@@ -930,13 +931,6 @@ export class GCMSRestClient implements GCMSRootAPI {
     public translation: GCMSTranslationAPI = {
         translateText: (body) => this.executeMappedJsonRequest(POST, 'translation/text', body),
         translatePage: (pageId, params) => this.executeMappedJsonRequest(POST, `translation/page/${pageId}/`, null, params),
-    } as const;
-
-    public license: GCMSLicenseAPI = {
-        info: () => this.executeMappedJsonRequest(GET, 'license/info'),
-        update: (body) => this.executeMappedJsonRequest(POST, 'license/update', body),
-        contentRepositories: (options) => this.executeMappedJsonRequest(GET, 'license/contentRepositories', null, options),
-        push: (body) => this.executeMappedJsonRequest(POST, 'license/push', body),
     } as const;
 
     public keycloak: GCMSKeycloakAPI = {

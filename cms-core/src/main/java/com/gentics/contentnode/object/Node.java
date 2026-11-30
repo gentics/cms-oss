@@ -38,7 +38,7 @@ import com.gentics.contentnode.runtime.NodeConfigRuntimeConfiguration;
 /**
  * The object for a Node or Domain in content.node.
  */
-@TType(Node.TYPE_NODE)
+@TType(value = Node.TYPE_NODE, name = "node")
 public interface Node extends StageableNodeObject, Resolvable, NamedNodeObject, ResolvableMapWrappable, MetaDateNodeObject {
 
 	/**
@@ -958,7 +958,7 @@ public interface Node extends StageableNodeObject, Resolvable, NamedNodeObject, 
 	 * @return map holding the numbers of purged objects per type
 	 * @throws NodeException
 	 */
-	Map<Integer, Integer> purgeWastebin() throws NodeException;
+	Map<String, Integer> purgeWastebin() throws NodeException;
 
 	/**
 	 * Get the templates assigned to the node

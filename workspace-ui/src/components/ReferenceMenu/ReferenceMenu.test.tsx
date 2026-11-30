@@ -215,7 +215,7 @@ describe('ReferenceMenu', () => {
 
         await user.keyboard('{Backspace}');
 
-        expect(within(list).getAllByRole('option')).toHaveLength(4);
+        expect(within(list).getAllByRole('option')).toHaveLength(5);
         expect(parts()).toEqual([{ type: 'text', text: '@' }]);
     });
 

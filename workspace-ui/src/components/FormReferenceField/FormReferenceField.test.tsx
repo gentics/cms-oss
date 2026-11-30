@@ -94,7 +94,7 @@ describe('FormReferenceField', () => {
         await user.type(await screen.findByRole('searchbox', { name: 'Search forms' }), 'News');
 
         await waitFor(() => expect(screen.queryByRole('radio', { name: /Kontaktformular/ })).not.toBeInTheDocument());
-        expect(screen.getByRole('radio', { name: /Newsletter-Anmeldung/ })).toBeInTheDocument();
+        expect(await screen.findByRole('radio', { name: /Newsletter-Anmeldung/ })).toBeInTheDocument();
         expect(fetchMock.mock.calls.map(([input]) => new URL(String(input), 'http://app.test')).some((url) => url.pathname === '/rest/form' && url.searchParams.get('q') === 'News')).toBe(true);
     });
 

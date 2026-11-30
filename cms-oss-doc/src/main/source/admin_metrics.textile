@@ -61,6 +61,7 @@ When the CMS is started with the OpenTelemetry Java agent, the agent also sends 
 * Requests to @/rest/info/maintenance@ (used as readiness probe), requests to other paths and all work, which is not done for a request (e.g. the publish process, scheduler tasks, background jobs of the CMS), are not traced.
 * The span of an authenticated request to the REST API has the attributes @user.id@ (ID) and @user.name@ (login) of the user.
 * The response of a traced request to the REST API contains the ID of the trace in the header @X-Trace-Id@.
+* With the default logging configuration, the log lines written for a traced request or job contain the ID of the trace (see "Trace ID":admin_logs.html#trace-id).
 
 NOTE: The traces contain the logins of the users.
 

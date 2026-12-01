@@ -316,6 +316,21 @@
             "imageUploadFailed": "The image could not be uploaded.",
             "fileUploading": "Uploading the file … {{percent}} %",
             "fileUploadFailed": "The file could not be uploaded.",
+            "referenceUnsupported": "This can't be picked here yet.",
+            "reference": {
+                "objects": "CMS objects",
+                "node": "Node",
+                "template": "Template",
+                "language": "Language",
+                "search": "Search CMS objects",
+                "searchPlaceholder": "Name or ID",
+                "loading": "Loading …",
+                "empty": "Nothing found.",
+                "failed": "This list could not be loaded.",
+                "noNode": "This session works in no CMS node, so there is nothing to choose from here.",
+                "searchAllFolders": "Search all folders",
+                "orPick": "Or pick it yourself"
+            },
             "answerFailed": "The answer could not be sent",
             "answerFirst": "Answer the question above first",
             "setting": {

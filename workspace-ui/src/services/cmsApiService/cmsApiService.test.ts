@@ -144,6 +144,18 @@ describe('searchCmsItems', () => {
         expect(url.searchParams.getAll('type')).toEqual(['image']);
     });
 
+    it('searches files with getItems, as pages and images', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 913, name: 'terms.pdf', type: 'file', path: '/Corporate Website/Downloads/' }] }));
+
+        await expect(searchCmsItems(NODE, 'file', 'terms')).resolves.toEqual([{ id: 913, name: 'terms.pdf', type: 'file', path: '/Corporate Website/Downloads/' }]);
+
+        const url = requestUrl(fetchMock);
+
+        expect(url.pathname).toBe('/rest/folder/getItems/7');
+        expect(url.searchParams.get('search')).toBe('terms');
+        expect(url.searchParams.getAll('type')).toEqual(['file']);
+    });
+
     it('searches folders with getFolders, which getItems leaves out', async () => {
         const fetchMock = stubFetchSequence(Response.json({ folders: [{ id: 42, name: 'Campaigns', type: 'folder', path: '/Corporate Website/' }] }));
 

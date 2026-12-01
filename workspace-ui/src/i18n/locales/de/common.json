@@ -310,6 +310,21 @@
             "imageUploadFailed": "Das Bild konnte nicht hochgeladen werden.",
             "fileUploading": "Datei wird hochgeladen … {{percent}} %",
             "fileUploadFailed": "Die Datei konnte nicht hochgeladen werden.",
+            "referenceUnsupported": "Das kann hier noch nicht ausgewählt werden.",
+            "reference": {
+                "objects": "CMS-Objekte",
+                "node": "Knoten",
+                "template": "Template",
+                "language": "Sprache",
+                "search": "CMS-Objekte suchen",
+                "searchPlaceholder": "Name oder ID",
+                "loading": "Wird geladen …",
+                "empty": "Nichts gefunden.",
+                "failed": "Diese Liste konnte nicht geladen werden.",
+                "noNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es hier nichts zur Auswahl.",
+                "searchAllFolders": "Alle Ordner durchsuchen",
+                "orPick": "Oder selbst auswählen"
+            },
             "answerFailed": "Die Antwort konnte nicht gesendet werden",
             "answerFirst": "Beantworten Sie zuerst die Frage oben",
             "setting": {

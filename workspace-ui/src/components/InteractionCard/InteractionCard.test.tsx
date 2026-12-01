@@ -449,11 +449,159 @@ describe('InteractionCard', () => {
             expect(screen.queryByRole('group', { name: /Header image/ })).not.toBeInTheDocument();
         });
 
-        it('keeps a reference field for other types a text field (only images are picked here)', () => {
-            stubSessionCmsAndAnswer();
-            renderCard(headerImageForm({ type: 'object', format: 'context-reference', 'x-reference-types': ['page'] }));
+    });
 
-            expect(screen.queryByRole('group', { name: /Header image/ })).not.toBeInTheDocument();
+    describe('a reference field or choice for other CMS objects (contract 1.0.0-rc.6)', () => {
+        const NODE = { id: 3, name: 'Corporate Website', folderId: 7 };
+        const CAMPAIGN = { id: 8871, name: 'Campaign launch', type: 'page', path: '/Corporate Website/Campaigns/' };
+
+        function pageForm(types: unknown[]) {
+            return interaction({
+                kind: 'form',
+                prompt: 'Which page should the teaser link to?',
+                schema: { type: 'object', required: ['target'], properties: { target: { type: 'object', format: 'context-reference', 'x-reference-types': types, title: 'Target page' } } },
+            });
+        }
+
+        // The session works in node 3, whose root level holds one page; the answer is accepted, or `answer` replies.
+        function stubSessionCmsAndAnswer(answer: () => Response = () => Response.json({ id: 'i-1', status: 'answered' })) {
+            const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+                const url = new URL(String(input), 'http://app.test');
+
+                if (init?.method === 'POST') {
+                    return answer();
+                }
+
+                if (url.pathname === '/rest/proxy/genaix/sessions/s-1') {
+                    return Response.json({ id: 's-1', status: 'active', context: { node_id: 3 } });
+                }
+
+                if (url.pathname === '/rest/node') {
+                    return Response.json({ items: [NODE] });
+                }
+
+                if (url.pathname === '/rest/folder/getItems/7' && url.searchParams.get('type') === 'page') {
+                    return Response.json({ items: [CAMPAIGN] });
+                }
+
+                return new Response(null, { status: 404 });
+            });
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            return fetchMock;
+        }
+
+        it('offers a picker for a page, not a text field, and answers with the page and its node', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubSessionCmsAndAnswer();
+
+            renderCard(pageForm(['page']));
+
+            expect(screen.getByRole('group', { name: /Target page/ })).toBeInTheDocument();
+            expect(screen.queryByRole('textbox', { name: /Target page/ })).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+
+            await user.click(await screen.findByRole('radio', { name: /Campaign launch/ }));
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            expect(await sentAnswer(fetchMock)).toEqual({
+                values: { target: { type: 'page', id: '8871', node_id: 3, label: 'Campaign launch', path: '/Corporate Website/Campaigns/' } },
+            });
+        });
+
+        it('says so where the UI can pick none of the listed types, never a text field, and a required one cannot be sent', () => {
+            stubSessionCmsAndAnswer();
+            renderCard(pageForm(['guideline']));
+
+            expect(screen.getByRole('note')).toHaveTextContent('This can\'t be picked here yet.');
+            expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+        });
+
+        it('keeps the image picker for a field that names only images and uploads', () => {
+            stubSessionCmsAndAnswer();
+            renderCard(pageForm(['image', 'session_file']));
+
+            expect(screen.getByLabelText('Upload image')).toBeInTheDocument();
+            expect(screen.queryByRole('searchbox', { name: 'Search CMS objects' })).not.toBeInTheDocument();
+        });
+
+        it('can be answered again when GenAIx refuses the picked object (422)', async () => {
+            const user = userEvent.setup();
+
+            stubSessionCmsAndAnswer(() => Response.json({ type: 't', title: 'Invalid', status: 422, genaix_code: 'validation_failed' }, { status: 422 }));
+            renderCard(pageForm(['page']));
+
+            await user.click(await screen.findByRole('radio', { name: /Campaign launch/ }));
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            await waitFor(() => expect(useErrorNotificationStore.getState().errors).toHaveLength(1));
+            expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+            expect(screen.getByRole('radio', { name: /Campaign launch/ })).not.toHaveAttribute('aria-disabled', 'true');
+        });
+
+        describe('a choice with `reference_types`', () => {
+            const whereTo = interaction({
+                kind: 'choice',
+                prompt: 'Where should the teaser link to?',
+                options: [
+                    { id: 'opt-news', label: 'News', ref: { type: 'folder', id: '18', node_id: 3, label: 'News folder' } },
+                    { id: 'opt-service', label: 'Service' },
+                ],
+                reference_types: ['page'],
+            });
+
+            it('offers a picker below the options and sends the picked page as `reference`, with nothing selected', async () => {
+                const user = userEvent.setup();
+                const fetchMock = stubSessionCmsAndAnswer();
+
+                renderCard(whereTo);
+
+                expect(screen.getByRole('group', { name: 'Or pick it yourself' })).toBeInTheDocument();
+
+                await user.click(await screen.findByRole('radio', { name: /Campaign launch/ }));
+                await user.click(screen.getByRole('button', { name: 'Send' }));
+
+                expect(await sentAnswer(fetchMock)).toEqual({
+                    selected: [],
+                    reference: { type: 'page', id: '8871', node_id: 3, label: 'Campaign launch', path: '/Corporate Website/Campaigns/' },
+                });
+            });
+
+            it('drops the picked object when an option is chosen in a single choice, and the option when an object is picked', async () => {
+                const user = userEvent.setup();
+                const fetchMock = stubSessionCmsAndAnswer();
+
+                renderCard(whereTo);
+
+                await user.click(screen.getByRole('radio', { name: /Service/ }));
+                await user.click(await screen.findByRole('radio', { name: /Campaign launch/ }));
+
+                expect(screen.getByRole('radio', { name: /Service/ })).not.toBeChecked();
+
+                await user.click(screen.getByRole('radio', { name: /Service/ }));
+
+                expect(screen.getByRole('radio', { name: /Campaign launch/ })).not.toBeChecked();
+
+                await user.click(screen.getByRole('button', { name: 'Send' }));
+
+                expect(await sentAnswer(fetchMock)).toEqual({ selected: ['opt-service'] });
+            });
+
+            it('shows an option that names a CMS object as that object', () => {
+                stubSessionCmsAndAnswer();
+                renderCard(whereTo);
+
+                expect(screen.getByText('News folder')).toBeInTheDocument();
+            });
+
+            it('offers no picker without `reference_types`', () => {
+                stubSessionCmsAndAnswer();
+                renderCard({ ...whereTo, reference_types: undefined });
+
+                expect(screen.queryByRole('group', { name: 'Or pick it yourself' })).not.toBeInTheDocument();
+            });
         });
     });
 

@@ -63,6 +63,7 @@ export default function App() {
   const [userData, setUserData] = useState<ISummaryDetailsUser>();
   const [translationUrl, setTranslationUrl] = useState<string>('');
   const [pluginName, setPluginName] = useState<string>('');
+  const [channelName, setChannelName] = useState<string>('');
 
   // Load the data from the window variable if available, but only once
   if (initialPreviewData && !previewFromDomLoaded && !previewInitialized) {
@@ -251,7 +252,9 @@ export default function App() {
     }
     setTranslationUrl(translationUrlFromId ?? '');
     setPluginName(pluginNameAttr ?? '');
-    
+    // path prefix under which the portal serves the plugin API, e.g. "project1"
+    setChannelName(rootElement?.getAttribute('data-channel-name') ?? '');
+
     if (formid) {
       setFormId(formid);
     }
@@ -276,6 +279,7 @@ export default function App() {
             userData={userData}
             translationUrl={translationUrl}
             pluginName={pluginName}
+            channelName={channelName}
             isFormgridPreview={isFormgridPreview}
             previewFormData={previewFormData}
             previewInformation={previewInformation}

@@ -18,8 +18,12 @@ export async function initI18nForms(
   isDev = false,
   previewInfo?: PreviewInformation,
   culture: string = 'de', // Standard: 'de'
+  channelName?: string,
 ){
-  const backendUrl = `${meshEndpoint}/api/${pluginName}/translations/${formId}/{{lng}}`;
+  let backendUrl = `${meshEndpoint}/api/${pluginName}/translations/${formId}/{{lng}}`;
+  if (channelName) {
+    backendUrl += `?project=${channelName}`;
+  }
   return initI18n(
     backendUrl,
     isDev,

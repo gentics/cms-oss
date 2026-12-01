@@ -17,6 +17,7 @@ import {
     getCmsUser,
     getCmsUserGroups,
     isCmsFeatureActive,
+    listCmsAssignableGroups,
     listCmsExternalFormTypes,
     listCmsFolders,
     listCmsNodes,
@@ -372,6 +373,20 @@ describe('listCmsTemplates', () => {
 
         await expect(listCmsTemplates(42, 3)).resolves.toEqual([{ id: 17, name: 'Kampagnen-Landingpage' }]);
         expect(fetchMock).toHaveBeenCalledWith('/rest/folder/getTemplates/42?folderNodeId=3', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+});
+
+describe('listCmsAssignableGroups', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists only the groups the user may add users to', async () => {
+        const group = { id: 31, name: 'Chief Content Creator', description: 'Edits and publishes' };
+        const fetchMock = stubFetchSequence(Response.json({ items: [group], numItems: 1, hasMoreItems: false }));
+
+        await expect(listCmsAssignableGroups()).resolves.toEqual([group]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/group?permitted=userassignment', expect.objectContaining({ credentials: 'same-origin' }));
     });
 });
 

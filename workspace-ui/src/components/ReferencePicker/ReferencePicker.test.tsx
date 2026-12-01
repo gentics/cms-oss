@@ -42,8 +42,15 @@ describe('ReferencePicker', () => {
         expect(screen.queryByRole('searchbox', { name: 'Search CMS objects' })).not.toBeInTheDocument();
     });
 
+    it('offers the CMS field with a group search where a group may be named', () => {
+        renderPicker(['group']);
+
+        expect(screen.getByRole('searchbox', { name: 'Search groups' })).toBeInTheDocument();
+        expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    });
+
     it('says so, and offers no text field, where none of the types can be picked here', () => {
-        renderPicker(['guideline', 'user']);
+        renderPicker(['guideline']);
 
         expect(screen.getByRole('note')).toHaveTextContent('This can\'t be picked here yet.');
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();

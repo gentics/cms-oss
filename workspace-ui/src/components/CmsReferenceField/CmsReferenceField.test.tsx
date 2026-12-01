@@ -15,6 +15,10 @@ const TERMS = { id: 913, name: 'terms.pdf', type: 'file', path: '/Website/Downlo
 const PARTNER_HOME = { id: 9001, name: 'Partner home', type: 'page' };
 // `type` as the CMS sends it with every folder, which the list keys its rows by.
 const NEWS = { id: 11, name: 'News', type: 'folder', path: '/Website/News/', hasSubfolders: false, inherited: false };
+const CHIEF_EDITORS = { id: 31, name: 'Chief Content Creator', description: 'Edits and publishes pages' };
+const EDITORS = { id: 40, name: 'Editors', description: 'Edits pages' };
+const SOPHIE = { id: 1342, login: 's.kaiser', firstName: 'Sophie', lastName: 'Kaiser' };
+const MAX = { id: 1343, login: 'm.huber', firstName: 'Max', lastName: 'Huber' };
 
 // Answers GenAIx and the CMS: the session `s-1` with `context`, two nodes, a page and a file in the first node's root
 // folder (matched by name for a search), a page in the second's, a folder, templates per folder and languages.
@@ -42,6 +46,10 @@ function stubBackend(context: Record<string, unknown> = { node_id: 3, folder_id:
                 return Response.json({ templates: [{ id: 21, name: 'Topic page' }] });
             case '/rest/node/3/languages':
                 return Response.json({ items: [{ id: 1, code: 'de', name: 'Deutsch' }, { id: 2, code: 'en', name: 'English' }] });
+            case '/rest/group':
+                return Response.json({ items: url.searchParams.get('permitted') === 'userassignment' ? [CHIEF_EDITORS, EDITORS] : [] });
+            case '/rest/user':
+                return Response.json({ items: [SOPHIE, MAX] });
             default:
                 return new Response(null, { status: 404 });
         }
@@ -167,6 +175,57 @@ describe('CmsReferenceField', () => {
         await user.click(await screen.findByRole('radio', { name: /Deutsch/ }));
 
         expect(onChange).toHaveBeenLastCalledWith({ type: 'language', id: 'de', label: 'Deutsch' });
+    });
+
+    it('offers the groups the user may add users to, narrowed by the search, and answers with the group without a node', async () => {
+        const user = userEvent.setup();
+        const fetchMock = stubBackend();
+        const onChange = renderField(['group']);
+
+        expect(await screen.findByRole('radio', { name: /Chief Content Creator/ })).toBeInTheDocument();
+        expect(screen.getByRole('radio', { name: /Editors/ })).toBeInTheDocument();
+        expect(screen.getByText('Edits pages')).toBeInTheDocument();
+
+        await user.type(screen.getByRole('searchbox', { name: 'Search groups' }), 'chief');
+
+        expect(screen.queryByRole('radio', { name: /^Editors/ })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('radio', { name: /Chief Content Creator/ }));
+
+        expect(onChange).toHaveBeenLastCalledWith({ type: 'group', id: '31', label: 'Chief Content Creator' });
+        // Neither the CMS objects nor the users are read for a group.
+        expect(searchedTypes(fetchMock)).toEqual([]);
+        expect(fetchMock.mock.calls.some(([input]) => new URL(String(input), 'http://app.test').pathname === '/rest/user')).toBe(false);
+    });
+
+    it('offers the users in a tab beside the groups, found by name or login, and answers with the user', async () => {
+        const user = userEvent.setup();
+
+        stubBackend();
+
+        const onChange = renderField(['group', 'user']);
+
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Group', 'User']);
+
+        await user.click(screen.getByRole('tab', { name: 'User' }));
+        await user.type(screen.getByRole('searchbox', { name: 'Search users' }), 's.kai');
+        await user.click(await screen.findByRole('radio', { name: /Sophie Kaiser/ }));
+
+        expect(screen.queryByRole('radio', { name: /Max Huber/ })).not.toBeInTheDocument();
+        expect(onChange).toHaveBeenLastCalledWith({ type: 'user', id: '1342', label: 'Sophie Kaiser' });
+    });
+
+    it('says when the groups could not be loaded', async () => {
+        const fetchMock = stubBackend();
+        const answer = fetchMock.getMockImplementation()!;
+
+        // Without the permission to list groups.
+        fetchMock.mockImplementation(async (input, init) => (new URL(String(input), 'http://app.test').pathname === '/rest/group'
+            ? new Response(null, { status: 403 })
+            : answer(input, init)));
+        renderField(['group']);
+
+        expect(await screen.findByText('This list could not be loaded.')).toBeInTheDocument();
     });
 
     it('says why there are no templates where the session works in no node', async () => {

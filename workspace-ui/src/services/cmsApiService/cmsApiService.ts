@@ -104,6 +104,7 @@ export async function getCmsUser(): Promise<CmsUser | null> {
 export interface CmsGroup {
     id: number;
     name: string;
+    description?: string;
 }
 
 /**
@@ -119,6 +120,17 @@ export async function getCmsUserGroups(): Promise<CmsGroup[]> {
     }
 
     return response.user?.groups ?? [];
+}
+
+/**
+ * The groups the logged-in CMS user may add users to: `GET /rest/group?permitted=userassignment`. The CMS lists only
+ * the user's own groups and those below them, the only ones `create_user` and `assign_user_to_group` can use.
+ */
+export async function listCmsAssignableGroups(signal?: AbortSignal): Promise<CmsGroup[]> {
+    const params = new URLSearchParams({ permitted: 'userassignment' });
+    const { items } = await httpRequest<{ items?: CmsGroup[] }>(`/rest/group?${params}`, { ...CMS_GET, signal });
+
+    return items ?? [];
 }
 
 /**

@@ -605,6 +605,72 @@ describe('InteractionCard', () => {
         });
     });
 
+    describe('the group for a new user (admin_user, contract 1.0.0-rc.7)', () => {
+        const CHIEF_EDITORS = { type: 'group' as const, id: '31', label: 'Chief Content Creator' };
+        const whichGroup = interaction({
+            kind: 'choice',
+            prompt: 'Which group should s.kaiser join?',
+            options: [
+                { id: 'g31', label: 'Chief Content Creator', reason: 'Grants creating and publishing pages, nothing more.', ref: CHIEF_EDITORS },
+                { id: 'g27', label: 'Marketing', reason: 'Also grants editing templates.', ref: { type: 'group', id: '27', label: 'Marketing' } },
+            ],
+            recommended: ['g31'],
+            reference_types: ['group'],
+        });
+
+        // The session and the groups the administrator may add users to; the answer is accepted.
+        function stubGroupsAndAnswer() {
+            const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+                const url = new URL(String(input), 'http://app.test');
+
+                if (init?.method === 'POST') {
+                    return Response.json({ id: 'i-1', status: 'answered' });
+                }
+
+                switch (url.pathname) {
+                    case '/rest/proxy/genaix/sessions/s-1':
+                        return Response.json({ id: 's-1', status: 'active', context: {} });
+                    case '/rest/node':
+                        return Response.json({ items: [] });
+                    case '/rest/group':
+                        return Response.json({ items: [{ id: 31, name: 'Chief Content Creator' }, { id: 40, name: 'Editors', description: 'Edits pages' }] });
+                    default:
+                        return new Response(null, { status: 404 });
+                }
+            });
+
+            vi.stubGlobal('fetch', fetchMock);
+
+            return fetchMock;
+        }
+
+        it('shows each group as a group token and sends the recommended one as preselected', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubGroupsAndAnswer();
+            const { container } = renderCard(whichGroup);
+
+            expect(container.querySelectorAll('.lucide-users').length).toBeGreaterThanOrEqual(2);
+
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            expect(await sentAnswer(fetchMock)).toEqual({ selected: ['g31'] });
+        });
+
+        it('offers a group picker beside the options and sends another group as `reference`', async () => {
+            const user = userEvent.setup();
+            const fetchMock = stubGroupsAndAnswer();
+
+            renderCard(whichGroup);
+
+            const picker = screen.getByRole('group', { name: 'Or pick it yourself' });
+
+            await user.click(await within(picker).findByRole('radio', { name: /Editors/ }));
+            await user.click(screen.getByRole('button', { name: 'Send' }));
+
+            expect(await sentAnswer(fetchMock)).toEqual({ selected: [], reference: { type: 'group', id: '40', label: 'Editors' } });
+        });
+    });
+
     describe('a form field or a choice that asks for a CMS form (contract 1.0.0-rc.6)', () => {
         const NODE = { id: 3, name: 'Corporate Website', folderId: 7 };
 

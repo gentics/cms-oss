@@ -14,6 +14,7 @@ import java.util.Map;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Node;
@@ -367,20 +368,23 @@ public class PublishData {
 	 */
 	protected void prepareConstructsAndParts() throws NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
-		// load all constructs
-		IntegerColumnRetriever constructIds = new IntegerColumnRetriever("id");
-		DBUtils.executeStatement("SELECT id FROM construct", constructIds);
-		List<Construct> constructs = t.getObjects(Construct.class, constructIds.getValues());
-		for (Construct construct : constructs) {
-			this.constructs.put(ObjectTransformer.getInteger(construct.getId(), null), construct);
-		}
+		// the maps are keyed by ID, so the objects must be loaded without branch fallback (which is done when getting the objects)
+		try (BranchTrx noBranch = new BranchTrx(null)) {
+			// load all constructs
+			IntegerColumnRetriever constructIds = new IntegerColumnRetriever("id");
+			DBUtils.executeStatement("SELECT id FROM construct", constructIds);
+			List<Construct> constructs = t.getObjects(Construct.class, constructIds.getValues());
+			for (Construct construct : constructs) {
+				this.constructs.put(ObjectTransformer.getInteger(construct.getId(), null), construct);
+			}
 
-		// load all parts
-		IntegerColumnRetriever partIds = new IntegerColumnRetriever("id");
-		DBUtils.executeStatement("SELECT id FROM part", partIds);
-		List<Part> parts = t.getObjects(Part.class, partIds.getValues());
-		for (Part part : parts) {
-			this.parts.put(ObjectTransformer.getInteger(part.getId(), null), part);
+			// load all parts
+			IntegerColumnRetriever partIds = new IntegerColumnRetriever("id");
+			DBUtils.executeStatement("SELECT id FROM part", partIds);
+			List<Part> parts = t.getObjects(Part.class, partIds.getValues());
+			for (Part part : parts) {
+				this.parts.put(ObjectTransformer.getInteger(part.getId(), null), part);
+			}
 		}
 	}
 

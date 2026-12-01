@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,99 @@ public final class ConstructBranchHandler {
 			ps.setInt(2, branch.getId());
 		}, DBUtils.IDLIST);
 		return TransactionManager.getCurrentTransaction().getObjects(Construct.class, ids);
+	}
+
+	/**
+	 * Get the variant of the given construct, which is used while the given branch is set into the transaction (see {@link BranchTrx}).
+	 * The rules are the same as in {@link #resolve(Branch, Construct)}, but the lookup uses the {@link RenderMapping} of the transaction.
+	 * @param branch branch
+	 * @param construct construct
+	 * @return variant of the construct in the branch, or null if it does not exist in the branch
+	 * @throws NodeException
+	 */
+	public static Construct renderVariant(Branch branch, Construct construct) throws NodeException {
+		int branchId = construct.getBranchId();
+		if (branchId == 0) {
+			Integer copyId = getRenderMapping(branch).constructCopies.get(construct.getId());
+			if (copyId == null) {
+				return construct;
+			}
+			return copyId > 0 ? TransactionManager.getCurrentTransaction().getObject(Construct.class, copyId) : null;
+		}
+		if (branchId == branch.getId()) {
+			return construct.isBranchDeleted() ? null : construct;
+		}
+		return null;
+	}
+
+	/**
+	 * Get the variant of the given part, which is used while the given branch is set into the transaction (see {@link BranchTrx}).
+	 * <ul>
+	 * <li>Parts of constructs of the default branch, which are not overridden in the branch, are returned unchanged</li>
+	 * <li>For parts of overridden constructs, the corresponding part of the copy is returned (null, if the part was deleted in the branch or does not exist in the copy)</li>
+	 * <li>Parts of constructs of the branch are returned unchanged</li>
+	 * <li>For parts of constructs of other branches, null is returned</li>
+	 * </ul>
+	 * @param branch branch
+	 * @param part part
+	 * @return variant of the part in the branch, or null if it does not exist in the branch
+	 * @throws NodeException
+	 */
+	public static Part renderVariant(Branch branch, Part part) throws NodeException {
+		RenderMapping mapping = getRenderMapping(branch);
+		int constructId = ObjectTransformer.getInt(part.getConstructId(), 0);
+		Integer constructBranchId = mapping.constructBranches.get(constructId);
+		if (constructBranchId == null) {
+			if (!mapping.constructCopies.containsKey(constructId)) {
+				return part;
+			}
+			int copyPartId = mapping.partCopies.getOrDefault(part.getId(), 0);
+			return copyPartId > 0 ? TransactionManager.getCurrentTransaction().getObject(Part.class, copyPartId) : null;
+		}
+		return constructBranchId.intValue() == branch.getId().intValue() ? part : null;
+	}
+
+	/**
+	 * Get the ID of the part, which is equivalent to the part with given ID in the branch set into the current transaction (see {@link BranchTrx}).
+	 * For a part of a construct of the default branch, this is the ID of the corresponding part of the copy in the branch.
+	 * For a part of a copy in the branch, this is the ID of the corresponding part of the original construct.
+	 * This is used to match values (which reference the parts of the original constructs) with parts of the copies.
+	 * @param partId part ID
+	 * @return ID of the equivalent part, or null if no branch is set or there is no equivalent part
+	 * @throws NodeException
+	 */
+	public static Integer getEquivalentPartId(Object partId) throws NodeException {
+		Branch branch = BranchTrx.getCurrentBranch();
+		if (branch == null) {
+			return null;
+		}
+		int id = ObjectTransformer.getInt(partId, 0);
+		if (id <= 0) {
+			return null;
+		}
+		RenderMapping mapping = getRenderMapping(branch);
+		Integer copyId = mapping.partCopies.get(id);
+		if (copyId != null) {
+			return copyId > 0 ? copyId : null;
+		}
+		return mapping.partOrigins.get(id);
+	}
+
+	/**
+	 * Get the render mapping for the branch. The mapping is loaded once per transaction and branch, and stored as transaction attribute.
+	 * @param branch branch
+	 * @return render mapping
+	 * @throws NodeException
+	 */
+	private static RenderMapping getRenderMapping(Branch branch) throws NodeException {
+		Map<String, Object> attributes = TransactionManager.getCurrentTransaction().getAttributes();
+		String key = RenderMapping.class.getName() + "." + branch.getId();
+		RenderMapping mapping = (RenderMapping) attributes.get(key);
+		if (mapping == null) {
+			mapping = new RenderMapping(branch.getId());
+			attributes.put(key, mapping);
+		}
+		return mapping;
 	}
 
 	/**
@@ -758,5 +852,66 @@ public final class ConstructBranchHandler {
 		BranchMergeResponse response = new BranchMergeResponse(new Message(Message.Type.CRITICAL, message), new ResponseInfo(ResponseCode.FAILURE, message));
 		response.setConflicts(conflicts);
 		throw new RestMappedException(response).setStatus(Status.CONFLICT);
+	}
+
+	/**
+	 * Mapping of the constructs and parts of the default branch to their copies in a branch.
+	 * The mapping reflects the state when it was loaded, it is used while rendering in a branch (which does not modify constructs).
+	 */
+	private static class RenderMapping {
+		/**
+		 * Map of construct IDs (of all constructs not belonging to the default branch) to their branch IDs
+		 */
+		private final Map<Integer, Integer> constructBranches = new HashMap<>();
+
+		/**
+		 * Map of IDs of constructs of the default branch, which are overridden in the branch, to the IDs of the copies (0 for constructs deleted in the branch)
+		 */
+		private final Map<Integer, Integer> constructCopies = new HashMap<>();
+
+		/**
+		 * Map of IDs of parts of overridden constructs to the IDs of the parts of the copies (0 for parts deleted in the branch)
+		 */
+		private final Map<Integer, Integer> partCopies = new HashMap<>();
+
+		/**
+		 * Map of IDs of (not deleted) parts of the copies to the IDs of the original parts
+		 */
+		private final Map<Integer, Integer> partOrigins = new HashMap<>();
+
+		/**
+		 * Load the mapping for the branch
+		 * @param branchId branch ID
+		 * @throws NodeException
+		 */
+		private RenderMapping(int branchId) throws NodeException {
+			DBUtils.select("SELECT id, branch_id, branch_origin_id, branch_deleted FROM construct WHERE branch_id != 0", rs -> {
+				while (rs.next()) {
+					int id = rs.getInt("id");
+					int constructBranchId = rs.getInt("branch_id");
+					constructBranches.put(id, constructBranchId);
+					int originId = rs.getInt("branch_origin_id");
+					if (constructBranchId == branchId && originId > 0) {
+						constructCopies.put(originId, rs.getBoolean("branch_deleted") ? 0 : id);
+					}
+				}
+				return null;
+			});
+			DBUtils.select(
+					"SELECT p.id, p.branch_origin_id, p.branch_deleted FROM part p INNER JOIN construct c ON p.construct_id = c.id WHERE c.branch_id = ? AND p.branch_origin_id > 0",
+					ps -> ps.setInt(1, branchId), rs -> {
+						while (rs.next()) {
+							int id = rs.getInt("id");
+							int originId = rs.getInt("branch_origin_id");
+							if (rs.getBoolean("branch_deleted")) {
+								partCopies.put(originId, 0);
+							} else {
+								partCopies.put(originId, id);
+								partOrigins.put(id, originId);
+							}
+						}
+						return null;
+					});
+		}
 	}
 }

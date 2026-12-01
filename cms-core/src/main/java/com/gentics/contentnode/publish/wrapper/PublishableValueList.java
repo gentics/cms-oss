@@ -13,10 +13,12 @@ import org.apache.commons.collections4.SetUtils;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.object.Value;
 import com.gentics.contentnode.object.ValueContainer;
 import com.gentics.contentnode.object.ValueList;
 import com.gentics.contentnode.rest.model.Tag;
+import com.gentics.lib.log.NodeLogger;
 
 /**
  * Wrapper for the REST Model of a list of properties.
@@ -28,6 +30,11 @@ public class PublishableValueList extends AbstractCollection<Value> implements V
 	 * Serial Version UID
 	 */
 	private static final long serialVersionUID = -2749876991923450053L;
+
+	/**
+	 * Logger
+	 */
+	private final static NodeLogger logger = NodeLogger.getNodeLogger(PublishableValueList.class);
 
 	/**
 	 * Wrapped tag
@@ -123,6 +130,19 @@ public class PublishableValueList extends AbstractCollection<Value> implements V
 			if (ObjectTransformer.equals(value.getPartId(), partId)) {
 				return value;
 			}
+		}
+		// when rendering in a branch, the values may reference the equivalent part of the original construct (or the copy)
+		try {
+			Integer equivalentPartId = ConstructBranchHandler.getEquivalentPartId(partId);
+			if (equivalentPartId != null) {
+				for (Value value : values) {
+					if (ObjectTransformer.equals(value.getPartId(), equivalentPartId)) {
+						return value;
+					}
+				}
+			}
+		} catch (NodeException e) {
+			logger.error("Error while getting the equivalent part of part " + partId + " in the branch", e);
 		}
 		return null;
 	}

@@ -50,6 +50,7 @@ import com.gentics.contentnode.factory.UniquifyHelper;
 import com.gentics.contentnode.i18n.CNDictionary;
 import com.gentics.contentnode.i18n.EditableI18nString;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.ContentTag;
@@ -1526,6 +1527,18 @@ public class ConstructFactory extends AbstractFactory {
 				t.closeStatement(s);
 			}
 		}
+	}
+
+	/**
+	 * Substitute the Construct with its variant in the branch, see {@link ConstructBranchHandler#renderVariant(Branch, Construct)}
+	 */
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof Construct) {
+			return (T) ConstructBranchHandler.renderVariant(branch, (Construct) object);
+		}
+		return object;
 	}
 
 	public ConstructFactory() {

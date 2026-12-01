@@ -112,6 +112,33 @@ The merge is rejected as a whole (with @409 Conflict@) if any of the following c
 | duplicate    | The keyword of the construct is used by another construct in the default branch |
 | inuse        | The construct was deleted in the branch, but is still used in the default branch |
 
+h3. Rendering pages in a branch
+
+The endpoints for rendering pages accept the optional query parameter @branch@ (local ID, global ID or name of the branch).
+If it is set, the page is rendered with the modifications made in the branch instead of the default versions. This requires the permission to view the branch.
+
+|_. Method |_. Path                          |
+| POST      | @/page/render@                  |
+| GET       | @/page/render/{id}@             |
+| GET       | @/page/render/content/{id}@     |
+| POST      | @/page/renderTag/{tag}@         |
+| GET       | @/page/renderTag/{id}/{tag}@    |
+| POST      | @/page/preview@                 |
+| GET       | @/page/diff/versions/{id}@      |
+| GET       | @/page/diff/{id}@               |
+
+The (deprecated) servlet @/alohapage@, which renders pages for the editor and the preview, accepts the same parameter @branch@.
+An unknown branch results in @404 Not Found@, missing permission to view the branch in @403 Forbidden@.
+
+Rendering in a branch currently affects constructs:
+
+* Tags use the copy of their construct in the branch. The values of the tags still belong to the original construct, they are assigned to the corresponding parts of the copy.
+* Parts deleted in the branch are not rendered. Non-editable parts added in the branch are rendered with their default value. Parts renamed in the branch are resolved with their new keyword.
+* Tags whose construct was deleted in the branch are rendered like tags with a missing construct (they render empty and an error is logged).
+
+Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
+If the preview is rendered by a portal (preview template), the branch is not passed to the portal.
+
 h3. Deleting
 
 Deleting a branch removes all modifications made in the branch. The default branch is not affected.

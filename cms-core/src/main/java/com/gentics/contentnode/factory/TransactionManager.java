@@ -34,6 +34,7 @@ import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.Language;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.NodeConfig;
@@ -41,6 +42,7 @@ import com.gentics.contentnode.factory.TransactionStatistics.Item;
 import com.gentics.contentnode.i18n.CNDictionary;
 import com.gentics.contentnode.jmx.MBeanRegistry;
 import com.gentics.contentnode.jmx.TransactionInfoMBean;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
@@ -1294,7 +1296,7 @@ public final class TransactionManager {
 			try {
 				startObjectLoad();
 				// forward the call to the factory handle
-				return getWastebinFilter().filter(factoryHandle.getObject(clazz, id, false, versionTimestamp, multichannelFallback, true));
+				return doBranchFallback(clazz, getWastebinFilter().filter(factoryHandle.getObject(clazz, id, false, versionTimestamp, multichannelFallback, true)), false);
 			} finally {
 				endObjectLoad(clazz);
 			}
@@ -1324,9 +1326,51 @@ public final class TransactionManager {
 			TransactionManager.setCurrentTransaction(this);
 			try {
 				startObjectLoad();
-				return getWastebinFilter().filter(factoryHandle.getObject(clazz, id, forUpdate, -1, multichannelFallback, logErrorIfNotFound));
+				return doBranchFallback(clazz, getWastebinFilter().filter(factoryHandle.getObject(clazz, id, forUpdate, -1, multichannelFallback, logErrorIfNotFound)), forUpdate);
 			} finally {
 				endObjectLoad(clazz);
+			}
+		}
+
+		/**
+		 * If a branch is set in the transaction (see {@link BranchTrx}) and the object is not fetched for update,
+		 * substitute the object with its variant in the branch
+		 * @param clazz object class
+		 * @param object object (may be null)
+		 * @param forUpdate true if the object is fetched for update
+		 * @return object or its variant in the branch (null if the object does not exist in the branch)
+		 * @throws NodeException
+		 */
+		protected <T extends NodeObject> T doBranchFallback(Class<T> clazz, T object, boolean forUpdate) throws NodeException {
+			if (object == null || forUpdate) {
+				return object;
+			}
+			Branch branch = BranchTrx.getCurrentBranch();
+			if (branch == null) {
+				return object;
+			}
+			return factoryHandle.getObjectFactory(clazz).doBranchFallback(object, branch);
+		}
+
+		/**
+		 * Do the branch fallback (see {@link #doBranchFallback(Class, NodeObject, boolean)}) for all objects in the list.
+		 * Objects, which do not exist in the branch, are removed from the list
+		 * @param clazz object class
+		 * @param objects list of objects, which is modified
+		 * @param forUpdate true if the objects are fetched for update
+		 * @throws NodeException
+		 */
+		protected <T extends NodeObject> void doBranchFallback(Class<T> clazz, List<T> objects, boolean forUpdate) throws NodeException {
+			if (objects == null || forUpdate || BranchTrx.getCurrentBranch() == null) {
+				return;
+			}
+			for (ListIterator<T> i = objects.listIterator(); i.hasNext();) {
+				T variant = doBranchFallback(clazz, i.next(), forUpdate);
+				if (variant == null) {
+					i.remove();
+				} else {
+					i.set(variant);
+				}
 			}
 		}
 
@@ -1369,6 +1413,7 @@ public final class TransactionManager {
 				RuntimeProfiler.beginMark(JavaParserConstants.TRANSACTION_GETOBJECTS);
 				List<T> objects = factoryHandle.getObjects(clazz, ids, false, versionTimestamp, true);
 				getWastebinFilter().filter(objects);
+				doBranchFallback(clazz, objects, false);
 				return objects;
 			} finally {
 				RuntimeProfiler.endMark(JavaParserConstants.TRANSACTION_GETOBJECTS);
@@ -1395,6 +1440,7 @@ public final class TransactionManager {
 				RuntimeProfiler.beginMark(JavaParserConstants.TRANSACTION_GETOBJECTS);
 				List<T> objects = factoryHandle.getObjects(clazz, ids, forUpdate, -1, allowMultichannelingFallback);
 				getWastebinFilter().filter(objects);
+				doBranchFallback(clazz, objects, forUpdate);
 				return objects;
 			} finally {
 				RuntimeProfiler.endMark(JavaParserConstants.TRANSACTION_GETOBJECTS);

@@ -29,6 +29,8 @@ import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
 import com.gentics.contentnode.aloha.AlohaRenderer;
+import com.gentics.contentnode.branch.BranchTrx;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.HandleSelectResultSet;
 import com.gentics.contentnode.etc.ContentMap;
@@ -160,6 +162,7 @@ import com.gentics.contentnode.rest.model.response.page.PageCopyResultInfo;
 import com.gentics.contentnode.rest.model.response.page.PageFilenameSuggestResponse;
 import com.gentics.contentnode.rest.resource.DiffResource;
 import com.gentics.contentnode.rest.resource.PageResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.InFolderParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PageListParameterBean;
@@ -1384,8 +1387,8 @@ public class PageResourceImpl implements PageResource {
 	@Override
 	@POST
 	@Path("/preview")
-	public PagePreviewResponse preview(PagePreviewRequest request) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId())) {
+	public PagePreviewResponse preview(PagePreviewRequest request, @BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId()); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			Transaction t = trx.getTransaction();
 			// TODO should we check permissions here?
 
@@ -1942,11 +1945,16 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("tagmap") @DefaultValue("false") boolean tagmap,
 			@QueryParam("inherited") @DefaultValue("false") boolean inherited,
 			@QueryParam("publish") @DefaultValue("false") boolean publish,
+			@BeanParam BranchParameterBean branch,
 			com.gentics.contentnode.rest.model.Page page) throws NodeException {
-		return render(String.format("Preview of %d", page.getId()), nodeId, template, editMode,
-				proxyprefix, linksType, tagmap, inherited, publish, editable -> {
-					return ModelBuilder.getPage(page, !editable);
-				});
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+			PageRenderResponse response = render(String.format("Preview of %d", page.getId()), nodeId, template, editMode,
+					proxyprefix, linksType, tagmap, inherited, publish, editable -> {
+						return ModelBuilder.getPage(page, !editable);
+					});
+			trx.success();
+			return response;
+		}
 	}
 
 	@Override
@@ -1961,8 +1969,9 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("tagmap") @DefaultValue("false") boolean tagmap,
 			@QueryParam("inherited") @DefaultValue("false") boolean inherited,
 			@QueryParam("publish") @DefaultValue("false") boolean publish,
-			@QueryParam("version") Integer versionTimestamp) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx()) {
+			@QueryParam("version") Integer versionTimestamp,
+			@BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = internalRender(id, nodeId, template, editMode, proxyprefix, linksType, tagmap,
 					inherited, publish, versionTimestamp);
 			trx.success();
@@ -2019,8 +2028,9 @@ public class PageResourceImpl implements PageResource {
 	@GET
 	@Path("/render/content/{id}")
 	public Response renderContent(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
-			@QueryParam("version") Integer versionTimestamp) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId)) {
+			@QueryParam("version") Integer versionTimestamp,
+			@BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			Page page = getPage(id, true, ObjectPermission.view);
 
 			int version = ObjectTransformer.getInt(versionTimestamp, 0);
@@ -2059,8 +2069,9 @@ public class PageResourceImpl implements PageResource {
 	public Response diffVersions(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
 			@QueryParam("old") @DefaultValue("0") int oldVersion, @QueryParam("new") @DefaultValue("0") int newVersion,
 			@QueryParam("source") @DefaultValue("false") boolean source,
-			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId)) {
+			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
+			@BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			Transaction t = TransactionManager.getCurrentTransaction();
 			Page page = getPage(id, true, ObjectPermission.view);
 
@@ -2097,8 +2108,9 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("nodeId") Integer nodeId,
 			@QueryParam("otherPageId") @DefaultValue("0") int otherPageId,
 			@QueryParam("source") @DefaultValue("false") boolean source,
-			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId)) {
+			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
+			@BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			Page page = getPage(id, true, ObjectPermission.view);
 			Page otherPage = getPage(ObjectTransformer.getString(otherPageId, null),
 					true, ObjectPermission.view);
@@ -2165,8 +2177,9 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("nodeId") Integer nodeId,
 			@QueryParam("proxyprefix") String proxyprefix,
 			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
+			@BeanParam BranchParameterBean branch,
 			com.gentics.contentnode.rest.model.Page page) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx()) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = renderTag(tag, nodeId, proxyprefix, linksType, () -> ModelBuilder.getPage(page, false));
 			trx.success();
 			return response;
@@ -2180,13 +2193,57 @@ public class PageResourceImpl implements PageResource {
 			@PathParam("tag") String tag,
 			@QueryParam("nodeId") Integer nodeId,
 			@QueryParam("proxyprefix") String proxyprefix,
-			@QueryParam("links") @DefaultValue("backend") LinksType linksType) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx()) {
+			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
+			@BeanParam BranchParameterBean branch) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = renderTag(tag, nodeId, proxyprefix, linksType,
 				() -> getLockedPage(id, true, ObjectPermission.edit));
 			trx.success();
 			return response;
 	}
+	}
+
+	@Override
+	public PagePreviewResponse preview(PagePreviewRequest request) throws NodeException {
+		return preview(request, null);
+	}
+
+	@Override
+	public PageRenderResponse render(Integer nodeId, String template, boolean editMode, String proxyprefix, LinksType linksType, boolean tagmap,
+			boolean inherited, boolean publish, com.gentics.contentnode.rest.model.Page page) throws NodeException {
+		return render(nodeId, template, editMode, proxyprefix, linksType, tagmap, inherited, publish, null, page);
+	}
+
+	@Override
+	public PageRenderResponse render(String id, Integer nodeId, String template, boolean editMode, String proxyprefix, LinksType linksType,
+			boolean tagmap, boolean inherited, boolean publish, Integer versionTimestamp) throws NodeException {
+		return render(id, nodeId, template, editMode, proxyprefix, linksType, tagmap, inherited, publish, versionTimestamp, null);
+	}
+
+	@Override
+	public Response renderContent(String id, Integer nodeId, Integer versionTimestamp) throws NodeException {
+		return renderContent(id, nodeId, versionTimestamp, null);
+	}
+
+	@Override
+	public Response diffVersions(String id, Integer nodeId, int oldVersion, int newVersion, boolean source, boolean daisyDiff) throws NodeException {
+		return diffVersions(id, nodeId, oldVersion, newVersion, source, daisyDiff, null);
+	}
+
+	@Override
+	public Response diffWithOtherPage(String id, Integer nodeId, int otherPageId, boolean source, boolean daisyDiff) throws NodeException {
+		return diffWithOtherPage(id, nodeId, otherPageId, source, daisyDiff, null);
+	}
+
+	@Override
+	public PageRenderResponse renderTag(String tag, Integer nodeId, String proxyprefix, LinksType linksType,
+			com.gentics.contentnode.rest.model.Page page) throws NodeException {
+		return renderTag(tag, nodeId, proxyprefix, linksType, null, page);
+	}
+
+	@Override
+	public PageRenderResponse renderTag(String id, String tag, Integer nodeId, String proxyprefix, LinksType linksType) throws NodeException {
+		return renderTag(id, tag, nodeId, proxyprefix, linksType, null);
 	}
 
 	/**

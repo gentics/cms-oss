@@ -25,6 +25,8 @@ import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.contentnode.aloha.AlohaRenderer;
+import com.gentics.contentnode.branch.BranchTrx;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.etc.ContentMap;
 import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.NodePreferences;
@@ -44,7 +46,10 @@ import com.gentics.contentnode.render.RenderResult;
 import com.gentics.contentnode.render.RenderType;
 import com.gentics.contentnode.render.RenderUrl;
 import com.gentics.contentnode.render.RenderUtils;
+import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
+import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.contentnode.rest.resource.impl.PageResourceImpl;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.runtime.NodeConfigRuntimeConfiguration;
 import com.gentics.lib.etc.StringUtils;
 
@@ -81,11 +86,14 @@ public class AlohaPageServlet extends ContentNodeUserServlet {
 	 * <li>links: "backend" (default) when the generated URLs to other pages or files shall lead to the backend, "frontend" for URLs that link to the frontend </li>
 	 * <li>translation_master: id of the page from which this page is translated (if it is translated)</li>
 	 * <li>translation_version: version timestamp of the page version from which this page is translated (empty if translated from the current version)</li>
+	 * <li>branch: optional local ID, global ID or name of a branch. If set, the page is rendered with the modifications made in the branch
+	 * (requires view permission on the branch)</li>
 	 * </ul>
 	 */
 	protected void doGet(HttpServletRequest request, HttpServletResponse response,
 			ContentNodeFactory factory, Transaction t) throws ServletException, IOException {
 		boolean channelSet = false;
+		BranchTrx branchTrx = null;
 
 		// get the node preferences
 		NodePreferences nodePreferences = t.getNodeConfig().getDefaultPreferences();
@@ -118,6 +126,24 @@ public class AlohaPageServlet extends ContentNodeUserServlet {
 
 			if (pageId == null) {
 				response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+				return;
+			}
+
+			// set the branch (if one was given), so that the modifications made in the branch are rendered
+			try {
+				branchTrx = new BranchTrx(ConstructBranchHandler.getBranch(
+						new BranchParameterBean().setBranch(request.getParameter("branch")), PermHandler.ObjectPermission.view));
+			} catch (EntityNotFoundException e) {
+				response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+				halt(e.getMessage(), response);
+				return;
+			} catch (InsufficientPrivilegesException e) {
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+				halt(e.getMessage(), response);
+				return;
+			} catch (NodeException e) {
+				halt("Could not load the branch.", response);
+				logger.error("Could not load branch { " + request.getParameter("branch") + " }", e);
 				return;
 			}
 
@@ -375,6 +401,9 @@ public class AlohaPageServlet extends ContentNodeUserServlet {
 			}
 			if (channelSet) {
 				t.resetChannel();
+			}
+			if (branchTrx != null) {
+				branchTrx.close();
 			}
 		}
 	}

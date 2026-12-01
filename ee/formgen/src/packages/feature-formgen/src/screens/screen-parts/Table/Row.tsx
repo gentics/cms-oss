@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 import CheckBox from './Checkbox';
 import React, { JSX, useMemo } from 'react';
 import { IReportResultHeaderColumn } from '../../../types/interfaces';
+import { formatCellValue } from '../../../utils/Utils';
 
 /**
  * Props for the Row component.
@@ -20,6 +21,7 @@ import { IReportResultHeaderColumn } from '../../../types/interfaces';
  * @property {(id: string, param: string) => void} triggerFormEndpoint - Handler invoked for button-type cells with the cell's `buttonID` and `parameter`.
  * @property {boolean} isMultiSelect - Flag indicating if multi-select mode is active.
  * @property {any} styles - Style object containing row and cell styles.
+ * @property {(key: string) => string} t - Translation function for localized text.
  */
 export interface RowProps {
   item: any[];
@@ -32,6 +34,7 @@ export interface RowProps {
   triggerFormEndpoint: (id: string, param: string) => void;
   isMultiSelect: boolean;
   styles: any;
+  t: (key: string) => string;
 }
 
 /**
@@ -56,6 +59,7 @@ const Row: React.FC<RowProps> = React.memo(({
   triggerFormEndpoint,
   isMultiSelect,
   styles,
+  t,
 }: RowProps): JSX.Element => {
   // Retrieving only once here in order to avoid repetitive Objekt-Lookups in the .map Funktion
   const { borderWidth } = expertSearchTableTheme.table.cell;
@@ -142,7 +146,7 @@ const Row: React.FC<RowProps> = React.memo(({
               ellipsizeMode="tail"
               style={allCellStyles[colPos]}
             >
-              {cell}
+              {formatCellValue(cell, t)}
               {/* ATENTION: Removed following line with ANDP-476 in order to imporve Performance (JSON.stringify is expensive for each Row re-render) and replaced it with the above line */}
               {/* I'm am not sure if we actually need to check for the type object - I don't think that the value of a table cell can ever be an object (Don't think AN supports that) */}
               {/* {typeof cell === 'object' ? JSON.stringify(cell) : cell} */}

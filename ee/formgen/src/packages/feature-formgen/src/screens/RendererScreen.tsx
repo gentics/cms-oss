@@ -111,6 +111,7 @@ const RendererScreen: React.FC<{
   detailUrl?: string;
   hasDetail?: boolean;
   pluginName: PluginNameEnum;
+  channelName?: string;
   isFormgridPreview?: boolean;
   previewFormData?: PreviewFormData;
   previewInformation?: PreviewInformation;
@@ -248,7 +249,7 @@ const RendererScreen: React.FC<{
     initialFullCulture = utils.getCorrectANCulture(props.language, props.features!);
   }
 
-  let restService = new RestService(props.endpoint, props.pluginName, props.apiToken, initialFullCulture, props.language);
+  let restService = new RestService(props.endpoint, props.pluginName, props.apiToken, initialFullCulture, props.language, props.channelName);
 
   // Verwende den ComponentType-Typ für FlowPage, um sicherzustellen, dass TypeScript den Typ korrekt erkennt
   const [flowPageReactClass, setFlowPageReactClass] = useState<string>('');

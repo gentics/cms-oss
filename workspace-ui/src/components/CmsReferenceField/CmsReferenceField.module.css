@@ -1,0 +1,76 @@
+/* A question's field that asks for a CMS object: tabs per kind, a search, a list of rows (as `LinkTargetPicker`). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* design.md §12 "Listenzeile", as the rows of a selectable list (`MessageParts.module.css`); scrolls inside the card. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--corner-lg);
+  cursor: pointer;
+  transition: background var(--duration-state) var(--easing);
+
+  &:hover {
+    background: var(--bg-subtle);
+  }
+}
+
+.rowIcon {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.rowName {
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowDetail {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status {
+  margin: 0;
+  padding: 26px 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}

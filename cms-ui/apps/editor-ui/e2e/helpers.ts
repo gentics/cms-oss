@@ -39,6 +39,89 @@ export function findItem(list: Locator, id: string | number): Locator {
     return list.locator(`gtx-contents-list-item[data-id="${id}"], masonry-item[data-id="${id}"]`);
 }
 
+/**
+ * `Locator#isVisible()` doesn't wait/poll, which makes it race-prone right after pagination changes.
+ * This waits like `expect(...).toBeVisible()`, but returns a boolean instead of throwing.
+ */
+async function isItemVisible(item: Locator, timeout: number): Promise<boolean> {
+    try {
+        await expect(item).toBeVisible({ timeout });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Waits for the list to have finished (re-)loading after a pagination change.
+ * @param list The list to check.
+ * @param previousFirst The `data-id` of the first item before the pagination change, if any.
+ * When provided, this waits until the first item's `data-id` differs from it.
+ * @returns The `data-id` of the (new) first item.
+ */
+function itemListLoaded(list: Locator, previousFirst?: string): Promise<string> {
+    const items = list.locator('.list-body item-list-row > gtx-contents-list-item, .list-body masonry-item');
+
+    if (previousFirst == null) {
+        return items.first().getAttribute('data-id');
+    }
+
+    return items.and(list.locator(`:not([data-id="${previousFirst}"])`)).first().getAttribute('data-id');
+}
+
+/**
+ * Ensures that the specified item of an `item-list` is visible, navigating through the list's
+ * pagination to find it if it isn't visible on the currently displayed page.
+ * @param list The list which contains the item (see {@link findList}).
+ * @param item The item to make visible (see {@link findItem}).
+ * @param options Options for the visibility checks.
+ * @param options.timeout How long to wait for the item to become visible on a given page,
+ * before considering it not present there and moving on. Default `2_000`.
+ */
+export async function ensureItemVisible(
+    list: Locator,
+    item: Locator,
+    options: { timeout?: number } = { timeout: 2_000 },
+): Promise<void> {
+    const timeout = options.timeout ?? 2_000;
+    if (await isItemVisible(item, timeout)) {
+        return;
+    }
+
+    await test.step('Looking for item in pagination', async () => {
+        const pagination = list.locator('.paginate-wrapper paging-controls');
+        const nextButton = pagination.locator('.pagination-next:not(.disabled) a');
+        let previousFirst: string;
+
+        // In case that we aren't on the first page, we move there and then iterate
+        // through all the pages until we find our item.
+        if (await pagination.locator('.pagination-previous.disabled').count() === 0) {
+            const currentFirst = await itemListLoaded(list);
+            await pagination.locator('li:not(.current) a', { hasText: /^\s*1\s*$/ }).click();
+            previousFirst = await itemListLoaded(list, currentFirst);
+            if (await isItemVisible(item, timeout)) {
+                return;
+            }
+        } else {
+            // Still need to get the initial first item id for later checks
+            previousFirst = await itemListLoaded(list);
+        }
+
+        while (await nextButton.count() > 0) {
+            await nextButton.click();
+            previousFirst = await itemListLoaded(list, previousFirst);
+
+            // On the last page, we skip the manual check and let the expect below fail
+            // if the item is still not visible.
+            if (await nextButton.count() > 0 && await isItemVisible(item, timeout)) {
+                return;
+            }
+        }
+
+        await expect(item).toBeVisible();
+    });
+}
+
 export function findRepoBrowserItem(list: Locator, id: string | number): Locator {
     return list.locator(`gtx-contents-list-item[data-id="${id}"], repository-browser-list-thumbnail[data-id="${id}"]`);
 }
@@ -272,6 +355,18 @@ export function selectTextIn(element: Locator, textToSelect: string): Promise<bo
 
         return applied;
     }, { textToSelect });
+}
+
+/**
+ * Clicks the editable and waits until Aloha has activated it.
+ * Only then are keys and the toolbar handled by Aloha. As Aloha may not be ready to handle
+ * the click yet (i.E. right after opening the page), the click is retried until it is active.
+ */
+export async function activateEditable(editable: Locator): Promise<void> {
+    await expect(async () => {
+        await editable.click();
+        await expect(editable).toContainClass('aloha-editable-active', { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
 }
 
 export function selectEditorTab(page: Page, id: string): Promise<void> {
@@ -535,7 +630,7 @@ export async function expectItemPublished(item: Locator): Promise<void> {
 }
 
 export async function expectItemLanguageCode(item: Locator, languageCode: string): Promise<void> {
-    await expect(item.locator('>gtx-language-state .language-code')).toHaveText(languageCode);
+    await expect(item.locator('> .current-language-container > gtx-language-state .language-code')).toHaveText(languageCode);
 }
 
 export function pageListRowLanguage(item: Locator, lang: string): Locator {
@@ -639,8 +734,7 @@ export async function fgFindPaletteItem(grid: Locator, paletteId: string, isCont
     const leftSidePanel = grid.locator('.editor-panel.editor-panel--left');
 
     // If it isn't expanded, we have to open it, otherwise we can't see the controls
-    // eslint-disable-next-line @typescript-eslint/no-misused-promises
-    if (!leftSidePanel.evaluate((el) => el.classList.contains('expanded'))) {
+    if (!await leftSidePanel.evaluate((el) => el.classList.contains('expanded'))) {
         await leftSidePanel.locator('.panel-header .panel-toggle-btn').click();
     }
 
@@ -724,7 +818,9 @@ async function fgComputeDropTarget(grid: Locator, target?: FGDropTarget): Promis
     } else {
         const ent = entries[target.position];
         targetPosition = {
-            x: (ent.rect.x - containerRect.x) + DRAG_THRESHOLD,
+            // Stay horizontally well within the entry: Its left edge may be overlapped by the
+            // (expanded) palette panel, which would then receive the drop instead.
+            x: (ent.rect.x - containerRect.x) + (ent.rect.width * 0.3),
             y: (ent.rect.y - containerRect.y) + DRAG_THRESHOLD,
         };
     }
@@ -743,10 +839,9 @@ export async function fgAddPaletteItemToGrid(grid: Locator, item: Locator, targe
         return containerEl.locator('> .form-item');
     }
 
-    return containerEl.locator('> .form-item')
-        .filter({
-            hasNot: containerEl.locator(entries.map((ent) => `> .form-item[data-element-id="${ent.id}"]`).join(',')),
-        });
+    // Exclude the elements which were already present, so only the newly added one remains.
+    // Note: `filter({ hasNot })` can't be used for this, as it only checks descendants, not the element itself.
+    return containerEl.locator(`> .form-item${entries.map((ent) => `:not([data-element-id="${ent.id}"])`).join('')}`);
 }
 
 export async function fgAddControl(grid: Locator, controlId: string, target?: FGDropTarget): Promise<Locator> {
@@ -786,14 +881,55 @@ export async function fgMoveElement(grid: Locator, source: Locator, target?: FGD
  * to move it to that page.
  */
 export async function fgMoveElementToPage(grid: Locator, source: Locator, pageIndex: number): Promise<void> {
-    const pageTab = grid.locator(`gtx-form-page-manager .page-tab[data-page-index="${pageIndex}"]`);
-    await source.dragTo(pageTab, {
-        // The source element's bounding box includes all of its own nested elements (if it is a
-        // container/aggregate), so its center may actually be located over a NESTED child rather
-        // than over the element itself. Grab it near its own header instead.
-        sourcePosition: { x: 20, y: 20 },
-        force: true,
-    });
+    // Target the label of the tab instead of the tab itself: The children of the page tab are treated as
+    // sortable items, and SortableJS only inserts the dragged item when hovering one of them.
+    // The center of the tab itself may be a gap between them, in which case the drop is ignored.
+    const pageTabLabel = grid.locator(`gtx-form-page-manager .page-tab[data-page-index="${pageIndex}"] .page-tab-label`);
+    const page = grid.page();
+
+    // The source element's bounding box includes all of its own nested elements (if it is a
+    // container/aggregate), so its center may actually be located over a NESTED child rather
+    // than over the element itself. Grab it near its own header instead.
+    const sourceBox = await source.boundingBox();
+
+    // `dragTo` jumps straight to the target and drops, which only emits a `dragenter` and `drop`.
+    // SortableJS however only moves the item into the target list on `dragover`, so without it the
+    // drop onto the page tab is ignored. Therefore, move the mouse manually in steps over the tab.
+    await page.mouse.move(sourceBox.x + 20, sourceBox.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(sourceBox.x + 20 + (DRAG_THRESHOLD * 5), sourceBox.y + 20, { steps: 5 });
+
+    // The page tabs change their styling once a drag has started, so only measure the tab afterwards.
+    const targetBox = await pageTabLabel.boundingBox();
+    await page.mouse.move(targetBox.x + (targetBox.width / 2), targetBox.y + (targetBox.height / 2), { steps: 10 });
+    await page.mouse.move(targetBox.x + (targetBox.width / 2) + DRAG_THRESHOLD, targetBox.y + (targetBox.height / 2), { steps: 5 });
+    // SortableJS animates the insertion (and ignores events while doing so), so give it a moment before dropping.
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+}
+
+/**
+ * Starts dragging an existing element and keeps holding it, so the state of the grid *during* a
+ * drag (i.E. which containers are blocked) can be inspected in the `whileDragging` callback.
+ * The element is released at the position it was picked up from afterwards.
+ */
+export async function fgHoldDrag(grid: Locator, source: Locator, whileDragging: () => Promise<void>): Promise<void> {
+    const page = grid.page();
+    // Grab it near its own header, for the same reasons as in `fgMoveElement`.
+    const sourceBox = await source.boundingBox();
+    const startX = sourceBox.x + 20;
+    const startY = sourceBox.y + 20;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + (DRAG_THRESHOLD * 5), startY + (DRAG_THRESHOLD * 5), { steps: 5 });
+
+    try {
+        await whileDragging();
+    } finally {
+        await page.mouse.move(startX, startY, { steps: 5 });
+        await page.mouse.up();
+    }
 }
 
 export async function fgAddBlock(grid: Locator, blockId: string, target: FGDropTarget): Promise<Locator> {
@@ -843,19 +979,25 @@ export async function toggleDisplayAllCheckbox(
 }
 
 /**
- * Helper function to add a plugin temporarily to the end of the data-aloha-plugins string
+ * Helper function to add plugins temporarily to the end of the data-aloha-plugins string.
+ * Plugins which are already loaded are not added again.
  * @param page - The current page.
- * @param plugin - The plugin source (example: "common/characterpicker").
+ * @param plugin - The plugin source(s) (example: "common/characterpicker").
  */
-export function addTemporaryAlohaPlugin(page: Page, plugin: string): Promise<void> {
+export function addTemporaryAlohaPlugin(page: Page, plugin: string | string[]): Promise<Disposable> {
+    const toAdd = Array.isArray(plugin) ? plugin : [plugin];
+
     return page.route('**/alohapage**', async (route) => {
         const response = await route.fetch();
         let body = await response.text();
 
         body = body.replace(
             /data-aloha-plugins\s*=\s*"([^"]*)"/,
-            (_, plugins) =>
-                `data-aloha-plugins="${plugins},${plugin}"`,
+            (_, plugins: string) => {
+                const loaded = plugins.split(',').map((name) => name.trim());
+                const missing = toAdd.filter((name) => !loaded.includes(name));
+                return `data-aloha-plugins="${[plugins, ...missing].join(',')}"`;
+            },
         );
 
         await route.fulfill({

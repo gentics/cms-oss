@@ -78,7 +78,7 @@ describe('PlanBar', () => {
         // A change is asked for with a plain message, which GenAIx's session agent tells apart (contract §4.4).
         expect(within(bar).queryByRole('button', { name: 'Ask for a change' })).not.toBeInTheDocument();
         expect(within(bar).queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
-        expect(within(bar).queryByRole('button', { name: 'Request review' })).not.toBeInTheDocument();
+        expect(within(bar).queryByRole('button', { name: 'Request publication' })).not.toBeInTheDocument();
         expect(await within(bar).findByRole('link', { name: 'Review & release' })).toBeInTheDocument();
     });
 
@@ -153,6 +153,29 @@ describe('PlanBar', () => {
         const bar = await renderBar('done', { items });
 
         // The head's line alone (the folded plan card has a step "Done" of its own).
+        expect(within(bar).getByText(headLine('Done · 1 page to publish'))).toBeInTheDocument();
+    });
+
+    it('counts only the pages to publish in the head, not a form the plan publishes too (rc.6)', async () => {
+        const items: Plan['items'] = [
+            { id: 'f1', label: 'Edit the contact form', kind: 'update', workflow: 'form_manage', status: 'done', target: { type: 'form', id: '4410', node_id: 3 } },
+            { id: 'p1', label: 'Edit Versand und Lieferung', kind: 'update', workflow: 'content_edit', status: 'done', target: { type: 'page', id: '8644', node_id: 3 } },
+        ];
+
+        useWorkspaceEventStore.getState().applyEvent(SESSION, {
+            seq: 1,
+            ts: '2026-10-15T09:00:00Z',
+            session_id: SESSION,
+            plan_id: 'pl-1',
+            type: 'publications.updated',
+            publications: [
+                { cms_ref: { type: 'form', id: 4410, node_id: 3 }, status: 'pending', approval_chain: [] },
+                { cms_ref: { type: 'page', id: 8644, node_id: 3 }, status: 'pending', approval_chain: [] },
+            ],
+        } as GenaixEvent);
+
+        const bar = await renderBar('done', { items });
+
         expect(within(bar).getByText(headLine('Done · 1 page to publish'))).toBeInTheDocument();
     });
 
@@ -375,5 +398,106 @@ describe('PlanBar', () => {
 
         expect(within(bar).getByRole('button', { name: 'Accept plan' })).toBeInTheDocument();
         expect(within(bar).queryByRole('link', { name: 'Review & release' })).not.toBeInTheDocument();
+    });
+});
+
+describe('PlanBar password link', () => {
+    const CREATED_USER: CmsObjectRef = { type: 'user', id: 1342, name: 'Sophie Kaiser', operation: 'created' };
+    const ADMIN_USER_PLAN = { workflows: [{ id: 'admin_user', version: '0.9.0' }] };
+
+    // Answers the plan's state with `cmsObjects` and each password link request with the next token.
+    function stubWithPasswordLinks(cmsObjects: CmsObjectRef[]) {
+        let issued = 0;
+
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input) => {
+            const url = String(input);
+
+            if (url.endsWith('/passwordLink')) {
+                issued += 1;
+
+                return Response.json({ responseInfo: { responseCode: 'OK' }, token: `token-${issued}`, expiresAt: 1_790_886_400 });
+            }
+
+            return url.endsWith(`/sessions/${SESSION}/plans/pl-1`)
+                ? Response.json({ plan: plan('done', ADMIN_USER_PLAN), cms_objects: cmsObjects })
+                : Response.json({ items: [], next_cursor: null });
+        }));
+    }
+
+    function passwordLinkRequests() {
+        return vi.mocked(fetch).mock.calls.filter(([input]) => String(input).endsWith('/passwordLink'));
+    }
+
+    beforeEach(() => {
+        useWorkspaceEventStore.setState({ sessions: {} });
+        vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('asks for no link before the button is clicked, then issues one from the browser and shows it to copy', async () => {
+        const user = userEvent.setup();
+
+        stubWithPasswordLinks([CREATED_USER]);
+
+        const bar = await renderBar('done', ADMIN_USER_PLAN);
+        const button = await within(bar).findByRole('button', { name: 'Show password link' });
+
+        expect(passwordLinkRequests()).toEqual([]);
+
+        await user.click(button);
+
+        const dialog = await screen.findByRole('dialog', { name: 'Password link for Sophie Kaiser' });
+        const link = `${window.location.origin}/editor/?skip-sso#/set-password?token=token-1`;
+
+        expect(await within(dialog).findByText(link)).toBeInTheDocument();
+
+        const [url, init] = passwordLinkRequests()[0]!;
+
+        expect(String(url)).toBe('/rest/user/1342/passwordLink');
+        expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+
+        await user.click(within(dialog).getByRole('button', { name: 'Copy link' }));
+
+        await expect(navigator.clipboard.readText()).resolves.toBe(link);
+    });
+
+    it('issues a new link each time the dialog opens', async () => {
+        const user = userEvent.setup();
+
+        stubWithPasswordLinks([CREATED_USER]);
+
+        const bar = await renderBar('done', ADMIN_USER_PLAN);
+
+        await user.click(await within(bar).findByRole('button', { name: 'Show password link' }));
+        expect(await screen.findByText(/token=token-1$/)).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        await user.click(within(bar).getByRole('button', { name: 'Show password link' }));
+
+        expect(await screen.findByText(/token=token-2$/)).toBeInTheDocument();
+        expect(screen.queryByText(/token=token-1$/)).not.toBeInTheDocument();
+        expect(passwordLinkRequests()).toHaveLength(2);
+    });
+
+    it('names the user on each button when the plan created several', async () => {
+        stubWithPasswordLinks([CREATED_USER, { type: 'user', id: 1343, name: 'Max Muster', operation: 'created' }]);
+
+        const bar = await renderBar('done', ADMIN_USER_PLAN);
+
+        expect(await within(bar).findByRole('button', { name: 'Password link for Sophie Kaiser' })).toBeInTheDocument();
+        expect(within(bar).getByRole('button', { name: 'Password link for Max Muster' })).toBeInTheDocument();
+    });
+
+    it('offers no password link for a plan that created no user', async () => {
+        stubWithPasswordLinks([WRITTEN_PAGE]);
+
+        const bar = await renderBar('done');
+
+        await within(bar).findByRole('link', { name: 'Review & release' });
+        expect(within(bar).queryByRole('button', { name: /password link/i })).not.toBeInTheDocument();
     });
 });

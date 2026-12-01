@@ -250,7 +250,10 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
     }
 
     private hasUpdatePermission = false;
+    /** If the currently active tab is an object-property, which determines the update permission on it's own. */
+    private activeTabIsObjectProperty = false;
 
+    private nodeId$ = new BehaviorSubject<number | null>(null);
     private item$ = new BehaviorSubject<ItemWithObjectTags | Node>(null);
     editedObjectProperty: EditableObjectTag;
     private activeTabId: PropertiesTab;
@@ -321,10 +324,9 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
             this.changeDetector.markForCheck();
         }));
 
-        const currNodeId$ = editorState$.pipe(
-            map((state) => state.nodeId),
-            filter((nodeId) => !!nodeId),
-            distinctUntilChanged(isEqual),
+        const currNodeId$ = this.nodeId$.pipe(
+            filter((id) => id != null),
+            distinctUntilChanged(),
         );
 
         this.subscriptions.push(combineLatest([
@@ -349,6 +351,13 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
             }),
         ).subscribe((perms) => {
             this.itemPermissions = perms;
+            // The permissions may be loaded after the tab has been activated already,
+            // in which case the update permission has to be updated here.
+            if (!this.activeTabIsObjectProperty && this.hasUpdatePermission !== perms?.edit) {
+                this.hasUpdatePermission = perms?.edit;
+                // Actions need to be rebuilt, as their enabled state is only checked when they change
+                this.rebuildContentTagActions();
+            }
             this.changeDetector.markForCheck();
         }));
 
@@ -419,11 +428,13 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
                     if (objProp) {
                         // Check if the tag is editable by the current user via the readOnly property
                         // readOnly: No Update Permission on the tag
+                        this.activeTabIsObjectProperty = true;
                         this.hasUpdatePermission = !objProp.readOnly;
                         return { item: itemWithObjProps.item as ItemWithObjectTags, tag: objProp };
                     }
                 }
 
+                this.activeTabIsObjectProperty = false;
                 this.hasUpdatePermission = this.itemPermissions?.edit;
                 return null;
             }),
@@ -501,6 +512,10 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
     }
 
     ngOnChanges(changes: { [K in keyof this]: SimpleChange }): void {
+        if (changes.nodeId) {
+            this.nodeId$.next(this.nodeId);
+        }
+
         if (changes.item) {
             this.editingProperties = getItemProperties(this.item);
             if (!this.appState.now.editor.objectPropertiesModified) {
@@ -517,6 +532,10 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
         if (!this.useRouter) {
             this.item$.next(this.item as any);
             this.internalActiveTab.next(newTabId);
+            return;
+        }
+
+        if (this.currentNode == null || this.item == null) {
             return;
         }
 
@@ -905,7 +924,7 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
         let updatePromise: Promise<ItemWithObjectTags | Form | Node | void>;
         switch (this.item.type as ItemType) {
             case 'folder':
-                updatePromise = this.folderActions.updateFolderProperties(itemId, formValue as EditableFolderProps, postUpdateBehavior);
+                updatePromise = this.folderActions.updateFolderProperties(itemId, formValue, postUpdateBehavior);
                 break;
             case 'form':{
                 const props = formValue as EditableFormProperties;
@@ -934,17 +953,17 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
                 break;
             }
             case 'page':
-                updatePromise = this.folderActions.updatePageProperties(itemId, formValue as EditablePageProps, postUpdateBehavior);
+                updatePromise = this.folderActions.updatePageProperties(itemId, formValue, postUpdateBehavior);
                 break;
             case 'file':
-                updatePromise = this.folderActions.updateFileProperties(itemId, formValue as EditableFileProps, postUpdateBehavior);
+                updatePromise = this.folderActions.updateFileProperties(itemId, formValue, postUpdateBehavior);
                 break;
             case 'image':
-                updatePromise = this.folderActions.updateImageProperties(itemId, formValue as EditableImageProps, postUpdateBehavior);
+                updatePromise = this.folderActions.updateImageProperties(itemId, formValue, postUpdateBehavior);
                 break;
             case 'node':
             case 'channel':
-                updatePromise = this.folderActions.updateNodeProperties(itemId, formValue as EditableNodeProps, postUpdateBehavior);
+                updatePromise = this.folderActions.updateNodeProperties(itemId, formValue, postUpdateBehavior);
                 break;
             default:
                 throw new Error(`Type not recognized: ${JSON.stringify(this.item, null, 2)}`);

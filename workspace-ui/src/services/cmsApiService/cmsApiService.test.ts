@@ -8,12 +8,17 @@ import {
     CMS_SEARCH_MAX_ITEMS,
     cmsImageUrl,
     CmsLoginError,
+    cmsPasswordLinkUrl,
     type CmsTokenInfo,
+    createCmsPasswordLink,
     createCmsToken,
     getCmsKeycloakConfig,
     getCmsUiLanguage,
     getCmsUser,
+    getCmsUserGroups,
     isCmsFeatureActive,
+    listCmsAssignableGroups,
+    listCmsExternalFormTypes,
     listCmsFolders,
     listCmsNodes,
     listCmsTemplates,
@@ -140,6 +145,18 @@ describe('searchCmsItems', () => {
         expect(url.searchParams.getAll('type')).toEqual(['image']);
     });
 
+    it('searches files with getItems, as pages and images', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 913, name: 'terms.pdf', type: 'file', path: '/Corporate Website/Downloads/' }] }));
+
+        await expect(searchCmsItems(NODE, 'file', 'terms')).resolves.toEqual([{ id: 913, name: 'terms.pdf', type: 'file', path: '/Corporate Website/Downloads/' }]);
+
+        const url = requestUrl(fetchMock);
+
+        expect(url.pathname).toBe('/rest/folder/getItems/7');
+        expect(url.searchParams.get('search')).toBe('terms');
+        expect(url.searchParams.getAll('type')).toEqual(['file']);
+    });
+
     it('searches folders with getFolders, which getItems leaves out', async () => {
         const fetchMock = stubFetchSequence(Response.json({ folders: [{ id: 42, name: 'Campaigns', type: 'folder', path: '/Corporate Website/' }] }));
 
@@ -227,6 +244,68 @@ describe('searchCmsItems', () => {
 
         expect(requestUrl(fetchMock).pathname).toBe('/rest/folder/getItems/7');
     });
+
+    it('searches forms with the form list below the node root folder, each as a form', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 4410, name: 'Kontaktformular', formType: 'contact' }] }));
+
+        await expect(searchCmsItems(NODE, 'form', 'Kontakt')).resolves.toEqual([{ id: 4410, name: 'Kontaktformular', formType: 'contact', type: 'form' }]);
+
+        const url = requestUrl(fetchMock);
+
+        expect(url.pathname).toBe('/rest/form');
+        expect(url.searchParams.get('folderId')).toBe('7');
+        expect(url.searchParams.get('q')).toBe('Kontakt');
+        expect(url.searchParams.get('recursive')).toBe('true');
+        expect(url.searchParams.get('pageSize')).toBe(String(CMS_SEARCH_MAX_ITEMS));
+    });
+
+    it('lists the forms of the root folder without a query', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [] }));
+
+        await searchCmsItems(NODE, 'form', '');
+
+        const url = requestUrl(fetchMock);
+
+        expect(url.searchParams.has('q')).toBe(false);
+        expect(url.searchParams.has('recursive')).toBe(false);
+    });
+
+    it('finds no forms in a node without the Forms feature, which the CMS answers with 405', async () => {
+        stubFetchSequence(Response.json({ responseInfo: { responseCode: 'FAILURE' } }, { status: 405 }));
+
+        await expect(searchCmsItems(NODE, 'form', 'Kontakt')).resolves.toEqual([]);
+    });
+
+    it('throws any other failure of the form search', async () => {
+        stubFetchSequence(new Response('', { status: 500 }));
+
+        await expect(searchCmsItems(NODE, 'form', 'Kontakt')).rejects.toBeInstanceOf(HttpError);
+    });
+
+    it('searches forms with Elasticsearch when asked to, each as a form', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ hits: { hits: [{ _object: { id: 4410, name: 'Kontaktformular', formType: 'contact' } }] } }));
+
+        await expect(searchCmsItems(NODE, 'form', 'Kontakt', { elastic: true })).resolves.toEqual([{ id: 4410, name: 'Kontaktformular', formType: 'contact', type: 'form' }]);
+        expect(requestUrl(fetchMock).pathname).toBe('/rest/elastic/form/_search');
+    });
+});
+
+describe('listCmsExternalFormTypes', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('asks the CMS for the external form types of the node', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ type: 'crm-lead', external: true }, { type: 'crm-event', external: true }] }));
+
+        await expect(listCmsExternalFormTypes(3)).resolves.toEqual(new Set(['crm-lead', 'crm-event']));
+
+        const url = new URL(fetchMock.mock.calls[0]![0] as string, 'http://cms.test');
+
+        expect(url.pathname).toBe('/rest/form/types');
+        expect(url.searchParams.get('nodeId')).toBe('3');
+        expect(url.searchParams.get('external')).toBe('true');
+    });
 });
 
 describe('isCmsFeatureActive', () => {
@@ -297,6 +376,20 @@ describe('listCmsTemplates', () => {
     });
 });
 
+describe('listCmsAssignableGroups', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists only the groups the user may add users to', async () => {
+        const group = { id: 31, name: 'Chief Content Creator', description: 'Edits and publishes' };
+        const fetchMock = stubFetchSequence(Response.json({ items: [group], numItems: 1, hasMoreItems: false }));
+
+        await expect(listCmsAssignableGroups()).resolves.toEqual([group]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/group?permitted=userassignment', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+});
+
 describe('cmsImageUrl', () => {
     it('is where the CMS serves the image of the node', () => {
         expect(cmsImageUrl(3, 4411)).toBe('/rest/file/content/load/4411?nodeId=3');
@@ -322,6 +415,25 @@ describe('CMS login', () => {
         stubFetchSequence(new Response('', { status: 500 }));
 
         await expect(getCmsUser()).rejects.toBeInstanceOf(HttpError);
+    });
+
+    it('getCmsUserGroups asks for the user with groups and returns them', async () => {
+        const groups = [{ id: 31, name: 'Chief Content Creator' }];
+        const fetchMock = stubFetchSequence(
+            Response.json({ responseInfo: { responseCode: 'OK' }, user: { ...user, groups } }),
+            Response.json({ responseInfo: { responseCode: 'OK' }, user }),
+        );
+
+        await expect(getCmsUserGroups()).resolves.toEqual(groups);
+        await expect(getCmsUserGroups()).resolves.toEqual([]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/user/me?groups=true', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+
+    it('getCmsUserGroups throws an answer with another code than OK, and HTTP errors', async () => {
+        stubFetchSequence(Response.json({ responseInfo: { responseCode: 'FAILURE' } }), new Response('', { status: 401 }));
+
+        await expect(getCmsUserGroups()).rejects.toBeInstanceOf(HttpError);
+        await expect(getCmsUserGroups()).rejects.toBeInstanceOf(HttpError);
     });
 
     it('loginToCms posts the credentials and returns the user', async () => {
@@ -476,5 +588,42 @@ describe('CMS UI language', () => {
 
         await expect(getCmsUiLanguage()).rejects.toBeInstanceOf(HttpError);
         await expect(getCmsUiLanguage()).rejects.toBeInstanceOf(HttpError);
+    });
+});
+
+describe('createCmsPasswordLink', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('posts to the user\'s password link with the CMS session cookie and returns the token and its expiry', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ responseInfo: { responseCode: 'OK' }, token: 'jwt-1', expiresAt: NOW_S + 86400 }));
+
+        await expect(createCmsPasswordLink(1342)).resolves.toEqual({ token: 'jwt-1', expiresAt: NOW_S + 86400 });
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/user/1342/passwordLink');
+        expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+    });
+
+    it('throws a refusal the CMS answers with 200 as an HttpError carrying its response code', async () => {
+        const body = { responseInfo: { responseCode: 'FAILURE' }, messages: [] };
+
+        stubFetchSequence(Response.json(body));
+
+        await expect(createCmsPasswordLink(1342)).rejects.toMatchObject({ name: 'HttpError', body });
+    });
+
+    it('throws an HttpError for a user the session may not edit', async () => {
+        stubFetchSequence(Response.json({ responseInfo: { responseCode: 'PERMISSION' } }, { status: 403 }));
+
+        await expect(createCmsPasswordLink(1342)).rejects.toBeInstanceOf(HttpError);
+    });
+});
+
+describe('cmsPasswordLinkUrl', () => {
+    it('links the editor UI\'s set-password page on this host, past single sign-on, with the token encoded', () => {
+        expect(cmsPasswordLinkUrl('a.b+c')).toBe(`${window.location.origin}/editor/?skip-sso#/set-password?token=a.b%2Bc`);
     });
 });

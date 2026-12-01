@@ -1,13 +1,5 @@
 package com.gentics.contentnode.tests.rest.util;
 
-import static com.gentics.contentnode.db.DBUtils.update;
-import static com.gentics.contentnode.factory.Trx.consume;
-import static com.gentics.contentnode.factory.Trx.operate;
-import static com.gentics.contentnode.factory.Trx.supply;
-import static com.gentics.contentnode.tests.assertj.GCNAssertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.Assert.assertTrue;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -17,12 +9,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
-import org.junit.After;
-import org.junit.ClassRule;
-import org.junit.Test;
-
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.contentnode.db.DBUtils;
+import com.gentics.contentnode.exception.RestMappedException;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.object.SystemUser;
 import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
@@ -39,10 +28,21 @@ import com.gentics.contentnode.rest.util.Operator.QueueBuilder;
 import com.gentics.contentnode.tests.utils.ContentNodeRESTUtils;
 import com.gentics.contentnode.testutils.DBTestContext;
 import com.gentics.lib.i18n.CNI18nString;
-
 import de.jkeylockmanager.manager.KeyLockManager;
 import de.jkeylockmanager.manager.KeyLockManagers;
 import de.jkeylockmanager.manager.exception.KeyLockManagerTimeoutException;
+import jakarta.ws.rs.core.Response.Status;
+import org.junit.After;
+import org.junit.ClassRule;
+import org.junit.Test;
+
+import static com.gentics.contentnode.db.DBUtils.update;
+import static com.gentics.contentnode.factory.Trx.consume;
+import static com.gentics.contentnode.factory.Trx.operate;
+import static com.gentics.contentnode.factory.Trx.supply;
+import static com.gentics.contentnode.tests.assertj.GCNAssertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Test cases for processing callable queues
@@ -341,5 +341,157 @@ public class OperatorTest {
 		if (exceptions[0] != null) {
 			throw exceptions[0];
 		}
+	}
+
+	/**
+	 * Test that a NodeException without exception mapper is wrapped into a RestMappedException containing the cause
+	 * @throws NodeException
+	 */
+	@Test
+	public void testRethrowingWrapsNodeException() throws NodeException {
+		NodeException cause = new NodeException("Failed");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeRethrowing("Job", 0, () -> {
+				throw cause;
+			}, Function.identity()));
+			assertWrapped(thrown, cause);
+		});
+	}
+
+	/**
+	 * Test that an exception, which is no NodeException, is wrapped into a RestMappedException containing the cause
+	 * @throws NodeException
+	 */
+	@Test
+	public void testRethrowingWrapsOtherException() throws NodeException {
+		IllegalStateException cause = new IllegalStateException("Failed");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeRethrowing("Job", 0, () -> {
+				throw cause;
+			}, Function.identity()));
+			assertWrapped(thrown, cause);
+		});
+	}
+
+	/**
+	 * Test that an exception with an exception mapper is rethrown unchanged
+	 * @throws NodeException
+	 */
+	@Test
+	public void testRethrowingMappedException() throws NodeException {
+		EntityNotFoundException cause = new EntityNotFoundException("Not found");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeRethrowing("Job", 0, () -> {
+				throw cause;
+			}, Function.identity()));
+			assertThat(thrown).as("Thrown exception").isSameAs(cause);
+		});
+	}
+
+	/**
+	 * Test that a RestMappedException is rethrown unchanged (keeping its status)
+	 * @throws NodeException
+	 */
+	@Test
+	public void testRethrowingRestMappedException() throws NodeException {
+		RestMappedException cause = new RestMappedException("Conflict").setStatus(Status.CONFLICT);
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeRethrowing("Job", 0, () -> {
+				throw cause;
+			}, Function.identity()));
+			assertThat(thrown).as("Thrown exception").isSameAs(cause);
+			assertThat(((RestMappedException) thrown).getStatus()).as("Response status").isEqualTo(Status.CONFLICT);
+		});
+	}
+
+	/**
+	 * Test that executing in the current thread returns the value of the supplier (with and without lock)
+	 * @throws NodeException
+	 */
+	@Test
+	public void testLockedInCurrentThreadRethrowingReturnsValue() throws NodeException {
+		assertThat(Operator.executeLockedInCurrentThreadRethrowing("Job", Operator.lock(LockType.contentId, 4711), () -> "locked"))
+				.as("Value with lock").isEqualTo("locked");
+		assertThat(Operator.executeLockedInCurrentThreadRethrowing("Job", null, () -> "unlocked")).as("Value without lock").isEqualTo("unlocked");
+	}
+
+	/**
+	 * Test that a NodeException without exception mapper, which is thrown while executing in the current thread, is wrapped into a RestMappedException
+	 * containing the cause
+	 * @throws NodeException
+	 */
+	@Test
+	public void testLockedInCurrentThreadRethrowingWrapsNodeException() throws NodeException {
+		NodeException cause = new NodeException("Failed");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeLockedInCurrentThreadRethrowing("Job", Operator.lock(LockType.contentId, 4711), () -> {
+				throw cause;
+			}));
+			assertWrapped(thrown, cause);
+		});
+	}
+
+	/**
+	 * Test that an exception, which is no NodeException and is thrown while executing in the current thread, is wrapped into a RestMappedException
+	 * containing the cause
+	 * @throws NodeException
+	 */
+	@Test
+	public void testLockedInCurrentThreadRethrowingWrapsOtherException() throws NodeException {
+		IllegalStateException cause = new IllegalStateException("Failed");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeLockedInCurrentThreadRethrowing("Job", Operator.lock(LockType.contentId, 4711), () -> {
+				throw cause;
+			}));
+			assertWrapped(thrown, cause);
+		});
+	}
+
+	/**
+	 * Test that an exception with an exception mapper, which is thrown while executing in the current thread, is rethrown unchanged
+	 * @throws NodeException
+	 */
+	@Test
+	public void testLockedInCurrentThreadRethrowingMappedException() throws NodeException {
+		EntityNotFoundException cause = new EntityNotFoundException("Not found");
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeLockedInCurrentThreadRethrowing("Job", Operator.lock(LockType.contentId, 4711), () -> {
+				throw cause;
+			}));
+			assertThat(thrown).as("Thrown exception").isSameAs(cause);
+		});
+	}
+
+	/**
+	 * Test that a RestMappedException, which is thrown while executing in the current thread, is rethrown unchanged (keeping its status)
+	 * @throws NodeException
+	 */
+	@Test
+	public void testLockedInCurrentThreadRethrowingRestMappedException() throws NodeException {
+		RestMappedException cause = new RestMappedException("Conflict").setStatus(Status.CONFLICT);
+		Trx.operate(() -> {
+			Throwable thrown = catchThrowable(() -> Operator.executeLockedInCurrentThreadRethrowing("Job", Operator.lock(LockType.contentId, 4711), () -> {
+				throw cause;
+			}));
+			assertThat(thrown).as("Thrown exception").isSameAs(cause);
+			assertThat(((RestMappedException) thrown).getStatus()).as("Response status").isEqualTo(Status.CONFLICT);
+		});
+	}
+
+	/**
+	 * Assert that the thrown exception is a RestMappedException with status 500, which wraps the given cause
+	 * and has a response containing the message of the cause
+	 * @param thrown thrown exception
+	 * @param cause expected cause
+	 * @throws NodeException
+	 */
+	protected void assertWrapped(Throwable thrown, Throwable cause) throws NodeException {
+		assertThat(thrown).as("Thrown exception").isInstanceOf(RestMappedException.class);
+		assertThat(thrown.getCause()).as("Cause").isSameAs(cause);
+
+		RestMappedException restMappedException = (RestMappedException) thrown;
+		assertThat(restMappedException.getStatus()).as("Response status").isEqualTo(Status.INTERNAL_SERVER_ERROR);
+		ContentNodeRESTUtils.assertResponse(restMappedException.getRestResponse(), ResponseCode.FAILURE, "Error while Job: Failed",
+				new Message(Message.Type.CRITICAL, new CNI18nString("rest.general.error").toString()));
 	}
 }

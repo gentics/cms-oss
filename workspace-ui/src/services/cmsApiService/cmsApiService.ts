@@ -100,6 +100,39 @@ export async function getCmsUser(): Promise<CmsUser | null> {
     }
 }
 
+/** A CMS group, as far as the workspace needs it. In the CMS a user's role is the groups they are in. */
+export interface CmsGroup {
+    id: number;
+    name: string;
+    description?: string;
+}
+
+/**
+ * The groups of the logged-in CMS user: `GET /rest/user/me?groups=true` (without `groups` the CMS leaves
+ * them out). An answer with a `responseInfo.responseCode` other than `OK` is thrown as an `HttpError`.
+ */
+export async function getCmsUserGroups(): Promise<CmsGroup[]> {
+    const url = '/rest/user/me?groups=true';
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; user?: { groups?: CmsGroup[] } }>(url, CMS_GET);
+
+    if (response.responseInfo?.responseCode !== 'OK') {
+        throw new HttpError(url, 200, response);
+    }
+
+    return response.user?.groups ?? [];
+}
+
+/**
+ * The groups the logged-in CMS user may add users to: `GET /rest/group?permitted=userassignment`. The CMS lists only
+ * the user's own groups and those below them, the only ones `create_user` and `assign_user_to_group` can use.
+ */
+export async function listCmsAssignableGroups(signal?: AbortSignal): Promise<CmsGroup[]> {
+    const params = new URLSearchParams({ permitted: 'userassignment' });
+    const { items } = await httpRequest<{ items?: CmsGroup[] }>(`/rest/group?${params}`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
 /**
  * Logs in with user name and password, as the editor and admin UI do: `POST /rest/auth/login`. The
  * CMS sets the session cookie itself. It answers `200` for a refused login too, with the reason in
@@ -202,18 +235,21 @@ export interface CmsNode {
     host?: string;
 }
 
+/** The CMS object types `searchCmsItems` finds. */
+export type CmsItemType = 'page' | 'folder' | 'file' | 'image' | 'form';
+
 /** The CMS object types the composer's @-menu searches. */
-export const CMS_ITEM_TYPES = ['page', 'folder', 'image'] as const;
+export const CMS_ITEM_TYPES: readonly CmsItemType[] = ['page', 'folder', 'image', 'form'];
 
-export type CmsItemType = typeof CMS_ITEM_TYPES[number];
-
-/** A page, folder or image listed by `searchCmsItems`, as far as the composer needs it. */
+/** A page, folder, image, file or form listed by `searchCmsItems`, as far as the composer and the reference fields need it. */
 export interface CmsItem {
     id: number;
     name: string;
     type: CmsItemType;
     /** The folder path, e.g. `/Campaigns/`; not every type carries it. */
     path?: string;
+    /** A form's type, which says whether it is external (`listCmsExternalFormTypes`). */
+    formType?: string;
 }
 
 /** The nodes the current CMS user can see: `GET /rest/node`. */
@@ -242,6 +278,8 @@ const ELASTIC_WILDCARD_FIELDS: Record<CmsItemType, readonly string[]> = {
     page: ['niceUrl', 'filename', 'name.raw'],
     folder: ['name.raw'],
     image: ['filename', 'name.raw'],
+    file: ['filename', 'name.raw'],
+    form: ['name.raw'],
 };
 
 // The Elasticsearch query of the editor UI's search: `query` in name (weighted twice), path,
@@ -284,7 +322,7 @@ export async function elasticSearchCmsItems(node: CmsNode, type: CmsItemType, qu
  * those below it that match `query` (recursive). At most `CMS_SEARCH_MAX_ITEMS`. With `elastic`, a
  * query goes to Elasticsearch (`elasticSearchCmsItems`), and only if that fails to the search below,
  * which matches id, name or description: folders from `GET /rest/folder/getFolders/{root folder}`,
- * pages and images from `GET /rest/folder/getItems/{root folder}`, which leaves out folders. With
+ * pages, images and files from `GET /rest/folder/getItems/{root folder}`, which leaves out folders. With
  * `recursive`, an empty `query` lists the objects below the root folder too, not only those in it.
  * With `folderId`, that folder of the node takes the root folder's place.
  */
@@ -294,6 +332,10 @@ export async function searchCmsItems(
     query: string,
     { elastic = false, recursive = false, folderId = node.folderId, signal }: { elastic?: boolean; recursive?: boolean; folderId?: number; signal?: AbortSignal } = {},
 ): Promise<CmsItem[]> {
+    if (type === 'form') {
+        return searchCmsForms(node, query, { elastic, recursive, folderId, signal });
+    }
+
     if (elastic && query !== '') {
         try {
             return await elasticSearchCmsItems(node, type, query, signal);
@@ -327,6 +369,65 @@ export async function searchCmsItems(
     const { items } = await httpRequest<{ items?: CmsItem[] }>(`/rest/folder/getItems/${folderId}?${params}`, { ...CMS_GET, signal });
 
     return items ?? [];
+}
+
+/**
+ * The forms of `node`, as `searchCmsItems` lists the other types: `GET /rest/form` in `folderId` (the root folder by
+ * default; `recursive` for a query or on request), its query in `q`, or Elasticsearch where it is on. A `FormModel`
+ * carries no `type`, so every hit gets `form`. A node without the Forms feature answers `405`
+ * (`FeatureRequiredException`), which means it has no forms rather than that the search failed.
+ */
+async function searchCmsForms(
+    node: CmsNode,
+    query: string,
+    { elastic, recursive, folderId, signal }: { elastic: boolean; recursive: boolean; folderId: number; signal?: AbortSignal },
+): Promise<CmsItem[]> {
+    const asForms = (items: CmsItem[]) => items.map((item): CmsItem => ({ ...item, type: 'form' }));
+
+    if (elastic && query !== '') {
+        try {
+            return asForms(await elasticSearchCmsItems(node, 'form', query, signal));
+        } catch (error) {
+            if (signal?.aborted) {
+                throw error;
+            }
+
+            console.warn('Elasticsearch search failed, searching without it.', error);
+        }
+    }
+
+    const params = new URLSearchParams({ folderId: String(folderId), pageSize: String(CMS_SEARCH_MAX_ITEMS) });
+
+    if (query !== '') {
+        params.set('q', query);
+    }
+
+    if (query !== '' || recursive) {
+        params.set('recursive', 'true');
+    }
+
+    try {
+        const { items } = await httpRequest<{ items?: CmsItem[] }>(`/rest/form?${params}`, { ...CMS_GET, signal });
+
+        return asForms(items ?? []);
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 405) {
+            return [];
+        }
+
+        throw error;
+    }
+}
+
+/**
+ * The form types of the node `nodeId` that are external (`GET /rest/form/types?external=true`): a form of one of them
+ * was made in the CMS by an external system (`FormTypeConfigurationModel.external`, as the CMS MCP reads it).
+ */
+export async function listCmsExternalFormTypes(nodeId: number, signal?: AbortSignal): Promise<Set<string>> {
+    const params = new URLSearchParams({ nodeId: String(nodeId), external: 'true' });
+    const { items } = await httpRequest<{ items?: { type?: string }[] }>(`/rest/form/types?${params}`, { ...CMS_GET, signal });
+
+    return new Set((items ?? []).flatMap(({ type }) => (type ? [type] : [])));
 }
 
 /**
@@ -509,4 +610,41 @@ export async function listCmsLanguages(nodeId: number, signal?: AbortSignal): Pr
 /** Where the CMS serves the image `imageId` of `nodeId` itself: `GET /rest/file/content/load/{id}`, with the user's CMS session. */
 export function cmsImageUrl(nodeId: number, imageId: number): string {
     return `/rest/file/content/load/${imageId}?${new URLSearchParams({ nodeId: String(nodeId) })}`;
+}
+
+/** A token for the link on which a CMS user sets their password, valid once. */
+export interface CmsPasswordLink {
+    token: string;
+    /** Unix timestamp in seconds. */
+    expiresAt: number;
+}
+
+/**
+ * Issues a new password link for the CMS user `userId`: `POST /rest/user/{id}/passwordLink`, with the
+ * browser's own CMS session, so the link never passes through GenAIx. Every call replaces the user's
+ * earlier link. The CMS answers a support user with `200` and `FAILURE`, which is thrown as an
+ * `HttpError` carrying the body, so `errorMessageKey` reads its response code like any other.
+ */
+export async function createCmsPasswordLink(userId: number): Promise<CmsPasswordLink> {
+    const url = `/rest/user/${userId}/passwordLink`;
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; token?: string; expiresAt?: number }>(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+    });
+
+    if (response.responseInfo?.responseCode !== 'OK' || !response.token || response.expiresAt === undefined) {
+        throw new HttpError(url, 200, response);
+    }
+
+    return { token: response.token, expiresAt: response.expiresAt };
+}
+
+/**
+ * The link to the editor UI's page where the user sets the password with `token`, as the admin UI builds
+ * it: `skip-sso` keeps Keycloak from sending the user, who has no session yet, to its login. Absolute,
+ * because it is copied and sent to the user; on the CMS host that serves the workspace, like `/rest`.
+ */
+export function cmsPasswordLinkUrl(token: string): string {
+    return new URL(`/editor/?skip-sso#/set-password?token=${encodeURIComponent(token)}`, window.location.origin).href;
 }

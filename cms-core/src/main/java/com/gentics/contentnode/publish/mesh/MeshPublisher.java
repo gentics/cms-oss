@@ -72,7 +72,6 @@ import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.factory.object.FileOnlineStatus;
 import com.gentics.contentnode.factory.object.FileOnlineStatus.FileListForNode;
-import com.gentics.contentnode.factory.url.StaticUrlFactory;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.image.CNGenticsImageStore;
 import com.gentics.contentnode.image.CNGenticsImageStore.ImageInformation;
@@ -777,11 +776,13 @@ public class MeshPublisher implements AutoCloseable {
 	 * For localized copies, the global ID of the master is returned.
 	 * @param object object
 	 * @param useProjectRootNode true when the returned uuid may be the uuid of the project's root node (if project per node is activated). False to always use the uuid converted from the cms uuid
-	 * @return Mesh UUID
+	 * @return Mesh UUID or null if the object was null
 	 * @throws NodeException
 	 */
 	public static String getMeshUuid(NodeObject object, boolean useProjectRootNode) throws NodeException {
-		if (object instanceof DummyObject) {
+		if (object == null) {
+			return null;
+		} else if (object instanceof DummyObject) {
 			return ((DummyObject) object).getMeshUuid();
 		} else if (object instanceof Page) {
 			Page page = (Page) object;
@@ -806,7 +807,8 @@ public class MeshPublisher implements AutoCloseable {
 			LocalizableNodeObject<NodeObject> locObject = (LocalizableNodeObject<NodeObject>)object;
 			return toMeshUuid(locObject.getMaster().getGlobalId().toString());
 		} else {
-			return toMeshUuid(object.getGlobalId().toString());
+			return Optional.ofNullable(object.getGlobalId()).map(GlobalId::toString).map(MeshPublisher::toMeshUuid)
+					.orElse(null);
 		}
 	}
 
@@ -2096,28 +2098,20 @@ public class MeshPublisher implements AutoCloseable {
 
 			List<ImageVariant> variants = CNGenticsImageStore.collectImageVariants(nodeId);
 			for (ImageVariant variant : variants) {
-				String fieldKey = "binarycontent";
-				String webroot = variant.information.getFilePath();
-				webroot = (StaticUrlFactory.ignoreSeparateBinaryPublishDir(node.getContentRepository()) && webroot.startsWith("/" + node.getBinaryPublishDir())) 
-						? webroot.split(node.getBinaryPublishDir())[1] : webroot;
-				webroot = (StaticUrlFactory.ignoreNodePublishDir(node.getContentRepository()) && webroot.startsWith("/" + node.getPublishDir())) 
-						? webroot.split(node.getPublishDir())[1] : webroot;
-				webroot = (webroot.startsWith("/" + node.getFolder().getPublishDir()))
-						? webroot.split(node.getFolder().getPublishDir())[1] : webroot;
+				String uuid = getMeshUuid(t.getObject(ImageFile.class, variant.information.getFileId()));
 
-				String uuid;
-				if (variant.information.getFileId() != 0) {
-					uuid = getMeshUuid(t.getObject(ImageFile.class, variant.information.getFileId()));
-				} else {
-					uuid = null;
+				if (uuid == null) {
+					continue;
 				}
+
+				String fieldKey = "binarycontent";
 				String transform = variant.description.transform;
 
 				Matcher m = CNGenticsImageStore.TRANSFORM_PATTERN.matcher(transform);
 				if (!m.matches()) {
 					throw new NodeException("Couldn't parse " + transform);
 				}
-				ImageManipulationRequest imageManipulationRequest = uuidKeyRequests.computeIfAbsent(Pair.of(uuid != null ? uuid : webroot, fieldKey), key -> new ImageManipulationRequest().setVariants(new ArrayList<>()));
+				ImageManipulationRequest imageManipulationRequest = uuidKeyRequests.computeIfAbsent(Pair.of(uuid, fieldKey), key -> new ImageManipulationRequest().setVariants(new ArrayList<>()));
 				imageManipulationRequest.setDeleteOther(true);
 
 				ImageVariantRequest imageVariantRequest = new ImageVariantRequest();
@@ -2955,7 +2949,8 @@ public class MeshPublisher implements AutoCloseable {
 			// postSave for updating binary data
 			if (o.getObject() instanceof File) {
 				File file = (File) o.getObject();
-				boolean uploadBinary = (ObjectTransformer.isEmpty(o.getAttributes()) || o.getAttributes().contains("binarycontent")) && file.getFilesize() > 0;
+				long fileSize = file.getFilesizeFromBinary();
+				boolean uploadBinary = (ObjectTransformer.isEmpty(o.getAttributes()) || o.getAttributes().contains("binarycontent")) && fileSize > 0;
 				boolean setFocalPointInfo = file.isImage();
 
 				if (uploadBinary) {
@@ -2980,7 +2975,7 @@ public class MeshPublisher implements AutoCloseable {
 									"draft",
 									"binarycontent",
 									in,
-									file.getFilesizeFromBinary(),
+									fileSize,
 									file.getFilename(),
 									file.getFiletype(),
 									true,
@@ -3048,44 +3043,6 @@ public class MeshPublisher implements AutoCloseable {
 	 */
 	public CmpProductVersion getMeshServerVersion() {
 		return new CmpProductVersion(serverInfo.get(this).blockingGet().getMeshVersion());
-	}
-
-	/**
-	 * Push active license key to Mesh.
-	 * @param licenseKey The license key to push.
-	 * @return {@code true} when the license key was successfully pushed and {@code false} otherwise.
-	 */
-	public boolean pushLicenseKey(String licenseKey) {
-		try {
-			client.post("/admin/license", new JsonObject().put("licenseKey", licenseKey)).blockingGet();
-
-			return true;
-		} catch (Exception e) {
-			logger.error("Could not push license key: " + e.getMessage(), e);
-		}
-
-		return false;
-	}
-
-	/**
-	 * Get licensing information from Mesh.
-	 * @return The licensing information retrieved from Mesh.
-	 */
-	public JsonObject getLicenseInfo() {
-		try {
-			return client.get("/admin/license").blockingGet();
-		} catch (Exception e) {
-			if (e.getCause() instanceof MeshRestClientMessageException restException) {
-				if (restException.getStatusCode() == HttpResponseStatus.NOT_FOUND.code()) {
-					// When the license endpoint does not exist, the Mesh instance is an open source Mesh.
-					return new JsonObject().put("openSource", true);
-				}
-			}
-
-			logger.error(String.format("Could not get license information from Mesh CR {%s}: %s", cr.getName(), e.getMessage()), e);
-		}
-
-		return null;
 	}
 
 	/**
@@ -3724,13 +3681,16 @@ public class MeshPublisher implements AutoCloseable {
 						FieldList<JsonNode> field = new JsonFieldListImpl();
 						fields.put(entry.getMapname(), field);
 						for (Object o : ObjectTransformer.getCollection(value, Collections.emptyList())) {
-							String jsonString = ObjectTransformer.getString(o, null);
-							if (jsonString != null) {
-								field.add(JsonUtil.toJsonNode(jsonString, true));
+							JsonNode jsonNode = MeshPublishUtils.toJsonNode(o);
+							if (jsonNode != null) {
+								field.add(jsonNode);
 							}
 						}
 					} else {
-						fields.put(entry.getMapname(), new JsonFieldImpl().setJson(JsonUtil.toJsonNode(ObjectTransformer.getString(value, null), true)));
+						JsonNode jsonNode = MeshPublishUtils.toJsonNode(value);
+						if (jsonNode != null) {
+							fields.put(entry.getMapname(), new JsonFieldImpl().setJson(jsonNode));
+						}
 					}
 					break;
 				}
@@ -5132,10 +5092,11 @@ public class MeshPublisher implements AutoCloseable {
 			// check schema versions
 			BranchInfoSchemaList schemaInfoList = client.getBranchSchemaVersions(currentProjectName, branchUuid)
 					.toSingle().retry(RETRY_HANDLER).blockingGet();
+			Set<String> mySchemaNames = schemaNames.entrySet().stream().map(e -> getSchemaName(e.getKey())).collect(Collectors.toSet());
 			BranchInfoSchemaList updateList = new BranchInfoSchemaList();
 			for (BranchSchemaInfo schemaInfo : schemaInfoList.getSchemas()) {
 				SchemaResponse schema = schemaMap.get(schemaInfo.getName());
-				if (schema != null) {
+				if (schema != null && mySchemaNames.contains(schema.getName())) {
 					if (!StringUtils.isEqual(schema.getVersion(), schemaInfo.getVersion())) {
 						// schema version not equal
 						if (repair) {

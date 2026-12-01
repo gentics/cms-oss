@@ -36,6 +36,7 @@ const FormgenScreen: React.FC<{
   detailUrl?: string;
   hasDetail?: boolean;
   pluginName: string;
+  channelName?: string;
   isFormgridPreview?: boolean;
   previewFormData?: PreviewFormData;
   previewInformation?: PreviewInformation;
@@ -51,7 +52,7 @@ const FormgenScreen: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const pluginName = (props.pluginName) as PluginNameEnum;
 
-  const restService = new RestService(props.endpoint, pluginName, props.apiToken);
+  const restService = new RestService(props.endpoint, pluginName, props.apiToken, undefined, undefined, props.channelName);
 
   useEffect(() => {
     if (pluginName !== PluginNameEnum.ACTA_NOVA) {
@@ -109,7 +110,8 @@ const FormgenScreen: React.FC<{
           props.pluginName,
           false,
           props.previewInformation,
-          props.language
+          props.language,
+          props.channelName
         );
         await i18nInstance.changeLanguage(props.language);
         if (mounted) {
@@ -224,6 +226,7 @@ const FormgenScreen: React.FC<{
           detailUrl={props.detailUrl}
           hasDetail={props.hasDetail}
           pluginName={pluginName}
+          channelName={props.channelName}
           successContent={props.successContent}
           isFormgridPreview={props.isFormgridPreview}
           previewFormData={props.previewFormData}

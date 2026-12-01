@@ -12,13 +12,13 @@ import {
     SimpleChanges,
     TemplateRef,
 } from '@angular/core';
+import { randomId } from '@gentics/common';
+import { isEqual } from 'lodash-es';
 import { BehaviorSubject, combineLatest } from 'rxjs';
-import { debounceTime, startWith } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, startWith } from 'rxjs/operators';
 import { BaseComponent } from '../base-component/base.component';
 import { TabGroupComponent } from '../tab-group/tab-group.component';
 import { TabPaneComponent } from '../tab-pane/tab-pane.component';
-
-let uniqueGroupedTabsId = 0;
 
 /**
  * GroupedTabs supports tabs either with and without groups.
@@ -91,7 +91,7 @@ export class GroupedTabsComponent
     implements AfterContentInit, OnChanges {
 
     /** Unique id for this input. */
-    public readonly UNIQUE_ID = `gtx-grouped-tabs-${uniqueGroupedTabsId++}`;
+    public readonly UNIQUE_ID = `gtx-grouped-tabs-${randomId()}`;
 
     /**
      * The id of the active tab. Should only be used in pure (stateless) mode.
@@ -139,6 +139,8 @@ export class GroupedTabsComponent
     /** The tabs/tab-groups of this component */
     public tabs$ = new BehaviorSubject<Array<TabPaneComponent | TabGroupComponent>>([]);
 
+    private isInitialized = false;
+
     constructor(
         changeDetector: ChangeDetectorRef,
     ) {
@@ -147,12 +149,24 @@ export class GroupedTabsComponent
     }
 
     ngAfterContentInit(): void {
+        if (this.isInitialized) {
+            return;
+        }
+
         const tabChanges = combineLatest([
             this.tabPanes.changes.pipe(
                 startWith(this.tabPanes),
+                distinctUntilChanged((a: TabPaneComponent[], b: TabPaneComponent[]) => isEqual(
+                    a.map((pane) => pane.id),
+                    b.map((pane) => pane.id),
+                )),
             ),
             this.tabGroups.changes.pipe(
                 startWith(this.tabGroups),
+                distinctUntilChanged((a: TabGroupComponent[], b: TabGroupComponent[]) => isEqual(
+                    a.map((group) => group.id),
+                    b.map((group) => group.id),
+                )),
             ),
         ]).pipe(
             debounceTime(5),
@@ -167,6 +181,8 @@ export class GroupedTabsComponent
         this.tabGroups.notifyOnChanges();
         this.collectTabs(true);
         this.changeDetector.markForCheck();
+
+        this.isInitialized = true;
     }
 
     ngOnChanges(changes: SimpleChanges): void {
@@ -272,12 +288,12 @@ export class GroupedTabsComponent
         }
 
         if (tabToActivate != null && this.tabGroups) {
-            this.tabGroups.map((group) => {
+            this.tabGroups.forEach((group) => {
                 if (group.tabs.some((currentTab) => currentTab.id == null && tabToActivate.id == null
                     ? currentTab === tabToActivate
                     : currentTab.id === tabToActivate.id,
                 )) {
-                    group.expand = true;
+                    group.expanded = true;
                 }
             });
         }

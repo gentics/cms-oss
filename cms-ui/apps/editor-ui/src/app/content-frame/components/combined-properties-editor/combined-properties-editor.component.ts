@@ -61,6 +61,7 @@ import { cloneDeep, isEqual, merge } from 'lodash-es';
 import {
     BehaviorSubject,
     Observable,
+    Subject,
     Subscription,
     combineLatest,
     forkJoin,
@@ -110,6 +111,7 @@ import {
     TagEditorService,
 } from '../../../tag-editor';
 import { generateContentTagList, getItemProperties } from '../../utils';
+import { discard } from '@gentics/common/rxjs';
 
 /** Allows to define additional options for saving. */
 export interface SaveChangesOptions {
@@ -245,11 +247,7 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
     objectPropertiesGrouped: ObjectPropertiesCategory[] = [];
     expandedObjectPropertyCategories: string[] = [];
 
-    get canSave(): boolean {
-        return this.hasUpdatePermission !== false;
-    }
-
-    private hasUpdatePermission = false;
+    public hasUpdatePermission = false;
     /** If the currently active tab is an object-property, which determines the update permission on it's own. */
     private activeTabIsObjectProperty = false;
 
@@ -259,6 +257,7 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
     private activeTabId: PropertiesTab;
     private subscriptions: Subscription[] = [];
     private internalActiveTab = new BehaviorSubject<string>(ITEM_PROPERTIES_TAB);
+    private itemAndPermissionsLoaded$: Observable<void>;
     public tagFillLightEnabled = true;
 
     itemPermissions: ItemPermissions = noItemPermissions;
@@ -329,7 +328,7 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
             distinctUntilChanged(),
         );
 
-        this.subscriptions.push(combineLatest([
+        this.itemAndPermissionsLoaded$ = combineLatest([
             this.item$.pipe(
                 filter((item) => item != null),
                 distinctUntilChanged(isEqual, (item) => ({ id: item.id, type: item.type, lang: (item as any).language })),
@@ -349,17 +348,22 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
                     ? this.permissionService.forItemInLanguage(itemType, itemId, nodeId, (item as any).language)
                     : this.permissionService.forItem(itemId, itemType, nodeId);
             }),
-        ).subscribe((perms) => {
-            this.itemPermissions = perms;
-            // The permissions may be loaded after the tab has been activated already,
-            // in which case the update permission has to be updated here.
-            if (!this.activeTabIsObjectProperty && this.hasUpdatePermission !== perms?.edit) {
-                this.hasUpdatePermission = perms?.edit;
-                // Actions need to be rebuilt, as their enabled state is only checked when they change
-                this.rebuildContentTagActions();
-            }
-            this.changeDetector.markForCheck();
-        }));
+            discard((perms) => {
+                this.itemPermissions = perms;
+                // The permissions may be loaded after the tab has been activated already,
+                // in which case the update permission has to be updated here.
+                if (!this.activeTabIsObjectProperty && this.hasUpdatePermission !== perms?.edit) {
+                    this.hasUpdatePermission = perms?.edit;
+                    // Actions need to be rebuilt, as their enabled state is only checked when they change
+                    this.rebuildContentTagActions();
+                }
+                this.changeDetector.markForCheck();
+            }),
+            publishReplay(1),
+            refCount(),
+        );
+
+        this.subscriptions.push(this.itemAndPermissionsLoaded$.subscribe());
 
         this.itemWithObjectProperties$ = this.item$.pipe(
             switchMap((item) => this.loadFolderWithTags(item)),
@@ -436,6 +440,7 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
 
                 this.activeTabIsObjectProperty = false;
                 this.hasUpdatePermission = this.itemPermissions?.edit;
+                this.changeDetector.markForCheck();
                 return null;
             }),
             publishReplay(1),
@@ -477,7 +482,8 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
         );
 
         // This emits with all the infos necessary for editing an object property, whenever the object property changes.
-        const objPropAndTagEditor$ = this.activeTabObjectProperty$.pipe(
+        const objPropAndTagEditor$ = this.itemAndPermissionsLoaded$.pipe(
+            switchMap(() => this.activeTabObjectProperty$),
             filter((objProp) => !!objProp && !!objProp.tag.tagType),
             switchMap((objProp) => combineLatest([
                 of(objProp),

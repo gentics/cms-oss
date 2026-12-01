@@ -108,8 +108,10 @@ gtx-form-element-container {
                     color: var(--gtx-primary);
                 }
 
-                &:disabled {
+                &:disabled,
+                &[disabled] {
                     cursor: not-allowed;
+                    color: var(--gtx-mid-gray);
                 }
 
                 &:not(:disabled):hover {

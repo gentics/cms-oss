@@ -31,26 +31,16 @@
  * @prop {string=} lang The language the language target is in
  */
 define('gcn/gcn-links', [
-	'/gcnjsapi/' + window.Aloha.settings.plugins.gcn.buildRootTimestamp + '/' + (
-		window.Aloha.settings.plugins.gcn.gcnLibVersion || 'bin'
-	) + '/gcnjsapi.js',
 	'jquery',
 	'aloha',
 	'PubSub',
-	'aloha/pluginmanager',
 	'aloha/ephemera',
-	'util/dom-to-xhtml',
-	'i18n!gcn/nls/i18n',
 ], function (
-	GCN,
 	/** @type {JQueryStatic} */
 	$,
 	Aloha,
 	PubSub,
-	PluginManager,
 	Ephemera,
-	DomToXhtml,
-	i18n
 ) {
 	'use strict';
 
@@ -110,7 +100,7 @@ define('gcn/gcn-links', [
 		return null != $link.attr(ATTR_REPOSITORY);
 	}
 
-	function interjectLinkPlugin(plugin) {
+	function interjectLinkPlugin(plugin, customHandler) {
 		originalLinkContextProviderFn = plugin.createInsertLinkContext;
 		originalLinkUpsertFn = plugin.upsertLink;
 
@@ -121,6 +111,12 @@ define('gcn/gcn-links', [
 				context.controls.url.options = {};
 			}
 			context.controls.url.options.showPicker = true;
+
+			if (context.controls.target) {
+				if (context.controls.target.options == null) {
+					context.controls.target.options = {};
+				}
+			}
 
 			var originalValidateFn = context.controls.url.validate;
 			context.controls.url.validate = function (value) {
@@ -143,6 +139,10 @@ define('gcn/gcn-links', [
 				context.initialValue = extractLinkTargetFromElement(context.initialValue, existingLink);
 			}
 
+			if (typeof customHandler === 'function') {
+				context = customHandler(context);
+			}
+
 			return context;
 		};
 
@@ -157,8 +157,13 @@ define('gcn/gcn-links', [
 
 			plugin.hrefChange(link);
 
-			// Add the anchor attribute immediatelly to make sure the information is available when reopening the dialog before saving the page (which replaces the link with an actual gtxalohalink tag).
-			link.setAttribute(ATTR_ANCHOR, formData.url.anchor);
+			if (formData.url && formData.url.anchor) {
+				// Add the anchor attribute immediatelly to make sure the information is available when reopening the dialog before saving the page (which replaces the link with an actual gtxalohalink tag).
+				link.setAttribute(ATTR_ANCHOR, formData.url.anchor);
+			} else {
+				// The anchor has been cleared (or never been set), so a previous value must not be kept.
+				link.removeAttribute(ATTR_ANCHOR);
+			}
 
 			return link;
 		};
@@ -182,7 +187,10 @@ define('gcn/gcn-links', [
 	function extractLinkTargetFromElement(data, link) {
 		var objId = link.getAttribute(ATTR_OBJECT_ID);
 		// Anchor value is always stored separately
-		data.url.anchor = link.getAttribute(ATTR_ANCHOR);
+		const anchor = link.getAttribute(ATTR_ANCHOR);
+		if (anchor) {
+			data.url.anchor = anchor;
+		}
 
 		// Not actually an internal link
 		if (objId == null || objId === '') {
@@ -294,8 +302,10 @@ define('gcn/gcn-links', [
 		element.setAttribute(ATTR_CHANNEL_ID, data.url.internalTargetNodeId);
 		element.setAttribute(ATTR_URL, data.url.href);
 		element.setAttribute(ATTR_HREF, link);
-		element.setAttribute(ATTR_ANCHOR, data.url.anchor);
 		element.setAttribute(ATTR_HREF_LANG, data.lang || data.url.internalTargetLang);
+		if (data.url.anchor) {
+			element.setAttribute(ATTR_ANCHOR, data.url.anchor);
+		}
 	};
 
 	/**
@@ -339,28 +349,6 @@ define('gcn/gcn-links', [
 		}
 	}
 
-	function getMagiclinkTags(page, report) {
-		page.tags(tags => {
-			report(tags.filter(tag => {
-				return tag.constructId === GCNLinks.magicLink.id;
-			}));
-		});
-	}
-
-	function cleanMagiclinkTags(tags) {
-		var i;
-		var $content;
-		for (i = 0; i < tags.length; i++) {
-			$content = $('<div>' + tags[i].part('text') + '</div>');
-			PluginManager.makeClean($content);
-			tags[i].part('text', DomToXhtml.contentsToXhtml($content[0]));
-		}
-	}
-
-	GCN.sub('page.before-saved', function (page) {
-		getMagiclinkTags(page, cleanMagiclinkTags);
-	});
-
 	PubSub.sub('aloha.link.pasted', function (msg) {
 		update($(msg.element), $.trim(msg.href));
 		// Default target is _blank
@@ -370,7 +358,6 @@ define('gcn/gcn-links', [
 	let GCNLinks = {
 		isInternal: isInternal,
 		interjectLinkPlugin: interjectLinkPlugin,
-		magicLink: null,
 	};
 
 	return GCNLinks;

@@ -30,7 +30,7 @@ import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
-import org.apache.logging.log4j.core.layout.PatternLayout;
+import org.apache.logging.log4j.Level;
 import org.glassfish.jersey.media.multipart.MultiPart;
 import org.junit.Rule;
 import org.junit.Test;
@@ -45,8 +45,6 @@ import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.factory.object.AbstractFactory;
 import com.gentics.contentnode.factory.object.FileFactory;
 import com.gentics.contentnode.factory.object.FileSizeException;
-import com.gentics.contentnode.logger.LogCollector;
-import com.gentics.contentnode.logger.StringListAppender;
 import com.gentics.contentnode.object.ContentFile;
 import com.gentics.contentnode.object.File;
 import com.gentics.contentnode.object.Folder;
@@ -60,6 +58,8 @@ import com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils;
 import com.gentics.contentnode.tests.utils.ContentNodeTestUtils;
 import com.gentics.contentnode.testutils.DBTestContext;
 import com.gentics.lib.i18n.CNI18nString;
+import com.gentics.lib.log.NodeLogCollector;
+import com.gentics.lib.log.NodeLogger;
 
 
 /**
@@ -902,23 +902,23 @@ public class FileEditSandboxTest {
 	@Test
 	public void testInvalidMaxFileSizeIsLogged() throws Exception {
 		String invalidValue = "64MB";
-		List<String> logMessages = new ArrayList<>();
+		String log;
 
 		testContext.startTransactionWithPermissions(true);
 
 		try (PropertyTrx propTrx = new PropertyTrx("contentnode.maxfilesize", invalidValue);
-				LogCollector logCollector = new LogCollector(AbstractFactory.class.getName(),
-						new StringListAppender(PatternLayout.newBuilder().withPattern("%m").build(), logMessages))) {
+				NodeLogCollector logCollector = new NodeLogCollector(Level.WARN, NodeLogger.getNodeLogger(AbstractFactory.class))) {
 			Transaction t = TransactionManager.getCurrentTransaction();
 			File newFile = t.createObject(File.class);
 			newFile.setName("newfile.bin");
 			newFile.setFileStream(generateDataFile(1025));
 			newFile.setFolderId(FOLDER_ID);
 			newFile.save();
+			log = logCollector.getLog();
 		}
 
-		assertTrue("Warning about the invalid max filesize configuration must be logged, but got " + logMessages,
-				logMessages.stream().anyMatch(message -> message.contains("max filesize") && message.contains(invalidValue)));
+		assertTrue("Warning about the invalid max filesize configuration must be logged, but got " + log,
+				log.contains("max filesize") && log.contains(invalidValue));
 	}
 
 	/**

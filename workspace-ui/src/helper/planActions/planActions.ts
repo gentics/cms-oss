@@ -31,6 +31,19 @@ export function writtenPagesOf(cmsObjects: CmsObjectRef[]): CmsObjectRef[] {
     return cmsObjects.filter(({ type, operation }) => type === 'page' && WRITTEN.has(operation));
 }
 
+// The statuses of a plan whose run has finished (contract, `PlanStatus`).
+const FINISHED: ReadonlySet<PlanStatus> = new Set<PlanStatus>(['done', 'released']);
+
+/** Whether the plan's run has finished: `done`, or `released` on its way to publishing. */
+export function isFinished(status: PlanStatus): boolean {
+    return FINISHED.has(status);
+}
+
+/** The CMS users a plan created (`PlanState.cms_objects`), whose password links the plan head offers. */
+export function createdUsersOf(cmsObjects: CmsObjectRef[]): CmsObjectRef[] {
+    return cmsObjects.filter(({ type, operation }) => type === 'user' && operation === 'created');
+}
+
 /**
  * The publications of a plan's pages. Since rc.6 `publish` also covers the forms a plan created or changed, each with
  * a publication of its own that goes online before the pages (03-genaix-api.md §4.2, "Forms"); those are not pages.

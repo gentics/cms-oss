@@ -128,6 +128,18 @@ describe('glanceText', () => {
         expect(glanceText(i18n.getFixedT('de'), deleted!, false).label).toBe('Formular gelöscht');
     });
 
+    it('reads a new user by what it creates, not by its group, and edited users and groups as such', () => {
+        // S4 (`admin_user`): the item acts in the group and creates the user.
+        const newUser = item('p1', { kind: 'create', workflow: 'admin_user', target: { type: 'group', id: '31', label: 'Chief Content Creator' }, creates: { type: 'user', label: 'Sophie Kaiser' } });
+        const [created] = planGlance([newUser]);
+
+        expect(created).toEqual({ kind: 'create', type: 'user', total: 1, done: 0, isNew: true });
+        expect(glanceText(t, created!, false)).toEqual({ value: '+1', label: 'user' });
+        expect(glanceText(i18n.getFixedT('de'), created!, false).label).toBe('Benutzer');
+        expect(glanceText(t, { kind: 'update', type: 'user', total: 2, done: 0, isNew: false }, false).label).toBe('users edited');
+        expect(glanceText(t, { kind: 'update', type: 'group', total: 1, done: 0, isNew: false }, false).label).toBe('group edited');
+    });
+
     it('falls back to the kind for an object type without its own wording', () => {
         expect(glanceText(t, { kind: 'update', type: 'template', total: 1, done: 0, isNew: false }, false).label).toBe('object edited');
         expect(glanceText(t, { kind: 'link', total: 2, done: 0, isNew: false }, false).label).toBe('links');

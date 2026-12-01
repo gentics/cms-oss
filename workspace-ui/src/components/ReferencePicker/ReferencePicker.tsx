@@ -9,8 +9,9 @@ import styles from './ReferencePicker.module.css';
 // The types `ImageReferenceField` offers: a CMS image of the session's node, an upload.
 const IMAGE_REFERENCE_TYPES: readonly ImageReferenceType[] = ['image', 'session_file'];
 
-// The types `CmsReferenceField` offers: CMS objects found by a search, and the session's nodes, templates, languages.
-const CMS_REFERENCE_TYPES: readonly CmsReferenceType[] = ['page', 'folder', 'file', 'image', 'node', 'template', 'language'];
+// The types `CmsReferenceField` offers: CMS objects found by a search, the session's nodes, templates, languages, and
+// the CMS groups and users.
+const CMS_REFERENCE_TYPES: readonly CmsReferenceType[] = ['page', 'folder', 'file', 'image', 'node', 'template', 'language', 'group', 'user'];
 
 interface ReferencePickerProps {
     sessionId: string;
@@ -23,7 +24,7 @@ interface ReferencePickerProps {
 
 /**
  * The picker for what a question lets the user pick (rc.6): `CmsReferenceField` where a page, folder, file, node,
- * template or language may be named (an image then among the CMS objects), `ImageReferenceField` where only an image
+ * template, language, group or user may be named (an image then among the CMS objects), `ImageReferenceField` where only an image
  * or an upload may, and a line saying so where the UI offers none of the types (rc.6 rules out a text input). The
  * contract takes one reference of any listed type, so offering some of them is enough.
  */

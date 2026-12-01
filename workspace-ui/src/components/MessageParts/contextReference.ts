@@ -11,6 +11,8 @@ import {
     type LucideIcon,
     PuzzleIcon,
     ScrollTextIcon,
+    UserIcon,
+    UsersIcon,
 } from 'lucide-react';
 
 import type { ContextReference } from '@/services/apiService/genaix/types';
@@ -28,6 +30,8 @@ export const REF_ICONS: Partial<Record<ContextReference['type'], LucideIcon>> = 
     construct: PuzzleIcon,
     guideline: ScrollTextIcon,
     form: ClipboardListIcon,
+    user: UserIcon,
+    group: UsersIcon,
     language: LanguagesIcon,
     url: LinkIcon,
 };

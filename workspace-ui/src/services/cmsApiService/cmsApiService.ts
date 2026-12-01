@@ -100,6 +100,39 @@ export async function getCmsUser(): Promise<CmsUser | null> {
     }
 }
 
+/** A CMS group, as far as the workspace needs it. In the CMS a user's role is the groups they are in. */
+export interface CmsGroup {
+    id: number;
+    name: string;
+    description?: string;
+}
+
+/**
+ * The groups of the logged-in CMS user: `GET /rest/user/me?groups=true` (without `groups` the CMS leaves
+ * them out). An answer with a `responseInfo.responseCode` other than `OK` is thrown as an `HttpError`.
+ */
+export async function getCmsUserGroups(): Promise<CmsGroup[]> {
+    const url = '/rest/user/me?groups=true';
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; user?: { groups?: CmsGroup[] } }>(url, CMS_GET);
+
+    if (response.responseInfo?.responseCode !== 'OK') {
+        throw new HttpError(url, 200, response);
+    }
+
+    return response.user?.groups ?? [];
+}
+
+/**
+ * The groups the logged-in CMS user may add users to: `GET /rest/group?permitted=userassignment`. The CMS lists only
+ * the user's own groups and those below them, the only ones `create_user` and `assign_user_to_group` can use.
+ */
+export async function listCmsAssignableGroups(signal?: AbortSignal): Promise<CmsGroup[]> {
+    const params = new URLSearchParams({ permitted: 'userassignment' });
+    const { items } = await httpRequest<{ items?: CmsGroup[] }>(`/rest/group?${params}`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
 /**
  * Logs in with user name and password, as the editor and admin UI do: `POST /rest/auth/login`. The
  * CMS sets the session cookie itself. It answers `200` for a refused login too, with the reason in
@@ -577,4 +610,41 @@ export async function listCmsLanguages(nodeId: number, signal?: AbortSignal): Pr
 /** Where the CMS serves the image `imageId` of `nodeId` itself: `GET /rest/file/content/load/{id}`, with the user's CMS session. */
 export function cmsImageUrl(nodeId: number, imageId: number): string {
     return `/rest/file/content/load/${imageId}?${new URLSearchParams({ nodeId: String(nodeId) })}`;
+}
+
+/** A token for the link on which a CMS user sets their password, valid once. */
+export interface CmsPasswordLink {
+    token: string;
+    /** Unix timestamp in seconds. */
+    expiresAt: number;
+}
+
+/**
+ * Issues a new password link for the CMS user `userId`: `POST /rest/user/{id}/passwordLink`, with the
+ * browser's own CMS session, so the link never passes through GenAIx. Every call replaces the user's
+ * earlier link. The CMS answers a support user with `200` and `FAILURE`, which is thrown as an
+ * `HttpError` carrying the body, so `errorMessageKey` reads its response code like any other.
+ */
+export async function createCmsPasswordLink(userId: number): Promise<CmsPasswordLink> {
+    const url = `/rest/user/${userId}/passwordLink`;
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; token?: string; expiresAt?: number }>(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+    });
+
+    if (response.responseInfo?.responseCode !== 'OK' || !response.token || response.expiresAt === undefined) {
+        throw new HttpError(url, 200, response);
+    }
+
+    return { token: response.token, expiresAt: response.expiresAt };
+}
+
+/**
+ * The link to the editor UI's page where the user sets the password with `token`, as the admin UI builds
+ * it: `skip-sso` keeps Keycloak from sending the user, who has no session yet, to its login. Absolute,
+ * because it is copied and sent to the user; on the CMS host that serves the workspace, like `/rest`.
+ */
+export function cmsPasswordLinkUrl(token: string): string {
+    return new URL(`/editor/?skip-sso#/set-password?token=${encodeURIComponent(token)}`, window.location.origin).href;
 }

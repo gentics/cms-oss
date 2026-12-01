@@ -9,11 +9,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Radio, RadioGroup } from '@/components/ui/radio-group';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCmsLanguages, useCmsNodes, useCmsSearch, useCmsTemplates } from '@/hooks/useCmsQueries';
+import { useCmsAssignableGroups, useCmsLanguages, useCmsNodes, useCmsSearch, useCmsTemplates } from '@/hooks/useCmsQueries';
+import { useCmsUsers } from '@/hooks/useCmsTasks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useSession } from '@/hooks/useGenaixQueries';
 import type { ContextReference } from '@/services/apiService/genaix/types';
-import type { CmsFolder, CmsItemType, CmsNode } from '@/services/cmsApiService/cmsApiService';
+import { CMS_SEARCH_MAX_ITEMS, type CmsFolder, type CmsItemType, type CmsNode } from '@/services/cmsApiService/cmsApiService';
 
 import styles from './CmsReferenceField.module.css';
 
@@ -24,10 +25,16 @@ const SEARCH_DELAY_MS = 250;
 const OBJECT_TYPES: readonly CmsItemType[] = ['page', 'folder', 'file', 'image'];
 
 /** What a reference field of a question may name that this field offers (its `x-reference-types`, as far as the CMS is concerned). */
-export type CmsReferenceType = CmsItemType | 'node' | 'template' | 'language';
+export type CmsReferenceType = CmsItemType | 'node' | 'template' | 'language' | 'group' | 'user';
 
-/** One list of the field: the searched CMS objects, or the session's nodes, templates or languages. */
-type Kind = 'objects' | 'node' | 'template' | 'language';
+/** One list of the field: the searched CMS objects, the session's nodes, templates or languages, or the CMS groups or users. */
+type Kind = 'objects' | 'node' | 'template' | 'language' | 'group' | 'user';
+
+// The lists after the CMS objects, in the order of their tabs.
+const LIST_KINDS = ['node', 'template', 'language', 'group', 'user'] as const;
+
+// The label of the search field of the lists that have one.
+const SEARCH_LABELS: Partial<Record<Kind, string>> = { objects: 'search', group: 'searchGroup', user: 'searchUser' };
 
 /** One row of a list: the reference it answers with, and where the object lies. */
 interface Row {
@@ -52,6 +59,11 @@ function keyOf(ref: ContextReference): string {
     return `${ref.type}\u0000${ref.node_id ?? ''}\u0000${ref.id}`;
 }
 
+// Whether `filter` (lower case) is empty or part of one of `values`: how the search field narrows the groups and users.
+function matches(filter: string, values: (string | number | undefined)[]): boolean {
+    return filter === '' || values.some((value) => value !== undefined && String(value).toLowerCase().includes(filter));
+}
+
 /** A row of a list: a radio, the type's icon, the name and where it lies. */
 function RowItem({ row }: { row: Row }) {
     const Icon = REF_ICONS[row.ref.type] ?? AtSignIcon;
@@ -69,14 +81,17 @@ function RowItem({ row }: { row: Row }) {
 /**
  * A question's field that asks for a CMS object (`InteractionCard`, `form`, or beside a `choice`'s options): a
  * reference field (contract `1.0.0-rc.6`, `format: context-reference`) whose `x-reference-types` name pages, folders,
- * files, images, nodes, templates or languages. Each kind it may name is one list, and with more than one there are
- * tabs to switch between them:
+ * files, images, nodes, templates, languages, groups or users. Each kind it may name is one list, and with more than
+ * one there are tabs to switch between them:
  * - CMS objects (page, folder, file, image): a search over the session's node (`Session.context.node_id`), else over
  *   every node, as the composer's @-menu searches (`useCmsSearch`); without text the node's root level. Where a folder
  *   may be named, "Search all folders" opens the advanced folder search (`FolderSearchDialog`).
  * - Nodes: the nodes the user can see. Templates: those of the session's folder (`Session.context.folder_id`), else
  *   of its node's root folder. Languages: those of the session's node, else of every node.
- * The picked object is answered as a `ContextReference`; a CMS object carries its `node_id`, which rc.6 requires.
+ * - Groups (rc.7, e.g. the group `admin_user` puts a new user in): those the user may add users to. Users: those the
+ *   user can see. Both are loaded once and narrowed by the search field, at most `CMS_SEARCH_MAX_ITEMS` rows.
+ * The picked object is answered as a `ContextReference`; a CMS object carries its `node_id`, which rc.6 requires. A
+ * group or user lies in no node, so it carries none.
  */
 export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disabled = false }: CmsReferenceFieldProps) {
     const { t } = useTranslation();
@@ -88,7 +103,7 @@ export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disa
     const objectTypes = OBJECT_TYPES.filter((type) => types.includes(type));
     const kinds: Kind[] = [
         ...(objectTypes.length > 0 ? ['objects' as const] : []),
-        ...(['node', 'template', 'language'] as const).filter((kind) => types.includes(kind)),
+        ...LIST_KINDS.filter((kind) => types.includes(kind)),
     ];
     const [kind, setKind] = useState<Kind>(kinds[0] ?? 'objects');
     const [picked, setPicked] = useState<ContextReference | null>(null);
@@ -107,6 +122,9 @@ export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disa
         ? []
         : (sessionNodeId === undefined ? (nodes.data ?? []).map(({ id }) => id) : [sessionNodeId]);
     const languages = useCmsLanguages(languageNodeIds);
+    const groups = useCmsAssignableGroups(kind === 'group');
+    const users = useCmsUsers(kind === 'user');
+    const filter = search.trim().toLowerCase();
 
     const rows = rowsOf();
     const status = statusOf();
@@ -142,6 +160,25 @@ export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disa
 
                     return { key: keyOf(ref), ref, detail: language.code };
                 });
+            case 'group':
+                return (groups.data ?? [])
+                    .filter((group) => matches(filter, [group.id, group.name, group.description]))
+                    .slice(0, CMS_SEARCH_MAX_ITEMS)
+                    .map((group): Row => {
+                        const ref: ContextReference = { type: 'group', id: String(group.id), label: referenceLabel(group.name) };
+
+                        return { key: keyOf(ref), ref, detail: group.description };
+                    });
+            case 'user':
+                return (users.data ?? [])
+                    .filter((user) => matches(filter, [user.id, user.firstName, user.lastName, user.login, [user.firstName, user.lastName].filter(Boolean).join(' ')]))
+                    .slice(0, CMS_SEARCH_MAX_ITEMS)
+                    .map((user): Row => {
+                        const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || user.login || String(user.id);
+                        const ref: ContextReference = { type: 'user', id: String(user.id), label: referenceLabel(name) };
+
+                        return { key: keyOf(ref), ref, detail: user.login };
+                    });
         }
     }
 
@@ -150,11 +187,14 @@ export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disa
             return t('chat.interaction.reference.noNode');
         }
 
-        const isFailed = session.isError || nodes.isError || (kind === 'objects' && objects.isError) || (kind === 'template' && templates.isError);
+        const isFailed = session.isError || nodes.isError || (kind === 'objects' && objects.isError) || (kind === 'template' && templates.isError)
+            || (kind === 'group' && groups.isError) || (kind === 'user' && users.isError);
         const isLoading = session.isPending || nodes.isPending
             || (kind === 'objects' && objects.isLoading)
             || (kind === 'template' && templates.isPending)
-            || (kind === 'language' && languages.isPending);
+            || (kind === 'language' && languages.isPending)
+            || (kind === 'group' && groups.isPending)
+            || (kind === 'user' && users.isPending);
 
         if (isFailed) {
             return t('chat.interaction.reference.failed');
@@ -177,11 +217,12 @@ export function CmsReferenceField({ sessionId, types, onChange, labelledBy, disa
         pick({ type: 'folder', id: String(folder.id), node_id: node.id, label: referenceLabel(folder.name), ...(folder.path && { path: folder.path }) });
     }
 
+    const searchLabel = SEARCH_LABELS[kind];
     const list = (
         <>
-            {kind === 'objects' && (
+            {searchLabel && (
                 <>
-                    <Label htmlFor={searchId}>{t('chat.interaction.reference.search')}</Label>
+                    <Label htmlFor={searchId}>{t(`chat.interaction.reference.${searchLabel}`)}</Label>
                     <Input
                         id={searchId}
                         type="search"

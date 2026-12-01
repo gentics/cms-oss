@@ -9,7 +9,13 @@
         },
         "darkMode": "Dunkler Modus",
         "lightMode": "Heller Modus",
-        "logout": "Abmelden"
+        "logout": "Abmelden",
+        "profile": {
+            "label": "Profil",
+            "labelWithName": "Profil von {{name}}",
+            "groups_one": "Gruppe",
+            "groups_other": "Gruppen"
+        }
     },
     "login": {
         "username": "Benutzername",
@@ -316,7 +322,11 @@
                 "node": "Knoten",
                 "template": "Template",
                 "language": "Sprache",
+                "group": "Gruppe",
+                "user": "Benutzer",
                 "search": "CMS-Objekte suchen",
+                "searchGroup": "Gruppen suchen",
+                "searchUser": "Benutzer suchen",
                 "searchPlaceholder": "Name oder ID",
                 "loading": "Wird geladen …",
                 "empty": "Nichts gefunden.",
@@ -415,6 +425,15 @@
             "pages_other": "{{count}} Seiten gehen online.",
             "failed": "Veröffentlichen fehlgeschlagen",
             "cancelled": "Das Veröffentlichen wurde gestoppt."
+        },
+        "passwordLink": {
+            "show": "Passwort-Link anzeigen",
+            "showFor": "Passwort-Link für {{name}}",
+            "title": "Passwort-Link für {{name}}",
+            "loading": "Link wird erstellt…",
+            "expires": "Einmal gültig, bis {{time}}. Erneutes Öffnen erstellt einen neuen Link und macht diesen ungültig.",
+            "copy": "Link kopieren",
+            "copied": "Link kopiert"
         }
     },
     "handOff": {
@@ -1094,6 +1113,12 @@
         "update_form_other": "Formulare bearbeitet",
         "delete_form_one": "Formular gelöscht",
         "delete_form_other": "Formulare gelöscht",
+        "create_user_one": "Benutzer",
+        "create_user_other": "Benutzer",
+        "update_user_one": "Benutzer bearbeitet",
+        "update_user_other": "Benutzer bearbeitet",
+        "update_group_one": "Gruppe bearbeitet",
+        "update_group_other": "Gruppen bearbeitet",
         "delete_one": "Objekt gelöscht",
         "delete_other": "Objekte gelöscht"
     },

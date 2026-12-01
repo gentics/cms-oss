@@ -63,6 +63,22 @@ describe('PartRenderer', () => {
         expect(screen.getByTitle('Newsletter sign-up · External')).toHaveTextContent('Newsletter sign-upExternal');
     });
 
+    it('shows a group and a user as their own tokens', () => {
+        const { container } = renderPart({
+            type: 'selectable_list',
+            label: 'Groups',
+            multi: false,
+            items: [
+                { id: 'g31', label: 'Chief Content Creator', ref: { type: 'group', id: '31', label: 'Chief Content Creator' } },
+                { id: 'u1342', label: 'Sophie Kaiser', ref: { type: 'user', id: '1342', label: 'Sophie Kaiser' } },
+            ],
+        });
+
+        expect(container.querySelectorAll('.lucide-users')).toHaveLength(1);
+        expect(container.querySelectorAll('.lucide-user')).toHaveLength(1);
+        expect(container.querySelectorAll('.lucide-at-sign')).toHaveLength(0);
+    });
+
     it('renders a properties list as label and value, a reference as its token, and null as a dash', () => {
         renderPart({
             type: 'properties_list',

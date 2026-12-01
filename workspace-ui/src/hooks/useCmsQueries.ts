@@ -8,6 +8,7 @@ import {
     type CmsItemType,
     type CmsNode,
     isCmsFeatureActive,
+    listCmsAssignableGroups,
     listCmsExternalFormTypes,
     listCmsFolders,
     listCmsLanguages,
@@ -40,6 +41,7 @@ export const cmsKeys = {
     // Under the tasks, so reading the tasks again also counts again.
     brokenLinkPages: () => [...cmsKeys.tasks(), 'broken-link-pages'] as const,
     users: () => ['cms', 'users'] as const,
+    assignableGroups: () => ['cms', 'groups', 'assignable'] as const,
 };
 
 /**
@@ -310,4 +312,9 @@ export function useCmsTemplates(folderId: number | undefined, nodeId: number | u
         queryKey: cmsKeys.templates(folderId, nodeId),
         queryFn: folderId === undefined ? skipToken : ({ signal }) => listCmsTemplates(folderId, nodeId, signal),
     });
+}
+
+/** The groups the user may add users to (`listCmsAssignableGroups`); not retried, since it fails without permission. */
+export function useCmsAssignableGroups(enabled: boolean) {
+    return useQuery({ queryKey: cmsKeys.assignableGroups(), queryFn: ({ signal }) => listCmsAssignableGroups(signal), enabled, retry: false });
 }

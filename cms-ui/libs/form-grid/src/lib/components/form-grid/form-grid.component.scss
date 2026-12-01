@@ -324,6 +324,29 @@
     .tab-links .tab-link {
         flex: 1 1 auto;
         text-align: center;
+        display: flex !important;
+        justify-content: center;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        padding: 0 0.5rem !important;
+
+        > a[role="tab"] {
+            padding: 0 !important;
+            overflow: inherit;
+            text-overflow: inherit;
+            display: flex;
+            gap: 0.5rem;
+
+            > icon {
+                margin: 0 !important;
+            }
+
+            > span {
+                display: inline;
+                overflow: inherit;
+                text-overflow: inherit;
+            }
+        }
     }
 }
 

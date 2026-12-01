@@ -10,13 +10,14 @@ import { areItemsLoading } from '../../../common/utils/are-items-loading';
 import { ApplicationStateService, FolderActionsService } from '../../../state';
 import { FavouritesService } from '../../providers/favourites/favourites.service';
 import { NavigationService } from '../../providers/navigation/navigation.service';
+import { cancelEvent } from '@gentics/common';
 
 @Component({
     selector: 'favourites-list',
     templateUrl: './favourites-list.component.html',
     styleUrls: ['./favourites-list.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    standalone: false
+    standalone: false,
 })
 export class FavouritesListComponent {
 
@@ -36,8 +37,10 @@ export class FavouritesListComponent {
         this.favourites$ = this.favourites.list$;
     }
 
-    public favouriteClicked(item: Favourite): void {
+    public favouriteClicked(item: Favourite, event?: Event): void {
+        cancelEvent(event);
         this.navigate.emit(item);
+
         switch (item.type) {
             case 'folder':
                 this.openFolder(item);
@@ -51,8 +54,10 @@ export class FavouritesListComponent {
             case 'file':
                 this.openFile(item);
                 break;
+            case 'form':
+                this.openForm(item);
+                break;
             default:
-                // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
                 throw new Error(`Invalid item type ${item.type} in FavouritesList.navigateTo`);
         }
     }
@@ -68,29 +73,29 @@ export class FavouritesListComponent {
 
     private fetchParentFolder(item: Favourite): Promise<number> {
         return this.folderActions.getItem(item.id, item.type, { nodeId: item.nodeId })
-            .then(item => (item as any).folderId);
+            .then((item) => (item as any).folderId);
     }
 
     private navigateToFolder(folderId: number, nodeId: number): Promise<boolean> {
         const newRoute = this.navigationService.list(nodeId, folderId).commands();
 
-        const params = this.route.snapshot.firstChild.children.find(r => r.outlet === 'list').firstChild.firstChild.paramMap;
+        const params = this.route.snapshot.firstChild.children.find((r) => r.outlet === 'list').firstChild.firstChild.paramMap;
         if (params.get('nodeId') === nodeId.toString() && params.get('folderId') === folderId.toString()) {
             return Promise.resolve(true);
         }
 
         return this.router.navigate(newRoute)
-            .then(success => {
+            .then((success) => {
                 if (!success) {
                     return false;
                 }
 
                 // Wait until loaded
-                return this.appState.select(state => state.folder).pipe(
-                    map(state => areItemsLoading(state)),
+                return this.appState.select((state) => state.folder).pipe(
+                    map((state) => areItemsLoading(state)),
                     distinctUntilChanged(isEqual),
                     skip(1),
-                    filter(fetching => fetching === false),
+                    filter((fetching) => fetching === false),
                     take(1),
                     map(() => true),
                 ).toPromise();
@@ -113,10 +118,14 @@ export class FavouritesListComponent {
         this.openItem(file, 'file');
     }
 
-    private openItem(item: Favourite, type: 'file' | 'image' | 'page'): void {
+    private openForm(form: Favourite): void {
+        this.openItem(form, 'form');
+    }
+
+    private openItem(item: Favourite, type: 'file' | 'image' | 'page' | 'form'): void {
         this.fetchParentFolder(item)
-            .then(parentFolderId => this.navigateToFolder(parentFolderId, item.nodeId))
-            .then(succeeded => {
+            .then((parentFolderId) => this.navigateToFolder(parentFolderId, item.nodeId))
+            .then((succeeded) => {
                 if (succeeded) {
                     const editMode = type === 'page' ? EditMode.PREVIEW : EditMode.EDIT_PROPERTIES;
                     this.navigate.emit(item);

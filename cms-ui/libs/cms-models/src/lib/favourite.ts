@@ -1,7 +1,7 @@
-export type FavouriteType = 'folder' | 'file' | 'page' | 'image';
-export type FavouriteTypePlural = 'folders' | 'files' | 'pages' | 'images';
-export const FAVOURITE_TYPES: FavouriteType[] = ['folder', 'file', 'page', 'image'];
-export const FAVOURITE_TYPES_PLURAL: FavouriteTypePlural[] = ['folders', 'files', 'pages', 'images'];
+export type FavouriteType = 'folder' | 'file' | 'page' | 'image' | 'form';
+export type FavouriteTypePlural = 'folders' | 'files' | 'pages' | 'images' | 'forms';
+export const FAVOURITE_TYPES: FavouriteType[] = ['folder', 'file', 'page', 'image', 'form'];
+export const FAVOURITE_TYPES_PLURAL: FavouriteTypePlural[] = ['folders', 'files', 'pages', 'images', 'forms'];
 
 /**
  * Used to store an item as a favourite in the user settings.

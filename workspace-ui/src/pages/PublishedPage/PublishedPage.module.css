@@ -12,7 +12,7 @@
   text-align: left;
 }
 
-/* Below the topbar; places the to-dos card on wide screens (`.todos`), as on the dashboard. */
+/* Below the topbar; places the tasks button (`.todos`), as on the dashboard. */
 .body {
   position: relative;
   display: flex;
@@ -79,6 +79,22 @@
   font-size: var(--font-size-base);
 }
 
+/* A published page's name among several: a link to it on the website (design.md §4.1, links in `--interactive`,
+   underlined on hover and focus). */
+.pageLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--interactive);
+  text-decoration: none;
+  text-underline-offset: 2px;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -106,6 +122,18 @@
   }
 }
 
+/* The plan could not be read: why, and a button to try again below it. */
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+
+  & p {
+    margin: 0;
+  }
+}
+
 .next {
   display: flex;
   flex-direction: column;
@@ -121,22 +149,13 @@
   text-transform: uppercase;
 }
 
-/* Open to-dos (`SessionTodos`): under the prompt; from 1360 px a card top right, against `.body`, so
-   it stays put while the column scrolls (design.md §11 "Dashboard", as there). */
-.todos:empty {
-  display: none;
-}
-
-@media (min-width: 1360px) {
-  .todos {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    z-index: 2;
-    width: 330px;
-    max-height: calc(100% - 40px);
-    overflow-y: auto;
-  }
+/* The tasks button top right, against `.body`, so it stays put while the column scrolls (design.md
+   §11 "Dashboard", as there). */
+.todos {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
 }
 
 @keyframes spring {

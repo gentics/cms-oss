@@ -4,21 +4,20 @@
 
 The Workspace calls GenAIx only through the CMS custom proxy, at the same-origin path `/rest/proxy/genaix`. In production the proxy calls GenAIx in proxied mode: it adds the installation token (`X-GenAIx-Installation: sk_gnx_...`) and the user's CMS identity assertion (`Authorization: Bearer <RS256 JWT>`), so the browser never holds either (`.claude/contracts/genaix-docs/09-integration-guide.md`, section 3).
 
-In development the Vite dev server plays the proxy in direct mode (`server.proxy` in `vite.config.ts`), for a GenAIx installation without a CMS key such as the mock. It forwards `/rest/proxy/genaix/*` to `GENAIX_API_URL`, removes the browser's `Cookie` and `X-GenAIx-Installation` (which would switch the request into proxied mode), and overwrites `Authorization` with the installation token and `X-GCMS-Subject` with a fixed subject.
+In development the Vite dev server plays the proxy in direct mode (`server.proxy` in `vite.config.ts`), for a GenAIx installation without a CMS key. It forwards `/rest/proxy/genaix/*` to `GENAIX_API_URL`, removes the browser's `Cookie` and `X-GenAIx-Installation` (which would switch the request into proxied mode), and overwrites `Authorization` with the installation token and `X-GCMS-Subject` with a fixed subject.
 
-1. Check out `git@git.gentics.com:psc/genaix/api-contract.git` next to `cmp`, so that it is at `../../../api-contract` from this folder. The UI follows contract `1.0.0-rc.5` (agreed 2026-10-15, with its addition of the same day), which is on `main`: `git checkout main && git pull`.
-2. Start the GenAIx mock (Python 3.11+; creates `.venv` on first run): `npm run mock:genaix`. It serves `http://localhost:8123/api/v1`, the port of the hand-out's docker compose stack (`.claude/contracts/genaix-docs/deploy-README.md`), so either one can be used.
-3. Start the app in a second terminal: `npm run dev`. For debugging, `npm run dev:debug` (Vite mode `debug`) starts the same dev server and shows the session's events beside the chat, one row per event with its type and a button that copies its JSON.
-4. Call `http://localhost:5173/rest/proxy/genaix/me` from the browser or with `curl`.
+1. Set `GENAIX_API_URL`, `GENAIX_API_TOKEN` and `GENAIX_SUBJECT` in `.env.local` (direct mode), or `CMS_PROXY_TARGET` and `GENAIX_VIA_CMS` (proxied mode); see the table below.
+2. Start the app: `npm run dev`. For debugging, `npm run dev:debug` (Vite mode `debug`) starts the same dev server and shows the session's events beside the chat, one row per event with its type and a button that copies its JSON.
+3. Call `http://localhost:5173/rest/proxy/genaix/me` from the browser or with `curl`.
 
-Configuration is read from `.env.local` (see `.env.example`); `.env.example` itself is not loaded. All variables are optional. The GenAIx defaults target the mock:
+Configuration is read from `.env.local` (see `.env.example`); `.env.example` itself is not loaded. No variable has a default. Without `GENAIX_API_URL` (and without `GENAIX_VIA_CMS`) the dev server has no `/rest/proxy/genaix`; with `GENAIX_API_URL` but without `GENAIX_API_TOKEN` or `GENAIX_SUBJECT` it refuses to start:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `GENAIX_API_URL` | `http://localhost:8123/api/v1` | GenAIx base URL the proxy forwards to |
-| `GENAIX_API_TOKEN` | `sk_gnx_mock` | Installation token (mock fixture) |
-| `GENAIX_SUBJECT` | `sub_workspace_dev` | `X-GCMS-Subject` sent for every request |
-| `CMS_PROXY_TARGET` | none | CMS that `/rest` is forwarded to, e.g. `https://cms.example.com`. Without it the dev server answers the logged-in user (`GET /rest/user/me`, a fixed dev user, so there is no login) and the CMS API token request (`POST /rest/admin/token`, a test token) itself, so sessions start against the GenAIx mock; every other CMS call (e.g. the @-menu search) has no CMS |
+| `GENAIX_API_URL` | none | GenAIx base URL the proxy forwards to |
+| `GENAIX_API_TOKEN` | none | Installation token |
+| `GENAIX_SUBJECT` | none | `X-GCMS-Subject` sent for every request |
+| `CMS_PROXY_TARGET` | none | CMS that `/rest` is forwarded to, e.g. `https://cms.example.com`. Without it the dev server answers the logged-in user (`GET /rest/user/me`, a fixed dev user, so there is no login) and the CMS API token request (`POST /rest/admin/token`, a test token) itself, so sessions start against `GENAIX_API_URL`; every other CMS call (e.g. the @-menu search) has no CMS |
 
 | `GENAIX_VIA_CMS` | none | `true`, together with `CMS_PROXY_TARGET`: `/rest/proxy/genaix` goes to the custom proxy of that CMS (proxied mode) instead of `GENAIX_API_URL`, and the three `GENAIX_` values above are not used. Needed for a GenAIx installation with a CMS key, which answers direct mode with `401` `identity_invalid`. The CMS needs a `custom_proxy` entry `genaix`, and GenAIx the public key of that CMS (`09-integration-guide.md`, section 3) |
 

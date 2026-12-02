@@ -41,7 +41,7 @@ Code that both apps need lives in `libs/shared`. An app never imports from the o
 
 ### Key constraints (both apps)
 
-- **Contract:** the GenAIx contract in `.claude/contracts/` is the source of truth, and `openapi.yaml` wins over the prose docs. Never invent fields. Start with `.claude/contracts/genaix-docs/INDEX.md` ("Reading path for the Workspace UI"). Grep `openapi.yaml` (~14k lines) and query `mcp-tools.json` (~9.7k lines) with `jq`; never read either whole.
+- **Contract:** the GenAIx contract in `.claude/contracts/` is the source of truth, and `openapi.yaml` wins over the prose docs. Never invent fields. Start with `.claude/contracts/genaix-docs/README.md` ("Reading order"); `INDEX.md` lists every document. Grep `openapi.yaml` (~14k lines) and query `mcp-tools.json` (~9.7k lines) with `jq`; never read either whole.
 - **API access:** the UIs reach GenAIx only through the CMS custom proxy `/rest/proxy/genaix`, and never call GenAIx or the CMS MCP directly. The browser never holds a GenAIx token.
 - **CMS principles:**
   - The CMS REST API is the only write path, always as the logged-in user.
@@ -49,7 +49,7 @@ Code that both apps need lives in `libs/shared`. An app never imports from the o
   - The preview is the CMS's own preview, never rebuilt in the client.
   - Text marked as verbatim is adopted character for character.
 - **UI:**
-  - UI text goes through `useTranslation()`; every new key goes into both `en` and `de` (`src/i18n/locales/{en,de}/common.json`).
+  - UI text goes through `useTranslation()`; every new key goes into both the `en` and the `de` locale.
   - Every component must work in the light and the dark theme.
 
 ## Working principles
@@ -71,16 +71,16 @@ Code that both apps need lives in `libs/shared`. An app never imports from the o
 | State that belongs in the URL | TanStack Router search/route params |
 | Form state | local React state |
 
-- **Zustand:** stores in `src/store/`, one per feature or domain (`use<Name>Store.ts`), with typed state and actions; components subscribe through selectors. Never server state, and no API calls in stores.
+- **Zustand:** one store per feature or domain (`use<Name>Store.ts`), with typed state and actions; components subscribe through selectors. Never server state, and no API calls in stores.
 - **TanStack Query** owns all server state: don't copy it into React state or Zustand, use stable query keys, and invalidate or update the affected queries after a mutation.
-- **No `fetch()` in components:** they use hooks; HTTP, serialization, error handling and auth live in `src/services/` (e.g. `apiService/apiService.ts`).
+- **No `fetch()` in components:** they use hooks; HTTP, serialization, error handling and auth live in the GenAIx and CMS API clients.
 - **Web Streams** only where streaming is real (SSE, incremental AI output). Handle cancellation, errors, completion, reader cleanup and decoding; prefer the native APIs.
 - **TypeScript:** no type assertion just to silence an error; explicit types at API boundaries. If `any` is unavoidable: `// eslint-disable-next-line @typescript-eslint/no-explicit-any -- <reason>`. Never disable an ESLint rule globally.
 
 ## UI layer
 
-- Before building UI, check `src/components/ui/` and the catalogue (`npm run catalogue`). Don't rebuild what the layer has; a missing variant or size goes into the layer component.
-- Tailwind is allowed only in `src/components/ui/`; everything else uses the layer's components and CSS Modules (`<Name>.module.css` next to the component). Components added with `npx shadcn add` must be restyled with the design tokens before use.
+- Before building UI, check the component layer in `libs/shared` and its catalogue (`npm run catalogue`). Don't rebuild what the layer has; a missing variant or size goes into the layer component.
+- Tailwind is allowed only inside the component layer; everything else uses the layer's components and CSS Modules (`<Name>.module.css` next to the component). Components added with `npx shadcn add` must be restyled with the design tokens before use.
 - Don't restyle a layer component from outside: a CSS Module class on it competes with its Tailwind utilities.
 - The layer is shadcn on Base UI, not Radix: compose with the `render` prop (`<DropdownMenuTrigger render={<Button variant="ghost" />}>`), not `asChild`. Checkbox and radio menu items keep the menu open unless they get `closeOnClick`; `finalFocus` on `DropdownMenuContent` sets where focus goes when the menu closes.
 - A new or changed layer component or variant goes into the catalogue (texts under `catalogue.*` in both locales) and gets a test next to it.

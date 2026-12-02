@@ -1,19 +1,21 @@
 ---
 paths:
-  - "src/**/*.{tsx,css}"
+  - "**/*.{tsx,css}"
 ---
 
-# Gentics Workspace: Design Guidelines
+# Gentics GenAIx UI: Design-System
 
-Dieses Dokument beschreibt das Aussehen der Workspace-UI: Farben, Schrift, Abstände, Formen, Schatten, Icons, Bewegung, Zustände und Bausteine.
+Dieses Dokument beschreibt die gemeinsame Designsprache von Workspace UI und Design Studio: Farben, Schrift, Abstände, Formen, Schatten, Icons, Bewegung, Zustände und die Bausteine des gemeinsamen Komponenten-Layers. Die Werte der Tokens stehen als CSS Custom Properties in den globalen Styles von `libs/shared`; dieses Dokument sagt, wofür welcher Token da ist.
+
+Layout und Bausteine, die es nur in der Workspace UI gibt: `design-workspace.md` (§11, §12).
 
 ---
 
 ## 1. Grundregeln
 
-1. **Nur Tokens.** Jede Farbe, jeder Radius, Schatten, Abstand und jede Schriftgröße kommt aus diesem Dokument. Keine weiteren Hex- oder Alpha-Werte.
+1. **Nur Tokens.** Jede Farbe, jeder Radius, Schatten, jede Dauer und jede Schriftgröße kommt aus einem Token. Keine weiteren Hex- oder Alpha-Werte.
 2. **Fehlt ein Wert,** gilt der nächstliegende Token.
-3. **Beide Themes.** Jeder Baustein funktioniert in Hell und Dunkel. Farben laufen immer über Tokens; beim Theme-Wechsel ändert sich nur der Token-Block.
+3. **Beide Themes.** Jeder Baustein funktioniert in Hell und Dunkel. Farben laufen immer über Tokens; beim Theme-Wechsel ändert sich nur der Farbblock der Tokens.
 4. **Barrierefreiheit geht vor Branding** (WCAG 2.2 AA), mit zwei festgelegten Ausnahmen (§4.1, §4.2).
 
 ---
@@ -23,7 +25,7 @@ Dieses Dokument beschreibt das Aussehen der Workspace-UI: Farben, Schrift, Abst�
 - **Ruhiges Werkzeug, keine Marketing-Seite.** Das Interface wirkt wie eine IDE: feste Spalten, klare 1-px-Linien, dichte, aber luftige Listen. Die bunte Fläche ist die **Vorschau der Website**, nicht die Arbeitsoberfläche drumherum.
 - **Weiß trägt.** Arbeitsflächen, Chat, Panels, Karten und Formulare sind weiß (`--bg-surface`). Getönte Flächen (`--bg-subtle`) gibt es nur klein: Hover, Chips, Kopfzeilen von Chat-Karten, Fußleisten.
 - **Blau heißt: interaktiv.** Azure/Akzent markieren nur Aktion, Auswahl, Fokus und Verweise. Blau ist nie Dekoration und nie Fließtext.
-- **Hierarchie über Größe und Farbe, nicht über Gewicht.** Es gibt nur Regular 400 und Medium 500.
+- **Hierarchie über Größe und Farbe, nicht über Gewicht** (§5).
 - **Eins nach dem anderen.** Ein Schritt ist sichtbar, der Rest wartet. Keine Erklär- oder Hinweiszeilen unter Bausteinen: Labels und Zustände sprechen für sich.
 - **Bewegung ist kurz und hat eine Richtung.** Dinge steigen leicht auf oder erscheinen an Ort und Stelle. Nichts springt oder federt (Ausnahme: das Erfolgs-Häkchen).
 
@@ -33,34 +35,31 @@ Dieses Dokument beschreibt das Aussehen der Workspace-UI: Farben, Schrift, Abst�
 
 ### 3.1 Tokens
 
-Jede Farbe, die mit Transparenz gebraucht wird, hat eine `-rgb`-Variante (`rgba(var(--interactive-rgb), .10)`). Nur dieser Block wechselt zwischen den Themes.
+Jede Farbe, die mit Transparenz gebraucht wird, hat eine `-rgb`-Variante (`rgba(var(--interactive-rgb), .10)`). Nur der Farbblock wechselt zwischen den Themes.
 
-| Token | Hell | Dunkel | Rolle |
-|---|---|---|---|
-| `--fg-primary` | `#004C77` | `#ECEDEE` | Primärer Text, Überschriften, Werte, starke Labels |
-| `--fg-primary-rgb` | `0,76,119` | `152,157,162` | Basis für Linien, Scrollbar, Skeletons |
-| `--fg-secondary` | `#3E4850` | `#C7CACD` | Sekundärer Text, Beschreibungen, Tabellenköpfe |
-| `--fg-secondary-rgb` | `62,72,80` | `172,177,182` | Basis für Feldränder, Chevrons u. Ä. |
-| `--fg-muted` | `#697278` | `#979A9C` | Meta-Text, Zähler, Overlines, Platzhalter |
-| `--interactive` | `#029DDD` | `#45B4E8` | Aktiver Zustand, Fokus, Auswahlrahmen, Icon-Akzent, Links |
-| `--interactive-fill` | `#1AA4DE` | `#45B4E8` | Füllung primärer Buttons, Senden, Häkchen-Boxen |
-| `--interactive-rgb` | `2,157,221` | `69,180,232` | Basis aller blauen Hover-/Auswahl-Flächen |
-| `--bg-surface` | `#FFFFFF` | `#1B1D1F` | Panels, Karten, Chat-Karten, Popover, Inputs |
-| `--bg-canvas` | `#FFFFFF` | `#0F1112` | Fläche hinter Chat und Spalten |
-| `--bg-subtle` | `#F3F6F8` | `#0F1112` | Kleine Füllungen: Zeilen-Hover, Chips, Kopf-/Fußleisten |
-| `--bg-preview-stage` | `#EAF4FC` | `#0A0C0D` | Nur die Bühne hinter der Seiten-Vorschau |
-| `--bg-solid` | `#004C77` | `#2B2E31` | Eigene Chat-Nachricht, Toast, Auswahl-Leiste, Primär-Button auf dunklen Flächen |
-| `--agent-message-bg` | `#F2F8FD` | `= --bg-surface` | Hintergrund der Agent-Nachricht |
-| `--agent-message-border` | `rgba(interactive, .18)` | `= --border-subtle` | Rand der Agent-Nachricht |
-| `--border-subtle` | `rgba(fg-primary, .12)` | `rgba(fg-primary, .12)` | Standard-Trennlinie, Kartenrand |
-| `--border-strong` | `rgba(fg-primary, .20)` | `rgba(fg-primary, .20)` | Stärkerer Rand: Buttons, Popover, Composer |
-| `--border-field` | `rgba(fg-secondary, .40)` = `#B2B6B9` | `rgba(fg-secondary, .34)` = `#4C4F52` | Rand von Eingabefeldern |
-| `--shadow-tone-rgb` | `0,76,119` | `0,0,0` | Farbe aller Schatten und Backdrops |
-| `--error` / `--error-bg` | `#B3261E` / `#FDECEA` | `#F2B5B1` / `#331A18` | Fehler, blockierende Prüfung, Löschen |
-| `--warning` / `--warning-bg` | `#8A5A00` / `#FFF6E5` | `#EFC470` / `#2E2610` | Warnung, gesperrtes Element, neuer Tag-Typ |
-| `--success` / `--success-bg` | `#1B6B4A` / `#EAF6F0` | `#8AD6B2` / `#15291F` | Erfolg, bestandene Prüfung, geänderte Stelle |
-
-`color-scheme` wird pro Theme gesetzt (`light` / `dark`), damit native Formularfelder dem Theme folgen.
+| Token | Rolle |
+|---|---|
+| `--fg-primary` | Primärer Text, Überschriften, Werte, starke Labels |
+| `--fg-primary-rgb` | Basis für Linien, Scrollbar, Skeletons |
+| `--fg-secondary` | Sekundärer Text, Beschreibungen, Tabellenköpfe |
+| `--fg-secondary-rgb` | Basis für Feldränder, Chevrons u. Ä. |
+| `--fg-muted` | Meta-Text, Zähler, Overlines, Platzhalter |
+| `--interactive` | Aktiver Zustand, Fokus, Auswahlrahmen, Icon-Akzent, Links |
+| `--interactive-fill` | Füllung primärer Buttons, Senden, Häkchen-Boxen |
+| `--interactive-rgb` | Basis aller blauen Hover-/Auswahl-Flächen (§3.2) |
+| `--bg-surface` | Panels, Karten, Chat-Karten, Popover, Inputs |
+| `--bg-canvas` | Fläche hinter Chat und Spalten |
+| `--bg-subtle` | Kleine Füllungen: Zeilen-Hover, Chips, Kopf-/Fußleisten |
+| `--bg-preview-stage` | Nur die Bühne hinter der Seiten-Vorschau |
+| `--bg-solid` / `--fg-on-solid` | Dunkle Fläche und Text darauf: eigene Chat-Nachricht, Toast, Auswahl-Leiste, Primär-Button auf dunklen Flächen |
+| `--agent-message-bg` / `--agent-message-border` | Hintergrund und Rand der Agent-Nachricht |
+| `--border-subtle` | Standard-Trennlinie, Kartenrand |
+| `--border-strong` | Stärkerer Rand: Buttons, Popover, Composer |
+| `--border-field` | Rand von Eingabefeldern (§4.2) |
+| `--shadow-tone-rgb` | Farbe aller Schatten und Backdrops |
+| `--error` / `--error-bg` | Fehler, blockierende Prüfung, Löschen |
+| `--warning` / `--warning-bg` | Warnung, gesperrtes Element, neuer Tag-Typ |
+| `--success` / `--success-bg` | Erfolg, bestandene Prüfung, geänderte Stelle |
 
 ### 3.2 Blaue Zustandsflächen (Alpha von `--interactive-rgb` auf `--bg-surface`)
 
@@ -88,24 +87,7 @@ Zeilen-Hover in Listen (Sessions, Tabellen, Auswahllisten) nutzt `--bg-subtle` s
 
 ## 4. Kontrast
 
-Berechnet nach der WCAG-2.x-Formel (relative Luminanz); transparente Farben auf ihren Hintergrund gemischt. Schwellen nach WCAG 2.2 AA: **1.4.3** Text ≥ 4.5:1 (große Schrift ≥ 3:1; groß heißt ≥ 24 px regulär oder ≥ 18,66 px fett, Medium 500 zählt nicht als fett); **1.4.11** UI-Grenzen und Fokus ≥ 3:1.
-
-| Paar | Hell | Dunkel | AA erfüllt |
-|---|---|---|---|
-| `--fg-primary` auf `--bg-surface` | 9.13 | 14.42 | ja |
-| `--fg-primary` auf `--bg-subtle` / `--agent-message-bg` | 8.41 / 8.53 | — | ja |
-| `--fg-secondary` auf `--bg-surface` | 9.34 | 10.27 | ja |
-| `--fg-muted` auf `--bg-surface` | 4.91 | 5.97 | ja |
-| `--fg-muted` auf `--bg-subtle` / `--agent-message-bg` | 4.52 / 4.59 | 6.69 (`--bg-canvas`) | ja |
-| Weiß auf `--bg-solid` | 9.13 | 13.66 | ja |
-| `--error` auf `--error-bg` | 5.72 | 9.23 | ja |
-| `--warning` auf `--warning-bg` | 5.52 | 9.14 | ja |
-| `--success` auf `--success-bg` | 5.83 | 9.02 | ja |
-| `--interactive` (Fokusring) auf `--bg-surface` | 3.06 | 7.20 | ja (UI ≥ 3) |
-| Weiß auf `--interactive-fill` (primärer Button) | 2.83 | 2.35 | nein, Ausnahme §4.1 |
-| Weiß auf `--interactive` (Button-Hover) | 3.06 | 2.35 | nein, Ausnahme §4.1 |
-| `--interactive` als Textfarbe (Links) | 3.06 | 7.20 | hell nein, Ausnahme §4.1 |
-| `--border-field` auf `--bg-surface` | 2.04 | 2.05 | nein, Ausnahme §4.2 |
+Schwellen nach WCAG 2.2 AA: **1.4.3** Text ≥ 4.5:1 (große Schrift ≥ 3:1; groß heißt ≥ 24 px regulär oder ≥ 18,66 px fett, Medium 500 zählt nicht als fett); **1.4.11** UI-Grenzen und Fokus ≥ 3:1. Die Text- und Flächen-Paare der Tokens erfüllen das; Ausnahmen gibt es nur in §4.1 und §4.2.
 
 **Meta-Text:** Informationstragender Text ist nie heller als `--fg-muted`. Ausgenommen sind deaktivierte Elemente und reine Deko-Icons.
 
@@ -129,26 +111,24 @@ Der Ruhe-Rand von Inputs, Selects und Textareas (`--border-field`) liegt bei ≈
 
 ## 5. Typografie
 
-- **Schrift:** `'TWK Everett', system-ui, -apple-system, sans-serif`.
-- **Mono:** `ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace`. Nur für Code, IDs, Dateinamen.
-- **Nur zwei Gewichte:** 400 für Text, Daten und Meta; 500 für Überschriften, Buttons, Labels, Namen in Listen, aktive Tabs. **Nie 600/700** in der Workspace-UI.
-- **Grundwert:** 13 px, Zeilenhöhe 1.45, `-webkit-font-smoothing: antialiased`.
+- **Schrift:** `--font-sans`. **Mono:** `--font-mono`, nur für Code, IDs, Dateinamen.
+- **Nur zwei Gewichte:** 400 für Text, Daten und Meta; 500 für Überschriften, Buttons, Labels, Namen in Listen, aktive Tabs.
 - **Zahlen** in Tabellen, Zählern, KPIs und Zeitangaben: `font-variant-numeric: tabular-nums`.
 
 ### 5.1 Größen
 
-| Token | Größe | Gewicht | Farbe | Einsatz |
-|---|---|---|---|---|
-| `--font-size-overline` | 10 px, `uppercase`, Laufweite `.07em`–`.08em` | 500 | `--fg-muted` | Abschnitts-Köpfe, Kopf von Chat-Karten (dort `--fg-primary`), Tabellenköpfe, Feld-Keys |
-| `--font-size-xs` | 11 px | 400 | `--fg-muted` | Meta, Zeitangaben, Zähler, Status in der Kopfzeile |
-| `--font-size-sm` | 12 px | 400/500 | `--fg-secondary` | Sekundärtext, kleine Buttons, Tabellen, Chips |
-| `--font-size-base` | 13 px | 400/500 | `--fg-primary` | Fließtext, Buttons, Listennamen, Inputs, Panel-Titel |
-| `--font-size-md` | 14 px | 500 | `--fg-primary` | Titel von Dialog und Drawer, Hervorhebung auf der Review-Seite |
-| `--font-size-lg` | 17 px | 400 | `--fg-primary` | Eingabe auf dem Dashboard |
-| `--font-size-xl` | 23 px, Laufweite `-.01em` | 500 | `--fg-muted` | Begrüßung auf dem Dashboard; KPI-Wert in `--fg-primary` |
-| `--font-size-2xl` | 30 px, Laufweite `-.015em` | 500 | `--fg-primary` | Erfolgs-Überschrift nach dem Veröffentlichen |
+| Token | Gewicht | Farbe | Einsatz |
+|---|---|---|---|
+| `--font-size-overline` | 500 | `--fg-muted` | `uppercase`, Laufweite `.07em`–`.08em`: Abschnitts-Köpfe, Kopf von Chat-Karten (dort `--fg-primary`), Tabellenköpfe, Feld-Keys |
+| `--font-size-xs` | 400 | `--fg-muted` | Meta, Zeitangaben, Zähler, Status in der Kopfzeile |
+| `--font-size-sm` | 400/500 | `--fg-secondary` | Sekundärtext, kleine Buttons, Tabellen, Chips |
+| `--font-size-base` | 400/500 | `--fg-primary` | Fließtext, Buttons, Listennamen, Inputs, Panel-Titel |
+| `--font-size-md` | 500 | `--fg-primary` | Titel von Dialog und Drawer, Hervorhebung auf der Review-Seite |
+| `--font-size-lg` | 400 | `--fg-primary` | Eingabe auf dem Dashboard |
+| `--font-size-xl` | 500 | `--fg-muted` | Laufweite `-.01em`: Begrüßung auf dem Dashboard; KPI-Wert in `--fg-primary` |
+| `--font-size-2xl` | 500 | `--fg-primary` | Laufweite `-.015em`: Erfolgs-Überschrift nach dem Veröffentlichen |
 
-Badges: 10 px, 500, `uppercase`, Laufweite `.06em`. Beschriftungen von Formularfeldern: 12 px, 500, `--fg-primary`, über dem Feld.
+Badges: `--font-size-overline`, 500, `uppercase`, Laufweite `.06em`. Beschriftungen von Formularfeldern: `--font-size-sm`, 500, `--fg-primary`, über dem Feld.
 
 ---
 
@@ -156,18 +136,16 @@ Badges: 10 px, 500, `uppercase`, Laufweite `.06em`. Beschriftungen von Formularf
 
 ### 6.1 Radius
 
-| Token | Wert | Einsatz |
-|---|---|---|
-| `--corner-xs` | 4 px | Checkbox, `kbd`, Mini-Schließen-Buttons, Textmarkierungen, Element-Labels |
-| `--corner-sm` | 6 px | Badges, `@`-Tokens, Status-Chips |
-| `--corner-md` | 8 px | Kleine Buttons, Icon-Buttons, Inputs, Selects, Menü- und Popover-Einträge, Tabs |
-| `--corner-lg` | 10 px | Buttons, Listenzeilen, Prüfzeilen, Anhänge, KPI-Kacheln, Toast |
-| `--corner-xl` | 12 px | Chat-Karten (Parts), Popover, Menüs, schwebende Leisten, Vorschau-Seite |
-| `--corner-2xl` | 14 px | Karten, Chat-Blasen, Composer |
-| `--corner-3xl` | 16 px | Modale Dialoge |
-| `--corner-full` | 999 px | Avatare, Pills, Icon-Chips, Schritt-Nummern |
-
-Chat-Blasen haben eine „Ecke“ zum Absender: Agent unten links 5 px, eigene Nachricht unten rechts 5 px. Mobile-Rahmen der Vorschau: 22 px.
+| Token | Einsatz |
+|---|---|
+| `--corner-xs` | Checkbox, `kbd`, Mini-Schließen-Buttons, Textmarkierungen, Element-Labels |
+| `--corner-sm` | Badges, `@`-Tokens, Status-Chips |
+| `--corner-md` | Kleine Buttons, Icon-Buttons, Inputs, Selects, Menü- und Popover-Einträge, Tabs |
+| `--corner-lg` | Buttons, Listenzeilen, Prüfzeilen, Anhänge, KPI-Kacheln, Toast |
+| `--corner-xl` | Chat-Karten (Parts), Popover, Menüs, schwebende Leisten, Vorschau-Seite |
+| `--corner-2xl` | Karten, Chat-Blasen, Composer |
+| `--corner-3xl` | Modale Dialoge |
+| `--corner-full` | Avatare, Pills, Icon-Chips, Schritt-Nummern |
 
 ### 6.2 Linien
 
@@ -175,18 +153,18 @@ Chat-Blasen haben eine „Ecke“ zum Absender: Agent unten links 5 px, eigene N
 - `--border-strong` für Ränder, die ein Bedienelement umreißen (Buttons, Composer, Popover, Dialog).
 - Splitter: Trefferfläche 9 px, sichtbar 1 px `--border-subtle`; bei Hover/Ziehen 2 px `--interactive` plus Griff (4 × 30 px → 46 px, Farbe von `rgba(fg-primary,.22)` zu `--interactive`).
 
-### 6.3 Schatten (Farbe immer `rgba(var(--shadow-tone-rgb), a)`)
+### 6.3 Schatten
 
-Standard ist **flach**. Schatten bekommt nur, was über dem Inhalt schwebt.
+Standard ist **flach**. Schatten bekommt nur, was über dem Inhalt schwebt. Abweichende Werte in Klammern sind Varianten des Tokens; ihre Farbe ist immer `rgba(var(--shadow-tone-rgb), a)`.
 
-| Token | Wert | Einsatz |
-|---|---|---|
-| `--elevation-1` | `0 1px 2px .06` | Composer in Ruhe, Vorschau-Seite (`0 1px 3px .07`), aktiver Segment-Knopf (`.10`) |
-| `--elevation-float` | `0 6px 22px .13, 0 1px 2px .08` | Schwebender Composer; Release-Leiste `0 4px 16px .10` |
-| `--elevation-pop` | `0 12px 34px .18` | Popover, Menüs, Hover-Karte (`.20`), Element-Menü (`0 14px 38px .22`) |
-| `--elevation-sheet` | `0 18px 40px .18` | Seiten-Einstellungen, die über die Vorschau fallen |
-| `--elevation-modal` | `0 18px 60px .28` | Modale Dialoge; Drawer `0 0 40px .22` |
-| `--elevation-toast` | `0 12px 32px .32` | Toast, Auswahl-Leiste (`0 8px 22px .30`) |
+| Token | Einsatz |
+|---|---|
+| `--elevation-1` | Composer in Ruhe, Vorschau-Seite (`0 1px 3px .07`), aktiver Segment-Knopf (`.10`) |
+| `--elevation-float` | Schwebender Composer; Release-Leiste `0 4px 16px .10` |
+| `--elevation-pop` | Popover, Menüs, Hover-Karte (`.20`), Element-Menü (`0 14px 38px .22`) |
+| `--elevation-sheet` | Seiten-Einstellungen, die über die Vorschau fallen |
+| `--elevation-modal` | Modale Dialoge; Drawer `0 0 40px .22` |
+| `--elevation-toast` | Toast, Auswahl-Leiste (`0 8px 22px .30`) |
 
 Hintergrund hinter Drawer/Dialog: `rgba(var(--shadow-tone-rgb), .28)`.
 
@@ -217,15 +195,15 @@ Die Oberfläche ist **kompakt**. Skala in px: `2 · 4 · 6 · 8 · 10 · 12 · 1
 |---|---|
 | **Fokus (Tastatur)** | Jedes interaktive Element: `box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--interactive)` bei `:focus-visible`. |
 | **Fokus (Textfeld)** | Rand `--interactive` + Halo `0 0 0 3px rgba(interactive,.16)` statt Ring. |
-| **Hover** | Siehe §3.2. Übergang 120–140 ms auf `background`, `color`, `border-color`, `opacity`. |
-| **Gedrückt (Button)** | Solange der Button gedrückt wird (`:active`): Skalierung `--press-scale` (`.97`), Übergang 120–140 ms (§10). Sekundär und Ghost zusätzlich Fläche `rgba(interactive,.14)` (§3.2). Nicht bei deaktivierten Buttons. |
+| **Hover** | Siehe §3.2. Übergang `--duration-state` auf `background`, `color`, `border-color`, `opacity`. |
+| **Gedrückt (Button)** | Solange der Button gedrückt wird (`:active`): Skalierung `--press-scale`, Übergang `--duration-state` (§10). Sekundär und Ghost zusätzlich Fläche `rgba(interactive,.14)` (§3.2). Nicht bei deaktivierten Buttons. |
 | **Ausgewählt** | `rgba(interactive,.09)` + Rand `rgba(interactive,.26)`; bei Kacheln 2 px `--interactive` + Häkchen-Badge. |
 | **Deaktiviert** | `opacity: .42`, `cursor: not-allowed`, kein Hover. |
 | **Nur lesen** | Fläche `--bg-subtle`, Text `--fg-secondary`, Rand `--border-subtle` (bei Eigenschafts-Feldern gestrichelt). |
 | **Ungültig** | Siehe §3.3. |
-| **Lädt** | Skeleton: Verlauf `rgba(fg-primary,.05 → .11 → .05)`, 200 % breit, 1.1 s linear endlos. „Denkt“: drei 5-px-Punkte in `--interactive-fill`, 1 s, versetzt um 0.14 s, 3 px Hub. Streaming: kein Cursor, der Text wächst an Ort und Stelle (Entscheidung GPU-2725). |
+| **Lädt** | Skeleton: Verlauf `rgba(fg-primary,.05 → .11 → .05)`, 200 % breit, `--duration-skeleton` linear endlos. „Denkt“: drei 5-px-Punkte in `--interactive-fill`, 1 s, versetzt um 0.14 s, 3 px Hub. Streaming: kein Cursor, der Text wächst an Ort und Stelle (Entscheidung GPU-2725). |
 | **Leer** | Zentrierter Text 12–13 px in `--fg-muted`, 26 px oben/unten. Keine Illustration. |
-| **Aufmerksamkeit** | Puls-Ring `0 → 12px`, `rgba(interactive,.45 → 0)`, 1 s, höchstens 2-mal. |
+| **Aufmerksamkeit** | Puls-Ring `0 → 12px`, `rgba(interactive,.45 → 0)`, `--duration-attention`, höchstens 2-mal. |
 
 ---
 
@@ -279,30 +257,25 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 
 ## 10. Bewegung
 
-- **Kurve:** `cubic-bezier(.2, .8, .2, 1)` für alles, was erscheint oder sich bewegt.
-- **Dauer:** Zustandswechsel 120–140 ms · Popover/Menü 160 ms · Nachricht/Karte 240–260 ms · Dashboard-Einstieg 340 ms, gestaffelt um je 30–40 ms · Vorschau-Spalte ein-/ausfahren 420 ms.
+- **Kurve:** `--easing` für alles, was erscheint oder sich bewegt.
+- **Dauer:** Zustandswechsel `--duration-state` · Popover/Menü `--duration-popover` · Nachricht/Karte `--duration-card` · Dashboard-Einstieg 340 ms, gestaffelt um je 30–40 ms · Vorschau-Spalte ein-/ausfahren 420 ms.
 - **Muster:** `rise` (7 px nach oben + einblenden) für Nachrichten und Listen, `pop` (5 px + Skalierung .985) für Popover und Karten, `drop` (−8 px) für Sheets, die von oben fallen, und Toasts. Drawer: 24 px von links.
-- **Drücken:** Buttons skalieren beim Drücken auf `.97` (`--press-scale`) und beim Loslassen zurück, 120–140 ms mit der Kurve oben. Kein Federn.
-- **Erfolg:** Häkchen-Marke skaliert von .6 auf 1 (`cubic-bezier(.2,1.4,.4,1)`, 500 ms). Die einzige federnde Bewegung.
+- **Drücken:** Buttons skalieren beim Drücken auf `--press-scale` und beim Loslassen zurück, `--duration-state` mit `--easing`. Kein Federn.
+- **Erfolg:** Häkchen-Marke skaliert von .6 auf 1 (`--easing-success`, `--duration-success`). Die einzige federnde Bewegung.
 - **`prefers-reduced-motion: reduce`:** alle Animationen und Übergänge auf praktisch 0 ms.
 
 ---
 
 ## 11. Layout-Muster
 
-- **Shell:** Topbar (48 px, `--bg-surface`, Linie unten) → Arbeitsfläche mit festen Höhen. Nur ausgewiesene Zonen scrollen, nie die ganze Seite.
-- **Drei Spalten mit Splittern:** Sessions (292 px) · Chat (mind. 320 px, flexibel) · Vorschau (46 %). Unter 1180 px: 228 px / 280 px / 42 %. Unter 900 px: 200 px / 240 px / 40 %. Spalten werden schmaler, aber nie zum Overlay.
-- **Vorschau erst bei Bedarf:** Bis die Seite angefasst wird, bleibt die Vorschau-Spalte weg und der Chat hat die volle Breite (Inhalt max. 760 px, zentriert).
-- **Chat:** Nachrichten max. 740 px breit. Agent links, eigene Nachricht rechts. Der Composer schwebt unten über dem Verlauf, mit Verlauf zu `--bg-canvas` dahinter; die Release-Leiste sitzt direkt darüber.
-- **Dashboard:** eine Eingabe, sonst nichts. Oben verankert (Abstand oben `min(28vh, 280px)`), max. 660 px breit. Die Eingabe hat **keinen Kasten**: Text auf der Fläche, beim Fokus eine weiche Fläche `rgba(interactive,.07)`. Offene To-dos ab 1360 px als Karte oben rechts (330 px), darunter in der Spalte.
-- **Review:** links die Vorschau (flexibel, auf `--bg-preview-stage`), rechts ein Panel mit 400 px (340 px unter 1180 px) mit Checkliste und Veröffentlichen-Aktionen unten.
-- **Vorschau-Bühne:** Die Seite liegt als weißes Blatt (`--bg-surface`, Rand `rgba(fg-primary,.15)`, `--corner-xl`, `--elevation-1`) auf `--bg-preview-stage`, 12 px Rand. Mobil: 390 px breit, 6-px-Rahmen `rgba(fg-primary,.34)`, Radius 22 px.
+- Nur ausgewiesene Zonen scrollen, nie die ganze Seite.
 - **Overlays:** Drawer links 380 px · Dialog max. 720 × 600 px · Popover 350–410 px · Toast oben rechts, max. 520 px.
-- **Kundenseite in der Vorschau:** hat eigene Stile (u. a. Gewicht 600, Verläufe). Diese gelten **nicht** für die Workspace-UI.
+- **Kundenseite in der Vorschau:** hat eigene Stile (u. a. Gewicht 600, Verläufe). Diese gelten **nicht** für die UI.
+- Layout der Workspace UI (Shell, Spalten, Chat, Dashboard, Review, Vorschau-Bühne): `design-workspace.md` §11.
 
 ---
 
-## 12. Bausteine
+## 12. Bausteine (gemeinsamer Komponenten-Layer)
 
 **Buttons**
 - *Primär:* Fläche `--interactive-fill`, Text weiß, Rand gleich Fläche; Hover `--interactive` (§4.1).
@@ -312,31 +285,15 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 - *Auf dunklen Flächen* (Hover-Karte, Toast): Primär = `--bg-solid` mit weißem Text; Toast-Aktion `rgba(255,255,255,.14)`, Hover `.26`.
 - Alle: Gewicht 500, `--corner-lg` (klein `--corner-md`), Icon links.
 
-**Senden / Mikrofon:** 30 px mit `--corner-md`, auf dem Dashboard 34 px mit `--corner-lg`. Senden: `--interactive-fill`, weißes Pfeil-Icon. Mikrofon: Rand `--border-strong`; beim Zuhören Fläche `--interactive` + Puls, daneben Wellen-Balken (3 px, `--interactive`) und Zeit in `tabular-nums`.
-
 **Eingabefelder:** Fläche `--bg-surface`, Rand `--border-field`, `--corner-md`, 32 px hoch, Label darüber. Select mit eigenem Chevron (zwei 5-px-Dreiecke), kein natives Aussehen. Textarea vertikal skalierbar.
 
 **Checkbox / Radio:** 16–18 px, Rand 1.5 px `--border-strong` (bzw. `rgba(fg-secondary,.45)`), `--corner-xs`. An: Fläche `--interactive-fill`/`--interactive`, weißes Häkchen. Radio an: 4-px-Ring `--interactive`.
 
-**Badge:** 10 px, `uppercase`, `--corner-sm`, 2 × 8 px. Standard `rgba(interactive,.12)` + `--fg-primary`; Status-Varianten siehe §3.3; „flat“ ohne Fläche in `--fg-muted`.
-
-**`@`-Token / Referenz:** `rgba(interactive,.13)`, Rand `rgba(interactive,.30)`, `--corner-sm`, 12 px, 500, Icon 13 px `--interactive`, max. 270 px mit Auslassungspunkten. **Verbatim** = gleicher Token mit **gestricheltem** Rand; Verbatim-Textstelle: `rgba(interactive,.14)` + 1-px-Unterstrich `--interactive`. Verbatim-Block in Nachrichten: `rgba(interactive,.11)`, 2 px linke Kante `--interactive`, rechts `--corner-md`.
-
-**Chat-Blasen:** Agent: `--agent-message-bg`, Rand `--agent-message-border`, `--corner-2xl`, Ecke unten links 5 px. Eigene: `--bg-solid`, weißer Text, Ecke unten rechts 5 px; Tokens darin `rgba(255,255,255,.20)`. Absender-Zeile: Overline in `--fg-muted`. Avatar 26 px rund.
-
-**Chat-Karte (Part):** `--bg-surface`, Rand `--border-subtle`, `--corner-xl`. Kopf: `--bg-subtle`, Overline in `--fg-primary`, Icon `--interactive`, Linie darunter. Fuß: Linie oben, Beschriftung links in `--fg-muted`, Aktionen rechts. Gilt für Baumansicht, Auswahlliste, Eigenschaften, Bildraster, Tabelle, Plan, Checkliste.
+**Badge:** `--font-size-overline`, `uppercase`, `--corner-sm`, 2 × 8 px. Standard `rgba(interactive,.12)` + `--fg-primary`; Status-Varianten siehe §3.3; „flat“ ohne Fläche in `--fg-muted`.
 
 **Listenzeile:** `--corner-lg`, Name 13 px/500 mit Auslassungspunkten, Meta 11 px `--fg-muted`. Hover `--bg-subtle`; aktuell = Ausgewählt-Stil (§8). Löschen-Knopf erscheint bei Hover/Fokus, Hover `--error-bg`/`--error`.
 
 **Tabelle:** 12 px; Kopf als Overline mit Linie `--border-strong`; Zeilen 6 × 8 px mit Linie `--border-subtle`; Zahlen `tabular-nums` in `--fg-secondary`. Status-Punkt 7 px (ok / warn / offline = `rgba(fg-secondary,.40)`).
-
-**Bildraster:** 3 Spalten, 8 px Abstand, Kacheln 16:10, `--corner-lg`. Ausgewählt: 2 px `--interactive` + runder Häkchen-Badge oben rechts. Gesperrt: entsättigt + Schloss-Badge. Upload-Kachel: gestrichelt `--border-strong` auf `--bg-subtle`.
-
-**Plan-Schritte:** Nummer 18 px rund in `rgba(interactive,.13)`; erledigt `--success-bg`/`--success`; läuft `--interactive-fill` + Puls. Bearbeiten direkt in der Zeile (Rand `--border-strong`, Fokus wie Textfeld).
-
-**Checkliste / Guidelines:** Pro Guideline eine Gruppe (`--border-subtle`, `--corner-xl`) mit Kopf (Name 500, Status rechts in Statusfarbe). Punkte mit Status-Icon; nicht erfüllte Punkte in `--fg-primary`/500 mit Lösungs-Button rechts; erfüllte Punkte zusammenklappbar.
-
-**KPI-Kachel:** Rand `--border-subtle`, `--corner-lg`, Wert 23 px/500 `tabular-nums`, Label 11 px `--fg-muted`.
 
 **Tabs / Segmente:** Tab: 12 px, `--corner-md`, aktiv `rgba(interactive,.12)` + Rand `.28` + 500. Segment-Umschalter: Spur `--bg-subtle`, aktives Segment `--bg-surface` + `--elevation-1`.
 
@@ -347,9 +304,7 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 **Toast:** `--bg-solid`, weißer Text, `--corner-lg`, `--elevation-toast`, Icon `#7FC7EA` (4.90:1 auf `--bg-solid` hell), optional eine Aktion (z. B. „Undo“). Höchstens 3 gleichzeitig; ältere erscheinen wieder, sobald ein neuerer geschlossen wird.
 **Fehler-Toast:** Fläche `--error-bg`, Rand `rgba(error,.30)` plus **3 px** linke Kante in `--error` (wie die Prüfzeile mit Fehler, §3.3), `--corner-lg`, `--elevation-toast`. Icon `circle-alert` und Titel (500) in `--error`, Detail 12 px in `--fg-secondary`. Schließen in `--error`, Hover `rgba(error,.10)`; Aktion wie der Gefahr-Button. Bleibt stehen, bis er geschlossen wird.
 
-**Elemente in der Vorschau:** Hover 1.5 px gestrichelt `rgba(interactive,.55)`, Abstand 2 px (nur das innerste Element). Ausgewählt 2 px `--interactive`. Ziel des Chats 2 px `--interactive` + Halo `6px rgba(interactive,.12)`. Geändert: Fläche `rgba(success,.07)` (Buttons: Ring `3px rgba(success,.28)`). Fehler 2 px `--error`. Wird bearbeitet 2 px `--interactive-fill`. Gesperrt: Hover-Rahmen in `rgba(warning,.55)`. Läuft: Skeleton über dem Element. Element-Label: 10 px, 500, Fläche `--fg-primary`, Text `--bg-surface`, `--corner-xs`, oben links. Nicht betroffene Teile im Fokus-Modus: Deckkraft .24, Sättigung .3.
-
-**Erfolg nach dem Veröffentlichen:** Marke 72 px, Radius 24 px, `--success-bg`/`--success`, Ring `8px rgba(success,.06)`; Überschrift `--font-size-2xl`; darunter die Eingabe für eine neue Session.
+Bausteine, die es nur in der Workspace UI gibt (Senden/Mikrofon, `@`-Token, Chat, Plan, Vorschau, Erfolg): `design-workspace.md` §12.
 
 ---
 
@@ -366,10 +321,10 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 
 - **Nie** Fließtext oder große Textblöcke in Azure oder Akzent.
 - **Nie** Blau auf Blau mit wenig Kontrast (z. B. `--interactive` auf `--bg-preview-stage`).
-- **Nie** Gewicht 600 oder 700 in der Workspace-UI.
+- **Nie** Gewicht 600 oder 700 in der UI.
 - **Nie** Fokus ausblenden, ohne ihn zu ersetzen.
 - **Nie** informationstragenden Text heller als `--fg-muted`.
 - **Nie** Status nur über Farbe.
 - **Nie** große getönte Flächen als Hintergrund der Arbeitsbereiche; `--bg-subtle` nur klein, `--bg-preview-stage` nur hinter der Vorschau.
 - **Nie** Schatten zur Trennung von Zonen; Schatten nur für schwebende Ebenen.
-- **Nie** Farben, Radien oder Schatten außerhalb dieses Dokuments.
+- **Nie** Farben, Radien oder Schatten außerhalb der Tokens.

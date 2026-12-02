@@ -1,5 +1,6 @@
 import { keepPreviousData, type QueryClient, skipToken, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { applyPlan, type EditPlan, type RefusalReason } from '@/helper/cmsEditable/cmsEditable';
 import { errorMessageKey } from '@/helper/errorMapper/errorMapper';
 import { type Guideline, guidelineFromFile, guidelinePath, GUIDELINES_DIR, sortGuidelines } from '@/helper/guidelines/guidelines';
 import {
@@ -8,6 +9,8 @@ import {
     type CmsItemType,
     type CmsNode,
     isCmsFeatureActive,
+    listCmsAssignableGroups,
+    listCmsExternalFormTypes,
     listCmsFolders,
     listCmsLanguages,
     listCmsNodePackages,
@@ -18,7 +21,9 @@ import {
     loadCmsMasterNodeId,
     loadCmsPackageInternalFile,
     loadCmsPage,
+    loadCmsPageTags,
     saveCmsPackageInternalFile,
+    saveCmsPageTag,
     searchCmsItems,
 } from '@/services/cmsApiService/cmsApiService';
 import { HttpError } from '@/services/httpService/httpService';
@@ -34,6 +39,8 @@ export const cmsKeys = {
     folderLevel: (nodeId: number, folderId: number) => ['cms', 'nodes', nodeId, 'folders', folderId] as const,
     folderSearch: (nodeId: number, folderId: number, query: string) => ['cms', 'nodes', nodeId, 'folder-search', folderId, query] as const,
     images: (node: CmsNode | undefined, query: string) => ['cms', 'nodes', node?.id, 'images', query] as const,
+    forms: (node: CmsNode | undefined, query: string) => ['cms', 'nodes', node?.id, 'forms', query] as const,
+    externalFormTypes: (nodeId: number) => ['cms', 'nodes', nodeId, 'form-types', 'external'] as const,
     folderPages: (node: CmsNode | undefined, folderId: number | undefined) => ['cms', 'nodes', node?.id, 'folder-pages', folderId] as const,
     page: (id: number, nodeId: number | undefined) => ['cms', 'pages', id, nodeId] as const,
     publishPermission: (id: number, nodeId: number | undefined) => ['cms', 'pages', id, nodeId, 'perm', 'publish'] as const,
@@ -42,6 +49,11 @@ export const cmsKeys = {
     guidelines: (nodeId: number) => ['cms', 'nodes', nodeId, 'guidelines'] as const,
     folderNode: (folderId: number) => ['cms', 'folders', folderId, 'node'] as const,
     packageFile: (packageName: string, path: string) => ['cms', 'packages', packageName, 'files-internal', path] as const,
+    tasks: () => ['cms', 'tasks'] as const,
+    // Under the tasks, so reading the tasks again also counts again.
+    brokenLinkPages: () => [...cmsKeys.tasks(), 'broken-link-pages'] as const,
+    users: () => ['cms', 'users'] as const,
+    assignableGroups: () => ['cms', 'groups', 'assignable'] as const,
 };
 
 /**
@@ -52,9 +64,12 @@ export function useCmsFeature(name: string) {
     return useQuery({ queryKey: cmsKeys.feature(name), queryFn: () => isCmsFeatureActive(name), staleTime: 5 * 60 * 1000, retry: false });
 }
 
-/** The CMS nodes the user can see (`listCmsNodes`); they rarely change, so 5 minutes fresh. */
-export function useCmsNodes() {
-    return useQuery({ queryKey: cmsKeys.nodes(), queryFn: listCmsNodes, staleTime: 5 * 60 * 1000 });
+/**
+ * The CMS nodes the user can see (`listCmsNodes`); they rarely change, so 5 minutes fresh. With `enabled: false`
+ * nothing is requested (e.g. an image picker without a node).
+ */
+export function useCmsNodes({ enabled = true }: { enabled?: boolean } = {}) {
+    return useQuery({ queryKey: cmsKeys.nodes(), queryFn: listCmsNodes, staleTime: 5 * 60 * 1000, enabled });
 }
 
 /**
@@ -74,6 +89,29 @@ export function useCmsLanguages(nodeIds: number[]) {
                 .filter((language, index, all) => all.findIndex(({ code }) => code === language.code) === index),
             isPending: results.some((result) => result.isPending),
         }),
+    });
+}
+
+/**
+ * Whether a form is external, by the external form types of the nodes `nodeIds` (`listCmsExternalFormTypes`); like the
+ * nodes, 5 minutes fresh. `isExternal(nodeId, formType)` is `false` while a node's types are not known or could not be
+ * loaded: the mark is informational (contract `ContextReference.external`), a write to an external form is refused by
+ * the CMS whatever the UI says.
+ */
+export function useCmsExternalFormTypes(nodeIds: number[]) {
+    return useQueries({
+        queries: nodeIds.map((nodeId) => ({
+            queryKey: cmsKeys.externalFormTypes(nodeId),
+            queryFn: ({ signal }: { signal: AbortSignal }) => listCmsExternalFormTypes(nodeId, signal),
+            staleTime: 5 * 60 * 1000,
+        })),
+        combine: (results) => {
+            const byNode = new Map(nodeIds.map((nodeId, index) => [nodeId, results[index]?.data] as const));
+
+            return {
+                isExternal: (nodeId: number, formType: string | undefined) => formType !== undefined && byNode.get(nodeId)?.has(formType) === true,
+            };
+        },
     });
 }
 
@@ -186,6 +224,17 @@ export function useCmsImages(node: CmsNode | undefined, query: string) {
 }
 
 /**
+ * The forms in `node` that match `query` (`searchCmsItems`, forms only); an empty query lists all of the node's forms,
+ * also those below its root folder (`recursive`), as `useCmsImages` does. Off while there is no node.
+ */
+export function useCmsForms(node: CmsNode | undefined, query: string) {
+    return useQuery({
+        queryKey: cmsKeys.forms(node, query),
+        queryFn: node ? ({ signal }) => searchCmsItems(node, 'form', query, { recursive: true, signal }) : skipToken,
+    });
+}
+
+/**
  * The pages directly in the folder `folderId` of `node` (`searchCmsItems` with that folder, pages only,
  * not recursive). Off while the node or the folder is not known.
  */
@@ -201,6 +250,45 @@ export function useCmsPage(id: number, nodeId: number | undefined) {
     return useQuery({
         queryKey: cmsKeys.page(id, nodeId),
         queryFn: ({ signal }) => loadCmsPage(id, nodeId, signal),
+    });
+}
+
+/** How a direct edit ended: saved in the CMS, nothing to save, or why it could not be saved. */
+export type CmsEditResult = 'saved' | 'unchanged' | { refused: RefusalReason };
+
+/**
+ * Saves an edit made in the preview directly in the CMS, without GenAIx: loads the page's tags as the CMS
+ * has them now (`loadCmsPageTags`), applies the edit's plan to them (`applyPlan`) and saves the one tag
+ * it changes (`saveCmsPageTag`). A refused plan loads nothing; an unchanged value saves nothing. A failed
+ * request is the mutation's error and shows an error notification naming the CMS's reason.
+ */
+export function useSaveCmsEdit() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({ pageId, nodeId, plan }: { pageId: number; nodeId: number | undefined; plan: EditPlan }): Promise<CmsEditResult> => {
+            if (plan.kind === 'refused') {
+                return { refused: plan.reason };
+            }
+
+            const result = applyPlan(await loadCmsPageTags(pageId, nodeId), plan);
+
+            if ('tag' in result) {
+                await saveCmsPageTag(pageId, result.tag);
+
+                return 'saved';
+            }
+
+            return 'unchanged' in result ? 'unchanged' : result;
+        },
+        onSuccess: (result, { pageId, nodeId }) => {
+            if (result === 'saved') {
+                void queryClient.invalidateQueries({ queryKey: cmsKeys.page(pageId, nodeId) });
+            }
+        },
+        onError: (error) => {
+            useErrorNotificationStore.getState().addError({ messageKey: 'preview.save.failed', detailKey: errorMessageKey(error) });
+        },
     });
 }
 
@@ -317,4 +405,9 @@ export function useSaveCmsGuideline() {
         },
         retry: false,
     });
+}
+
+/** The groups the user may add users to (`listCmsAssignableGroups`); not retried, since it fails without permission. */
+export function useCmsAssignableGroups(enabled: boolean) {
+    return useQuery({ queryKey: cmsKeys.assignableGroups(), queryFn: ({ signal }) => listCmsAssignableGroups(signal), enabled, retry: false });
 }

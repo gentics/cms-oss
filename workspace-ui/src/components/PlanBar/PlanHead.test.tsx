@@ -17,7 +17,6 @@ vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
 
 const SESSION = 's-1';
 const TRANSITIONS = `/rest/proxy/genaix/sessions/${SESSION}/plans/pl-1/transitions`;
-const FILE_URL = '/rest/devtools/packages/corporate/files-internal/guidelines/20_seo-basics.md';
 
 // A done plan whose one item created the guideline `corporate/seo-basics`.
 const createdGuideline: Plan = {
@@ -30,37 +29,19 @@ const createdGuideline: Plan = {
 };
 
 /**
- * The session on node 3, whose package `corporate` has `20_seo-basics.md`; the transition answers with
- * `transition` (default `200` with the plan discarded), deleting the file with `deleted` (default `204`).
- * Returns the method and URL of every call, in order.
+ * The transition answers with `transition` (default `200` with the plan discarded); every other call with
+ * an empty list. Returns the method and URL of every call, in order.
  */
-function stubRoutes({ transition, deleted = 204 }: { transition?: Response; deleted?: number } = {}) {
+function stubRoutes({ transition }: { transition?: Response } = {}) {
     const calls: string[] = [];
 
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
         const url = new URL(String(input), 'http://localhost');
-        const method = init?.method ?? 'GET';
 
-        calls.push(`${method} ${url.pathname}${url.search}`);
-
-        if (url.pathname === `/rest/proxy/genaix/sessions/${SESSION}`) {
-            return Response.json({ id: SESSION, context: { node_id: 3, references: [], guidelines: [], connection_ids: [] } });
-        }
-
-        if (url.pathname === '/rest/devtools/nodes/3/packages') {
-            return Response.json({ items: [{ name: 'corporate' }] });
-        }
-
-        if (url.pathname === '/rest/devtools/packages/corporate/files-internal') {
-            return Response.json({ items: [{ path: 'guidelines/20_seo-basics.md', name: '20_seo-basics.md', directory: false, size: 0, lastModified: 0 }] });
-        }
+        calls.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`);
 
         if (url.pathname === TRANSITIONS) {
             return transition ?? Response.json({ ...createdGuideline, status: 'discarded' });
-        }
-
-        if (method === 'DELETE') {
-            return new Response(null, { status: deleted });
         }
 
         return Response.json({ items: [], next_cursor: null });
@@ -93,26 +74,21 @@ describe('PlanHead', () => {
         vi.clearAllMocks();
     });
 
-    it('deletes the guideline a discarded plan created, once the plan is discarded', async () => {
+    it('discards a plan that created a guideline and leaves deleting it to GenAIx (rc.6)', async () => {
         const calls = stubRoutes();
 
         await discard();
 
-        await waitFor(() => expect(calls).toContain(`DELETE ${FILE_URL}`));
-        expect(calls.indexOf(`POST ${TRANSITIONS}`)).toBeLessThan(calls.indexOf(`DELETE ${FILE_URL}`));
+        await waitFor(() => expect(calls).toContain(`POST ${TRANSITIONS}`));
+
+        const [, init] = vi.mocked(fetch).mock.calls.find(([input]) => String(input) === TRANSITIONS)!;
+
+        expect(JSON.parse(String(init?.body))).toEqual({ action: 'discard' });
+        expect(calls.filter((call) => call.startsWith('DELETE'))).toEqual([]);
         expect(useErrorNotificationStore.getState().errors).toEqual([]);
     });
 
-    it('takes a guideline that is already gone as deleted', async () => {
-        const calls = stubRoutes({ deleted: 404 });
-
-        await discard();
-
-        await waitFor(() => expect(calls).toContain(`DELETE ${FILE_URL}`));
-        expect(useErrorNotificationStore.getState().errors).toEqual([]);
-    });
-
-    it('deletes nothing when the discard fails', async () => {
+    it('reports a discard that fails like any transition, and deletes nothing', async () => {
         const calls = stubRoutes({ transition: Response.json({ type: 't', title: 't', status: 409, genaix_code: 'plan_closed' }, { status: 409 }) });
 
         await discard();

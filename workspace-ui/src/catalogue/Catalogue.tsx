@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ArrowUpIcon, ChevronDownIcon, ChevronUpIcon, MicIcon, PencilIcon, PlusIcon, QuoteIcon, SaveIcon, SlidersHorizontalIcon, TrashIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MicIcon, PencilIcon, PlusIcon, QuoteIcon, SaveIcon, SlidersHorizontalIcon, TrashIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PartRenderer } from '@/components/MessageParts/MessageParts';
 import { Button } from '@/components/ui/button';
+import { CardLayoutBody, CardLayoutFooter, CardLayoutHeader } from '@/components/ui/card-layout';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Drawer, DrawerBody, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -214,6 +215,16 @@ export function Catalogue() {
                             <Button variant="quiet" size="text" aria-expanded>
                                 {t('catalogue.buttons.sources')}
                                 <ChevronUpIcon size={12} />
+                            </Button>
+                        </State>
+                        <State label={t('catalogue.buttons.disclosure')}>
+                            <Button variant="disclosure" aria-expanded>
+                                <ChevronDownIcon size={16} />
+                                {t('catalogue.buttons.section')}
+                            </Button>
+                            <Button variant="disclosure" aria-expanded={false}>
+                                <ChevronRightIcon size={16} />
+                                {t('catalogue.buttons.section')}
                             </Button>
                         </State>
                         <State label={t('catalogue.buttons.pressed')}>
@@ -473,6 +484,28 @@ export function Catalogue() {
                     </Popover>
                 </Section>
 
+                <Section id="catalogue-card-layout" title={t('catalogue.cardLayout.title')}>
+                    <Popover>
+                        <PopoverTrigger render={<Button variant="secondary" />}>{t('catalogue.cardLayout.open')}</PopoverTrigger>
+                        <PopoverContent>
+                            <CardLayoutHeader>
+                                <PencilIcon size={16} aria-hidden="true" />
+                                <PopoverTitle>{t('catalogue.cardLayout.heading')}</PopoverTitle>
+                                <PopoverClose render={<Button variant="ghost" size="icon" aria-label={t('catalogue.cardLayout.cancel')} title={t('catalogue.cardLayout.cancel')} />}>
+                                    <XIcon size={16} />
+                                </PopoverClose>
+                            </CardLayoutHeader>
+                            <CardLayoutBody>
+                                <Label htmlFor="catalogue-card-layout-field">{t('catalogue.cardLayout.label')}</Label>
+                                <Input id="catalogue-card-layout-field" defaultValue={t('catalogue.cardLayout.value')} />
+                            </CardLayoutBody>
+                            <CardLayoutFooter>
+                                <PopoverClose render={<Button variant="primary" size="sm" />}>{t('catalogue.cardLayout.apply')}</PopoverClose>
+                            </CardLayoutFooter>
+                        </PopoverContent>
+                    </Popover>
+                </Section>
+
                 <Section id="catalogue-dialog" title={t('catalogue.dialog.title')}>
                     <Dialog>
                         <DialogTrigger render={<Button variant="secondary" />}>{t('catalogue.dialog.open')}</DialogTrigger>
@@ -496,24 +529,35 @@ export function Catalogue() {
                 </Section>
 
                 <Section id="catalogue-drawer" title={t('catalogue.drawer.title')}>
-                    <Drawer>
-                        <DrawerTrigger render={<Button variant="secondary" />}>{t('catalogue.drawer.open')}</DrawerTrigger>
-                        <DrawerContent>
-                            <DrawerHeader>
-                                <DrawerTitle>{t('catalogue.drawer.heading')}</DrawerTitle>
-                                <DrawerDescription>{t('catalogue.drawer.description')}</DrawerDescription>
-                            </DrawerHeader>
-                            <DrawerBody>
-                                <Label>
-                                    <Checkbox />
-                                    {t('catalogue.drawer.option')}
-                                </Label>
-                            </DrawerBody>
-                            <DrawerFooter>
-                                <DrawerClose render={<Button variant="secondary" />}>{t('catalogue.drawer.close')}</DrawerClose>
-                            </DrawerFooter>
-                        </DrawerContent>
-                    </Drawer>
+                    <div className={styles.row}>
+                        <Drawer>
+                            <DrawerTrigger render={<Button variant="secondary" />}>{t('catalogue.drawer.open')}</DrawerTrigger>
+                            <DrawerContent>
+                                <DrawerHeader>
+                                    <DrawerTitle>{t('catalogue.drawer.heading')}</DrawerTitle>
+                                    <DrawerDescription>{t('catalogue.drawer.description')}</DrawerDescription>
+                                </DrawerHeader>
+                                <DrawerBody>
+                                    <Label>
+                                        <Checkbox />
+                                        {t('catalogue.drawer.option')}
+                                    </Label>
+                                </DrawerBody>
+                                <DrawerFooter>
+                                    <DrawerClose render={<Button variant="secondary" />}>{t('catalogue.drawer.close')}</DrawerClose>
+                                </DrawerFooter>
+                            </DrawerContent>
+                        </Drawer>
+                        <Drawer side="right">
+                            <DrawerTrigger render={<Button variant="secondary" />}>{t('catalogue.drawer.openRight')}</DrawerTrigger>
+                            <DrawerContent size="wide">
+                                <DrawerHeader>
+                                    <DrawerTitle>{t('catalogue.drawer.headingRight')}</DrawerTitle>
+                                </DrawerHeader>
+                                <DrawerBody>{t('catalogue.drawer.bodyRight')}</DrawerBody>
+                            </DrawerContent>
+                        </Drawer>
+                    </div>
                 </Section>
 
                 <Section id="catalogue-toast" title={t('catalogue.toast.title')}>

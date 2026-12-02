@@ -10,7 +10,9 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
  * a login, and `POST /rest/auth/logout` with an empty success. It answers `POST /rest/admin/token`
  * with a fixed test token, so a session can be started against the GenAIx mock, which accepts any
  * token (except the prefixes `invalid_`, `mismatch_` and `unreachable_`, which test its error cases).
- * It grants `GET /rest/perm/publish/page/{id}`, so the dev user may publish every page.
+ * It grants `GET /rest/perm/publish/page/{id}`, so the dev user may publish every page. It answers
+ * `GET /rest/i18n/get` with English, so the Workspace runs in English.
+ * It answers `GET /rest/task` and `GET /rest/task/count` with no tasks.
  * Every other `/rest` call still has no CMS behind it.
  */
 function devCmsStub(): Plugin {
@@ -34,6 +36,9 @@ function devCmsStub(): Plugin {
 
             answer('/rest/user/me', 'GET', { user: { id: 0, login: 'dev', firstName: 'Dev', lastName: 'User' } });
             answer('/rest/auth/logout', 'POST', { responseInfo: { responseCode: 'OK' } });
+            answer('/rest/task', 'GET', { items: [], numItems: 0, hasMoreItems: false, responseInfo: { responseCode: 'OK' } });
+            answer('/rest/task/count', 'GET', { counts: {}, responseInfo: { responseCode: 'OK' } });
+            answer('/rest/i18n/get', 'GET', { responseInfo: { responseCode: 'OK' }, code: 'en' });
 
             server.middlewares.use('/rest/perm/publish/page', (req, res, next) => {
                 // Mounted on the path, so `req.url` is `/{id}` and the query.
@@ -91,17 +96,24 @@ function devCmsStub(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
     // Only GENAIX_* and CMS_* variables, read here on the dev server. They have no VITE_ prefix, so
-    // they never reach the browser bundle. The GenAIx defaults are the local GenAIx mock
-    // (`npm run mock:genaix`) and its fixture credentials; see `.env.example`.
+    // they never reach the browser bundle. None has a default; see `.env.example`.
     const env = loadEnv(mode, import.meta.dirname, ['GENAIX_', 'CMS_']);
-    const genaixApiUrl = env.GENAIX_API_URL || 'http://localhost:8123/api/v1';
-    const genaixApiToken = env.GENAIX_API_TOKEN || 'sk_gnx_mock';
-    const genaixSubject = env.GENAIX_SUBJECT || 'sub_workspace_dev';
+    const genaixApiUrl = env.GENAIX_API_URL;
+    const genaixApiToken = env.GENAIX_API_TOKEN;
+    const genaixSubject = env.GENAIX_SUBJECT;
     const cmsProxyTarget = env.CMS_PROXY_TARGET;
     // Proxied mode: /rest/proxy/genaix goes to the custom proxy of the CMS at CMS_PROXY_TARGET, which
     // adds the installation token and the identity assertion, as in production. Needed for a GenAIx
     // installation with a CMS key, which refuses direct mode (09-integration-guide.md, section 3).
     const genaixViaCms = !!cmsProxyTarget && env.GENAIX_VIA_CMS === 'true';
+    // Direct mode only with a GenAIx URL; without one there is no /rest/proxy/genaix, so the dev
+    // server (and Playwright, which starts it) still runs without GenAIx.
+    const genaixDirect = !genaixViaCms && !!genaixApiUrl;
+    if (genaixDirect && (!genaixApiToken || !genaixSubject)) {
+        // Fail at startup rather than send `Bearer undefined` on every request.
+        const missing = [!genaixApiToken && 'GENAIX_API_TOKEN', !genaixSubject && 'GENAIX_SUBJECT'].filter(Boolean);
+        throw new Error(`GENAIX_API_URL is set, but not ${missing.join(' and ')} (see .env.example).`);
+    }
 
     return {
         // Relative asset URLs in the build, so the CMS can serve `dist/` under any path (for example
@@ -131,8 +143,9 @@ export default defineConfig(({ mode }) => {
                 // browser's credentials and identity, and set the installation token and
                 // X-GCMS-Subject server-side. X-GenAIx-Installation is cleared, since it would switch
                 // the request into proxied mode. Listed before /rest, so it wins over the CMS forward below.
-                // With GENAIX_VIA_CMS it is left out, and the /rest forward sends it to the CMS proxy.
-                ...(genaixViaCms
+                // With GENAIX_VIA_CMS it is left out, and the /rest forward sends it to the CMS proxy;
+                // without GENAIX_API_URL as well.
+                ...(!genaixDirect
                     ? {}
                     : {
                         '/rest/proxy/genaix/': {

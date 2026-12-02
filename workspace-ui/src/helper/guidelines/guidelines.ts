@@ -114,8 +114,8 @@ export interface PlanGuideline {
 /**
  * The guideline `plan` works on: the first of its top-level items (no `parent`, not `removed`) whose
  * object is a guideline, the one it created (`created`) or acts on (`target`), as a `ContextReference`
- * of type `guideline`. A guideline the plan is still to create has no id yet (`creates` names no
- * guideline type), so it counts once written. None for a plan on other objects.
+ * of type `guideline`. A guideline the plan is still to create (`creates` of type `guideline`, rc.6)
+ * has no id yet, so it counts once written. None for a plan on other objects.
  */
 export function planGuideline(plan: Plan): PlanGuideline | undefined {
     for (const item of plan.items) {

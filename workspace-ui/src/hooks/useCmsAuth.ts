@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { errorMessageKey } from '@/helper/errorMapper/errorMapper';
 import { leaveAfterLogout, startSingleSignOn } from '@/helper/keycloak/keycloak';
-import { getCmsUser, loginToCms, logoutFromCms } from '@/services/cmsApiService/cmsApiService';
+import { getCmsUiLanguage, getCmsUser, getCmsUserGroups, loginToCms, logoutFromCms } from '@/services/cmsApiService/cmsApiService';
 import { useErrorNotificationStore } from '@/store/useErrorNotificationStore';
 
 /** Query key of the logged-in CMS user (`GET /rest/user/me`); `null` data means not logged in. */
@@ -10,14 +12,30 @@ export const CMS_USER_QUERY_KEY = ['cms', 'user'] as const;
 
 const SINGLE_SIGN_ON_QUERY_KEY = ['cms', 'singleSignOn'] as const;
 
+const UI_LANGUAGE_QUERY_KEY = ['cms', 'uiLanguage'] as const;
+
+// The languages the Workspace has (`src/i18n/locales`).
+const UI_LANGUAGES = ['de', 'en'];
+
 /**
  * The CMS user of the browser's CMS session cookie, `null` without a valid session. Fetched again
  * when the window regains focus, so an expired session leads back to the login. `refetchOnMount:
  * false` reads it from the cache when a component mounts, e.g. on a page inside `LoginGate`, which
- * has loaded it already.
+ * has loaded it already; `enabled: false` only ever reads the cache and never asks the CMS.
  */
-export function useCmsUser({ refetchOnMount }: { refetchOnMount?: boolean } = {}) {
-    return useQuery({ queryKey: CMS_USER_QUERY_KEY, queryFn: getCmsUser, retry: false, refetchOnMount });
+export function useCmsUser({ refetchOnMount, enabled }: { refetchOnMount?: boolean; enabled?: boolean } = {}) {
+    return useQuery({ queryKey: CMS_USER_QUERY_KEY, queryFn: getCmsUser, retry: false, refetchOnMount, enabled });
+}
+
+/** Query key of the logged-in CMS user's groups (`GET /rest/user/me?groups=true`). */
+export const CMS_USER_GROUPS_QUERY_KEY = ['cms', 'user', 'groups'] as const;
+
+/**
+ * The groups of the logged-in CMS user, fetched once `enabled` (e.g. while the profile menu is open) and
+ * again each time it is enabled anew, so a changed membership shows; meanwhile the last answer is shown.
+ */
+export function useCmsUserGroups(enabled: boolean) {
+    return useQuery({ queryKey: CMS_USER_GROUPS_QUERY_KEY, queryFn: getCmsUserGroups, enabled, retry: false });
 }
 
 /**
@@ -80,4 +98,33 @@ export function useCmsLogout() {
             useErrorNotificationStore.getState().addError({ messageKey: 'login.errors.logout', detailKey: errorMessageKey(error) });
         },
     });
+}
+
+/**
+ * Takes the UI language of the CMS session (`getCmsUiLanguage`), once per page load after `enabled`
+ * (a CMS session exists): `de` or `en` becomes the Workspace's language and the page's `lang`. Another
+ * language, or an error, leaves the current one (German until then, `src/i18n`). Each answer is applied
+ * once: a language the user switches to afterwards is not switched back.
+ */
+export function useCmsUiLanguage(enabled: boolean) {
+    const { i18n } = useTranslation();
+    const language = useQuery({ queryKey: UI_LANGUAGE_QUERY_KEY, queryFn: getCmsUiLanguage, enabled, staleTime: Infinity, retry: false });
+
+    // The answer applied last; the effect runs again when the UI language changes.
+    const appliedRef = useRef<string | undefined>(undefined);
+
+    useEffect(() => {
+        const code = language.data;
+
+        if (!code || code === appliedRef.current) {
+            return;
+        }
+
+        appliedRef.current = code;
+
+        if (UI_LANGUAGES.includes(code) && code !== i18n.language) {
+            document.documentElement.lang = code;
+            void i18n.changeLanguage(code);
+        }
+    }, [language.data, i18n]);
 }

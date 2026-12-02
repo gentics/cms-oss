@@ -7,13 +7,11 @@ import {
 } from '@gentics/cms-models';
 import { cloneWithSymbols } from '@gentics/common';
 import {
-    clickModalAction,
-    clickNotificationAction,
     EntityImporter,
-    findNotification,
+    EXT_FORM_ONE,
     FORM_ONE,
     FORM_THREE,
-    FORM_TWO,
+    FormImportData,
     GroupImportData,
     IMPORT_ID,
     IMPORT_TYPE,
@@ -22,28 +20,23 @@ import {
     ImportPermissions,
     isVariant,
     ITEM_TYPE_FORM,
-    LANGUAGE_DE,
     LANGUAGE_EN,
     loginWithForm,
     matchRequest,
     navigateToApp,
     NODE_MINIMAL,
-    openContext,
-    PAGE_ONE,
-    pickSelectValue,
     TestSize,
     UserImportData,
-    waitForResponseFrom,
 } from '@gentics/e2e-utils';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import {
     editorAction,
-    expectItemOffline,
-    expectItemPublished,
+    fgAddBlock,
     fgAddControl,
     fgFindDropContainer,
     fgFindEditSidebar,
     fgFindElement,
+    fgHoldDrag,
     fgMoveElement,
     fgMoveElementToPage,
     fgSelectElementTab,
@@ -51,7 +44,6 @@ import {
     findList,
     itemAction,
     selectNode,
-    toggleDisplayAllCheckbox,
 } from './helpers';
 
 test.describe('Form Editing', () => {
@@ -137,6 +129,15 @@ test.describe('Form Editing', () => {
             await navigateToApp(page);
             await loginWithForm(page, TEST_USER);
             await selectNode(page, IMPORTER.get(NODE_MINIMAL).id);
+        });
+    }
+
+    async function saveForm(page: Page): Promise<FormSaveRequest> {
+        return test.step('Save Form', async () => {
+            const saveReq = page.waitForResponse(matchRequest('PUT', '/rest/form/*'));
+            await editorAction(page, 'save');
+            const res = await saveReq;
+            return res.request().postDataJSON() as FormSaveRequest;
         });
     }
 
@@ -294,11 +295,12 @@ test.describe('Form Editing', () => {
         const grid = page.locator('content-frame gtx-form-grid');
         const firstPageTabLabel = grid.locator('gtx-form-page-manager .page-tab[data-page-index="0"] .page-tab-label');
 
-        await test.step('Should display all 4 imported elements with the correct structure', async () => {
+        await test.step('Should display all imported elements with the correct structure', async () => {
             const root = fgFindDropContainer(grid);
-            await expect(root.locator('> .form-item')).toHaveCount(2);
+            await expect(root.locator('> .form-item')).toHaveCount(3);
             await expect(fgFindElement(grid, 'input1')).toHaveAttribute('data-element-id', 'input1');
             await expect(fgFindElement(grid, 'agg1')).toHaveAttribute('data-element-id', 'agg1');
+            await expect(fgFindElement(grid, 'agg2')).toHaveAttribute('data-element-id', 'agg2');
 
             const aggContainer = fgFindDropContainer(grid, 'agg1');
             await expect(aggContainer.locator('> .form-item')).toHaveCount(1);
@@ -313,7 +315,7 @@ test.describe('Form Editing', () => {
             const source = fgFindElement(grid, 'input1');
             await fgMoveElement(grid, source, { containerId: 'agg1' });
 
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(2);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
             await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(1);
             await expect(fgFindElement(grid, 'input1')).toHaveCount(1);
         });
@@ -322,7 +324,7 @@ test.describe('Form Editing', () => {
             const source = fgFindElement(grid, 'input1');
             await fgMoveElement(grid, source, { containerId: 'group1' });
 
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(2);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
             await expect(fgFindDropContainer(grid, 'group1').locator('> .form-item')).toHaveCount(1);
             await expect(fgFindElement(grid, 'input1')).toHaveCount(1);
         });
@@ -331,7 +333,7 @@ test.describe('Form Editing', () => {
             const source = fgFindElement(grid, 'group1', 'agg1');
             await fgMoveElement(grid, source);
 
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(2);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
             await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(1);
             await expect(fgFindElement(grid, 'group1', 'agg1')).toHaveCount(1);
         });
@@ -340,7 +342,7 @@ test.describe('Form Editing', () => {
             const source = fgFindElement(grid, 'input1', 'group1');
             await fgMoveElement(grid, source);
 
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(2);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
             await expect(fgFindDropContainer(grid, 'group1').locator('> .form-item')).toHaveCount(1);
             await expect(fgFindElement(grid, 'input1', 'group1')).toHaveCount(1);
         });
@@ -371,10 +373,11 @@ test.describe('Form Editing', () => {
             await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(1);
             await expect(fgFindElement(grid, 'input1')).toHaveCount(1);
 
-            // The original/first page should no longer contain it, only agg1 should be left
+            // The original/first page should no longer contain it, only agg1 and agg2 should be left
             await firstPageTabLabel.click();
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(1);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(2);
             await expect(fgFindElement(grid, 'agg1')).toHaveCount(1);
+            await expect(fgFindElement(grid, 'agg2')).toHaveCount(1);
         });
 
         await test.step('Should allow moving agg1 (with its nested elements) to another page', async () => {
@@ -391,9 +394,603 @@ test.describe('Form Editing', () => {
             await expect(fgFindElement(grid, 'group1', 'agg1')).toHaveCount(1);
             await expect(fgFindElement(grid, 'input1', 'group1')).toHaveCount(1);
 
-            // The original/first page should now be empty
+            // The original/first page should now only contain agg2
             await firstPageTabLabel.click();
-            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(0);
+            await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(1);
+            await expect(fgFindElement(grid, 'agg2')).toHaveCount(1);
+        });
+    });
+
+    test('should display all aggregate elements and have them editable', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20336',
+        }],
+    }, async ({ page }) => {
+        const EDITING_FORM = IMPORTER.get(FORM_THREE);
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        await test.step('Open Editor', async () => {
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await itemAction(item, 'edit');
+        });
+
+        const grid = page.locator('content-frame gtx-form-grid');
+        const editSidebar = fgFindEditSidebar(grid);
+        const LABEL_TEXT = 'Hello World';
+        const AGG_ELEMENT_IDS = [
+            'firstName',
+            'lastName',
+            'address',
+            'addressExt',
+            'postCode',
+            'place',
+            'salutation',
+            'additionalRenters',
+        ];
+
+        await test.step('Should display agg2 with all of its nested elements', async () => {
+            const agg2 = fgFindElement(grid, 'agg2');
+            await expect(agg2).toHaveAttribute('data-element-id', 'agg2');
+            await expect(agg2).toBeVisible();
+
+            // These elements have no `formGridOptions.type`, so they can only be displayed
+            // if their schema is correctly resolved via the unique (aggregate-prefixed) id.
+            const aggContainer = fgFindDropContainer(grid, 'agg2');
+            await expect(aggContainer.locator('> .form-item')).toHaveCount(AGG_ELEMENT_IDS.length);
+            for (const id of AGG_ELEMENT_IDS) {
+                await expect(fgFindElement(grid, id, 'agg2')).toBeVisible();
+            }
+        });
+
+        await test.step('Should edit the definition of a nested string element', async () => {
+            const el = fgFindElement(grid, 'firstName', 'agg2');
+            // Click the title, as narrow elements may otherwise have their action buttons in the center
+            await el.locator('.element-container .element-title').click();
+            await expect(el).toContainClass('is-selected');
+            await expect(editSidebar).toBeVisible();
+
+            // The definition tab is only available if the schema of the element could be found
+            const definitionTab = await fgSelectElementTab(editSidebar, 'definition');
+            await expect(definitionTab.locator('[data-control="mandatory"] input[type="checkbox"]')).toBeChecked();
+
+            const updateOnChange = definitionTab.locator('[data-control="updateOnChange"]');
+            await expect(updateOnChange.locator('input[type="checkbox"]')).not.toBeChecked();
+            await updateOnChange.locator('label').click();
+            await expect(updateOnChange.locator('input[type="checkbox"]')).toBeChecked();
+        });
+
+        await test.step('Should edit the translations of a nested string element', async () => {
+            const el = fgFindElement(grid, 'firstName', 'agg2');
+            const elLabel = el.locator('.element-container .element-title');
+            const translationTab = await fgSelectElementTab(editSidebar, 'translations');
+
+            await translationTab.locator('[data-control="label"] input').fill(LABEL_TEXT);
+            await expect(elLabel).toHaveText(LABEL_TEXT);
+        });
+
+        await test.step('Should edit the definition of a nested number element', async () => {
+            const el = fgFindElement(grid, 'postCode', 'agg2');
+            await el.locator('.element-container .element-title').click();
+            await expect(el).toContainClass('is-selected');
+            await expect(fgFindElement(grid, 'firstName', 'agg2')).not.toContainClass('is-selected');
+
+            const definitionTab = await fgSelectElementTab(editSidebar, 'definition');
+            const mandatory = definitionTab.locator('[data-control="mandatory"]');
+            await expect(mandatory.locator('input[type="checkbox"]')).toBeChecked();
+            await mandatory.locator('label').click();
+            await expect(mandatory.locator('input[type="checkbox"]')).not.toBeChecked();
+        });
+
+        await test.step('Save and Validate', async () => {
+            const saveReq = page.waitForResponse(matchRequest('PUT', '/rest/form/*'));
+            await editorAction(page, 'save');
+            const res = await saveReq;
+            const req: FormSaveRequest = res.request().postDataJSON();
+
+            const rootProps = req.data.schema?.properties || {};
+            const aggProps = rootProps.agg2?.properties || {};
+
+            // Changes have to be applied to the properties within the aggregate
+            expect(aggProps.firstName?.updateOnChange).toBe(true);
+            expect(aggProps.firstName?.mandatory).toBe(true);
+            expect(aggProps.postCode?.mandatory).toBe(false);
+            expect(aggProps.postCode?.type).toBe('number');
+            expect(Object.keys(aggProps).sort()).toEqual([...AGG_ELEMENT_IDS].sort());
+
+            // And must not leak into the root level
+            expect(rootProps.firstName).toBeUndefined();
+            expect(rootProps.postCode).toBeUndefined();
+
+            const aggEl = req.data['ui-schema']?.pages?.[0]?.elements?.find((el) => el.id === 'agg2');
+            const firstNameEl = aggEl?.elements?.find((el) => el.id === 'firstName');
+            expect(Object.values(firstNameEl?.label || {})).toContain(LABEL_TEXT);
+        });
+    });
+
+    test.describe('Aggregate Schema Handling', () => {
+        const FULL_PERMISSIONS = (): ImportPermissions[] => [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ];
+
+        async function openFormEditor(page: Page): Promise<Locator> {
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, IMPORTER.get(FORM_THREE).id);
+                await itemAction(item, 'edit');
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+            await expect(fgFindElement(grid, 'agg1')).toBeVisible();
+            return grid;
+        }
+
+        test('should add the schema of a new control to the aggregate it is dropped into', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20336',
+            }],
+        }, async ({ page }) => {
+            await setupWithPermissions(page, FULL_PERMISSIONS());
+            const grid = await openFormEditor(page);
+            let newId: string;
+
+            await test.step('Add a control into agg1', async () => {
+                const el = await fgAddControl(grid, 'number', { containerId: 'agg1', position: 0 });
+                await expect(el).toHaveCount(1);
+                await expect(el).toHaveAttribute('data-is-control', 'true');
+                newId = await el.getAttribute('data-element-id');
+
+                await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(2);
+                await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+                const aggProps = rootProps.agg1?.properties || {};
+
+                // The schema has to be nested within the aggregate
+                expect(aggProps[newId]?.type).toBe('number');
+                expect(Object.keys(aggProps).sort()).toEqual(['input1', newId].sort());
+
+                // And must not be added to the root level
+                expect(rootProps[newId]).toBeUndefined();
+                expect(Object.keys(rootProps).sort()).toEqual(['agg1', 'agg2', 'input1']);
+
+                const aggEl = req.data['ui-schema']?.pages?.[0]?.elements?.find((el) => el.id === 'agg1');
+                expect(aggEl?.elements?.map((el) => el.id)).toEqual([newId, 'group1']);
+            });
+        });
+
+        test('should move the schema of a control when moving it into and out of an aggregate', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20336',
+            }],
+        }, async ({ page }) => {
+            await setupWithPermissions(page, FULL_PERMISSIONS());
+            const grid = await openFormEditor(page);
+            let newId: string;
+
+            await test.step('Add a control to the root container', async () => {
+                const el = await fgAddControl(grid, 'number', { position: 0 });
+                await expect(el).toHaveCount(1);
+                newId = await el.getAttribute('data-element-id');
+                await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(4);
+            });
+
+            await test.step('Move the control into agg1', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, newId), { containerId: 'agg1', position: 0 });
+
+                await expect(fgFindElement(grid, newId, 'agg1')).toHaveCount(1);
+                await expect(fgFindElement(grid, newId)).toHaveCount(0);
+                await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
+            });
+
+            await test.step('Validate the schema was moved into agg1', async () => {
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+                const aggProps = rootProps.agg1?.properties || {};
+
+                expect(aggProps[newId]?.type).toBe('number');
+                expect(rootProps[newId]).toBeUndefined();
+            });
+
+            await test.step('Move the control back out of agg1', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, newId, 'agg1'), { position: 0 });
+
+                await expect(fgFindElement(grid, newId)).toHaveCount(1);
+                await expect(fgFindElement(grid, newId, 'agg1')).toHaveCount(0);
+                await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(1);
+            });
+
+            await test.step('Validate the schema was moved back to the root', async () => {
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+                const aggProps = rootProps.agg1?.properties || {};
+
+                expect(rootProps[newId]?.type).toBe('number');
+                expect(aggProps[newId]).toBeUndefined();
+                expect(Object.keys(aggProps)).toEqual(['input1']);
+            });
+        });
+
+        test('should not modify the schema when moving a block into an aggregate', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20336',
+            }],
+        }, async ({ page }) => {
+            await setupWithPermissions(page, FULL_PERMISSIONS());
+            const grid = await openFormEditor(page);
+            let newId: string;
+
+            await test.step('Add a block to the root container', async () => {
+                const el = await fgAddBlock(grid, 'spacer', { position: 0 });
+                await expect(el).toHaveCount(1);
+                await expect(el).toHaveAttribute('data-is-block', 'true');
+                await expect(el).not.toHaveAttribute('data-is-control', 'true');
+                newId = await el.getAttribute('data-element-id');
+            });
+
+            await test.step('Move the block into agg1', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, newId), { containerId: 'agg1', position: 0 });
+
+                await expect(fgFindElement(grid, newId, 'agg1')).toHaveCount(1);
+                await expect(fgFindElement(grid, newId)).toHaveCount(0);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+
+                // Blocks have no schema, therefore nothing should've been added/moved
+                expect(Object.keys(rootProps).sort()).toEqual(['agg1', 'agg2', 'input1']);
+                expect(Object.keys(rootProps.agg1?.properties || {})).toEqual(['input1']);
+
+                const aggEl = req.data['ui-schema']?.pages?.[0]?.elements?.find((el) => el.id === 'agg1');
+                expect(aggEl?.elements?.map((el) => el.id)).toEqual([newId, 'group1']);
+            });
+        });
+
+        test('should block dragging elements in preview mode', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20336',
+            }],
+        }, async ({ page }) => {
+            await setupWithPermissions(page, FULL_PERMISSIONS());
+
+            await test.step('Open Preview', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, IMPORTER.get(FORM_THREE).id);
+                await item.locator('.item-name a').click();
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+            const containers = grid.locator('.editor-main .editor-drop-container');
+            await expect(fgFindElement(grid, 'input1')).toBeVisible();
+
+            await test.step('Every container should be blocked while dragging', async () => {
+                await fgHoldDrag(grid, fgFindElement(grid, 'input1'), async () => {
+                    // root, agg1, group1, agg2
+                    await expect(containers).toHaveCount(4);
+                    for (const container of await containers.all()) {
+                        await expect(container).toContainClass('drag-blocked');
+                    }
+                });
+            });
+
+            await test.step('Moving an element into an aggregate should not be applied', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'agg2'), { containerId: 'agg1' });
+
+                await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(3);
+                await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(1);
+                await expect(fgFindElement(grid, 'agg2')).toHaveCount(1);
+            });
+
+            await test.step('Sorting elements should not be applied', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'agg2'), { position: 0 });
+
+                const ids = await fgFindDropContainer(grid).locator('> .form-item')
+                    .evaluateAll((els) => els.map((el) => el.getAttribute('data-element-id')));
+                expect(ids).toEqual(['input1', 'agg1', 'agg2']);
+            });
+        });
+    });
+
+    test.describe('External Forms', () => {
+        test.beforeEach(async () => {
+            const node = IMPORTER.get(NODE_MINIMAL);
+            await IMPORTER.client.form.assignConfiguration('external', node.id).send();
+            await IMPORTER.importData([EXT_FORM_ONE]);
+        });
+
+        test('controls may not edit label or descriptions', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20301',
+            }],
+        }, async ({ page }) => {
+            const EDITING_FORM = IMPORTER.get(EXT_FORM_ONE);
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, EDITING_FORM.id);
+                await itemAction(item, 'edit');
+            });
+
+            await test.step('Validate control translations', async () => {
+                const grid = page.locator('content-frame gtx-form-grid');
+                const el = fgFindElement(grid, 'input1');
+
+                await expect(el).toBeVisible();
+                await el.click();
+                await expect(el).toContainClass('is-selected');
+
+                const editSidebar = fgFindEditSidebar(grid);
+                await expect(editSidebar).toBeVisible();
+
+                const translationTab = await fgSelectElementTab(editSidebar, 'translations');
+
+                await expect(translationTab.locator('[data-control="label"] input')).toBeDisabled();
+                await expect(translationTab.locator('[data-control="description"] input')).toBeDisabled();
+                // Other translations should still be editable
+                await expect(translationTab.locator('[data-control="summary"] input')).toBeEnabled();
+            });
+        });
+
+        test('blocks may edit label or descriptions', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20301',
+            }],
+        }, async ({ page }) => {
+            const EDITING_FORM = IMPORTER.get(EXT_FORM_ONE);
+            const LABEL_TEXT = 'Hello World';
+            const DESCRIPTION_TEXT = 'Foo Bar Content!';
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, EDITING_FORM.id);
+                await itemAction(item, 'edit');
+            });
+
+            await test.step('Edit Form', async () => {
+                const grid = page.locator('content-frame gtx-form-grid');
+                const el = await fgAddBlock(grid, 'sectionheadline', {});
+
+                await expect(el).toBeVisible();
+                await el.click();
+                await expect(el).toContainClass('is-selected');
+
+                const editSidebar = fgFindEditSidebar(grid);
+                await expect(editSidebar).toBeVisible();
+
+                const elLabel = el.locator('.element-container .element-title');
+                const translationTab = await fgSelectElementTab(editSidebar, 'translations');
+                const labelCtrl = translationTab.locator('[data-control="label"] input');
+                const descriptionCtrl = translationTab.locator('[data-control="description"] input');
+
+                await expect(labelCtrl).toBeEnabled();
+                await expect(descriptionCtrl).toBeEnabled();
+
+                await labelCtrl.fill(LABEL_TEXT);
+                await expect(elLabel).toHaveText(LABEL_TEXT);
+                await descriptionCtrl.fill(DESCRIPTION_TEXT);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const saveReq = page.waitForResponse(matchRequest('PUT', '/rest/form/*'));
+                await editorAction(page, 'save');
+                const res = await saveReq;
+                const req: FormSaveRequest = res.request().postDataJSON();
+
+                const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+                const block = elements.find((el) => el.label?.[LANGUAGE_EN] === LABEL_TEXT);
+                expect(block).toBeDefined();
+                expect(block.description).toEqual({
+                    [LANGUAGE_EN]: DESCRIPTION_TEXT,
+                });
+            });
+        });
+
+        test('should only allow sorting controls within their own context in restricted mode', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20336',
+            }],
+        }, async ({ page }) => {
+            const EXT_FORM_AGG: FormImportData = {
+                [IMPORT_TYPE]: ITEM_TYPE_FORM,
+                [IMPORT_ID]: `form_${NAMESPACE}_ext_aggregate`,
+
+                nodeId: NODE_MINIMAL[IMPORT_ID],
+                folderId: NODE_MINIMAL[IMPORT_ID],
+
+                languages: [LANGUAGE_EN],
+
+                name: 'Ext Form Aggregate',
+                description: 'External form with an aggregate',
+                formType: 'external',
+                data: {
+                    schema: {
+                        key: '',
+                        version: '',
+                        properties: {
+                            input1: { type: 'string' },
+                            input2: { type: 'string' },
+                            agg1: {
+                                type: 'aggregate',
+                                isList: true,
+                                properties: {
+                                    inputA: { type: 'string' },
+                                },
+                            },
+                        },
+                    },
+                    'ui-schema': {
+                        key: '',
+                        version: '',
+                        pages: [{
+                            pagename: { en: 'Example' },
+                            elements: [
+                                {
+                                    id: 'input1',
+                                    label: { en: 'Input 1' },
+                                    type: 'property',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'string' },
+                                },
+                                {
+                                    id: 'input2',
+                                    label: { en: 'Input 2' },
+                                    type: 'property',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'string' },
+                                },
+                                {
+                                    id: 'agg1',
+                                    label: { en: 'Aggregate 1' },
+                                    type: 'aggregate',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'aggregate' },
+                                    elements: [{
+                                        id: 'inputA',
+                                        label: { en: 'Agg Input A' },
+                                        type: 'property',
+                                        uiSchemaPage: 0,
+                                        formGridOptions: { type: 'string' },
+                                    }],
+                                },
+                            ],
+                        }],
+                    },
+                },
+            };
+
+            await IMPORTER.importData([EXT_FORM_AGG]);
+            const EDITING_FORM = IMPORTER.get(EXT_FORM_AGG);
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, EDITING_FORM.id);
+                await itemAction(item, 'edit');
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+            const rootItems = fgFindDropContainer(grid).locator('> .form-item');
+            await expect(fgFindElement(grid, 'agg1')).toBeVisible();
+
+            const getRootOrder = () => rootItems.evaluateAll((els) => els.map((el) => el.getAttribute('data-element-id')));
+
+            await test.step('Only the own context should be available while dragging a root control', async () => {
+                await fgHoldDrag(grid, fgFindElement(grid, 'input1'), async () => {
+                    await expect(fgFindDropContainer(grid)).not.toContainClass('drag-blocked');
+                    await expect(fgFindDropContainer(grid, 'agg1')).toContainClass('drag-blocked');
+                });
+            });
+
+            await test.step('Should allow sorting controls within the same context', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'input2'), { position: 0 });
+
+                await expect(rootItems).toHaveCount(3);
+                expect(await getRootOrder()).toEqual(['input2', 'input1', 'agg1']);
+            });
+
+            await test.step('Should block moving a root control into the aggregate', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'input1'), { containerId: 'agg1' });
+
+                await expect(rootItems).toHaveCount(3);
+                await expect(fgFindDropContainer(grid, 'agg1').locator('> .form-item')).toHaveCount(1);
+                await expect(fgFindElement(grid, 'input1')).toHaveCount(1);
+            });
+
+            await test.step('Should block moving a nested control out of the aggregate', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'inputA', 'agg1'), { position: 0 });
+
+                await expect(rootItems).toHaveCount(3);
+                await expect(fgFindElement(grid, 'inputA', 'agg1')).toHaveCount(1);
+                await expect(fgFindElement(grid, 'inputA')).toHaveCount(0);
+            });
+
+            await test.step('Save and Validate', async () => {
+                // Hovering over the aggregate (while being blocked from entering it) may re-sort
+                // the dragged element within its own container, so compare against the displayed order.
+                const displayedOrder = await getRootOrder();
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+
+                // The schema itself must not have been changed
+                expect(Object.keys(rootProps).sort()).toEqual(['agg1', 'input1', 'input2']);
+                expect(Object.keys(rootProps.agg1?.properties || {})).toEqual(['inputA']);
+
+                const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+                expect(elements.map((el) => el.id)).toEqual(displayedOrder);
+                expect(elements.find((el) => el.id === 'agg1')?.elements?.map((el) => el.id)).toEqual(['inputA']);
+            });
         });
     });
 });

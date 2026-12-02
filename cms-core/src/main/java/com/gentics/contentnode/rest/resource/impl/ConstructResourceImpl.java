@@ -38,6 +38,7 @@ import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.Consumer;
@@ -139,7 +140,7 @@ public class ConstructResourceImpl implements ConstructResource {
 	) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			TransactionManager.getCurrentTransaction().setPublishData(new PublishData(true, false, false, true));
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
 
 			if (paging == null || paging.pageSize != 0) {
 				prefillDictionaries(true, true, embeddedParameterContainsAttribute(embed, "category"));
@@ -604,7 +605,7 @@ public class ConstructResourceImpl implements ConstructResource {
 			) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			TransactionManager.getCurrentTransaction().setPublishData(new PublishData(true, false, false, true));
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
 			if (maxItems != 0) {
 				prefillDictionaries(true, true, false);
 			}
@@ -657,7 +658,7 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 
 			// Load the passed construct
 			construct = ConstructBranchHandler.resolve(branch, t.getObject(com.gentics.contentnode.object.Construct.class, constructId, branch == null));
@@ -749,7 +750,7 @@ public class ConstructResourceImpl implements ConstructResource {
 		}
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = trx.getTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 
 			for (Integer nodeId : nodeIds) {
 				Folder folder = getNode(Integer.toString(nodeId), ObjectPermission.view).getFolder();
@@ -788,7 +789,7 @@ public class ConstructResourceImpl implements ConstructResource {
 			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = TransactionManager.getCurrentTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
 
 			com.gentics.contentnode.rest.model.Construct restConstruct = ModelBuilder.getConstruct(findConstruct(id, PermType.read, t, branch));
 
@@ -814,7 +815,7 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			if (branch != null) {
 				ConstructLoadResponse response = updateInBranch(branch, id, model, nodeIds);
 				trx.success();
@@ -864,7 +865,7 @@ public class ConstructResourceImpl implements ConstructResource {
 
 		try (Trx trx = ContentNodeHelper.trx()) {
 			t = TransactionManager.getCurrentTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			if (branch != null) {
 				ConstructBranchHandler.delete(branch, findConstruct(id, PermType.delete, t, branch));
 				trx.success();
@@ -890,9 +891,9 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Path("/{id}/reset")
 	public GenericResponse reset(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			if (branch == null) {
-				throw ConstructBranchHandler.badRequest("construct.branch.required");
+				throw BranchView.badRequest("construct.branch.required");
 			}
 			ConstructBranchHandler.reset(branch, id);
 			trx.success();
@@ -905,9 +906,9 @@ public class ConstructResourceImpl implements ConstructResource {
 	@Path("/{id}/keep")
 	public ConstructLoadResponse keep(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			if (branch == null) {
-				throw ConstructBranchHandler.badRequest("construct.branch.required");
+				throw BranchView.badRequest("construct.branch.required");
 			}
 			com.gentics.contentnode.object.Construct kept = ConstructBranchHandler.keep(branch, id);
 			ConstructLoadResponse response = new ConstructLoadResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully kept construct"));
@@ -1133,7 +1134,7 @@ public class ConstructResourceImpl implements ConstructResource {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.read);
 			}
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.view);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
 			com.gentics.contentnode.object.Construct construct = findConstruct(constructId, PermType.read, t, branch);
 			List<com.gentics.contentnode.rest.model.Node> constructs = new ArrayList<>(construct.getNodes().size());
 			for (Node node : construct.getNodes()) {
@@ -1153,7 +1154,7 @@ public class ConstructResourceImpl implements ConstructResource {
 	private GenericResponse changeLinkStatus(BulkLinkUpdateRequest request, boolean add, BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
-			Branch branch = ConstructBranchHandler.getBranch(branchParam, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 
 			for (Integer nodeId : request.getIds()) {
 				Node node = loadNode(Integer.toString(nodeId));

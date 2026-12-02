@@ -1219,7 +1219,7 @@ public class PermHandler {
 		} else if (object instanceof CrFragment) {
 			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_VIEW);
 		} else if (object instanceof PortalImplementation) {
-			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_VIEW);
+			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof Branch) {
 			return canView(null, Branch.class, null) && checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_VIEW);
 		} else if (object instanceof Datasource) {
@@ -1436,7 +1436,7 @@ public class PermHandler {
 			} else if (object instanceof CrFragment) {
 				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof PortalImplementation) {
-				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
+				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof Branch) {
 				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof Datasource) {
@@ -1528,7 +1528,7 @@ public class PermHandler {
 			} else if (object instanceof CrFragment) {
 				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof PortalImplementation) {
-				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
+				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof Branch) {
 				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof Datasource) {

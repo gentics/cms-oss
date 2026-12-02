@@ -1446,7 +1446,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all IDs
-			Set<Integer> portalImplementationIds = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION, DBUtils.IDS);
+			Set<Integer> portalImplementationIds = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE branch_id = 0", DBUtils.IDS);
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 			return t.getObjects(PortalImplementation.class, portalImplementationIds).stream().filter(o -> {

@@ -183,4 +183,20 @@ public interface PortalImplementationFile extends NodeObject, Resolvable {
 	 * @throws NodeException
 	 */
 	SystemUser getEditor() throws NodeException;
+
+	/**
+	 * Get the ID of the file of the original Portal Implementation, which corresponds to this file of a copy in a branch.
+	 * 0 for files of Portal Implementations of the default branch and for files, which were created in a branch.
+	 * @return ID of the original file
+	 */
+	int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original file
+	 * @param branchOriginId ID of the original file
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
 }

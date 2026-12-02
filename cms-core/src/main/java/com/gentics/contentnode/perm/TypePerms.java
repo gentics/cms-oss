@@ -371,7 +371,7 @@ public enum TypePerms {
 			},
 			null,
 			portalimplementationadmin,
-			(id, channelId) -> DBUtils.select("SELECT id FROM portal_implementation ORDER BY name", DBUtils.IDLIST),
+			(id, channelId) -> DBUtils.select("SELECT id FROM portal_implementation WHERE branch_id = 0 ORDER BY name", DBUtils.IDLIST),
 			null,
 			false,
 			false,

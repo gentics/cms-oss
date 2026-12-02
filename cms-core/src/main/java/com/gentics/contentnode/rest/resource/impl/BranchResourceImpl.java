@@ -17,7 +17,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import com.gentics.api.lib.exception.NodeException;
-import com.gentics.contentnode.branch.ConstructBranchHandler;
+import com.gentics.contentnode.branch.BranchMerge;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.factory.C;
@@ -129,7 +129,7 @@ public class BranchResourceImpl implements BranchResource {
 	public BranchMergeResponse merge(@PathParam("id") String id) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Branch branch = MiscUtils.load(Branch.class, id, ObjectPermission.edit);
-			ConstructBranchHandler.merge(branch);
+			BranchMerge.merge(branch);
 			trx.success();
 			return new BranchMergeResponse(null, ResponseInfo.ok(I18NHelper.get("branch.merge.success", branch.getName())));
 		}

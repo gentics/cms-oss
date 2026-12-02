@@ -35,18 +35,13 @@ import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.Part;
-import com.gentics.contentnode.perm.PermHandler.ObjectPermission;
 import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.contentnode.rest.model.RegexModel;
-import com.gentics.contentnode.rest.model.response.BranchMergeResponse;
 import com.gentics.contentnode.rest.model.response.BranchMergeResponse.Conflict;
 import com.gentics.contentnode.rest.model.response.BranchMergeResponse.Reason;
 import com.gentics.contentnode.rest.model.response.Message;
 import com.gentics.contentnode.rest.model.response.ResponseCode;
-import com.gentics.contentnode.rest.model.response.ResponseInfo;
-import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
-import com.gentics.contentnode.rest.util.MiscUtils;
 import com.gentics.lib.log.NodeLogger;
 
 /**
@@ -67,11 +62,6 @@ public final class ConstructBranchHandler {
 	 * Object type used in merge conflicts
 	 */
 	public final static String CONFLICT_TYPE = "construct";
-
-	/**
-	 * SQL Statement to select the IDs of the constructs visible in a branch (parameters: branch ID, branch ID)
-	 */
-	private final static String VIEW_SQL = "SELECT id FROM construct WHERE (branch_id = ? AND branch_deleted = 0) OR (branch_id = 0 AND id NOT IN (SELECT branch_origin_id FROM construct WHERE branch_id = ?))";
 
 	/**
 	 * Mapper used to serialize constructs for calculating the hash (with deterministic ordering of properties and map entries)
@@ -99,37 +89,7 @@ public final class ConstructBranchHandler {
 	 * @return pair of SQL restriction (without "WHERE") and parameters
 	 */
 	public static Pair<String, Object[]> getViewRestriction(int branchId, int ownId, int originId) {
-		if (branchId <= 0) {
-			return Pair.of("id != ? AND branch_id = 0", new Object[] { ownId });
-		} else {
-			return Pair.of(
-					"id != ? AND id != ? AND ((branch_id = ? AND branch_deleted = 0) OR (branch_id = 0 AND id NOT IN (SELECT branch_origin_id FROM construct WHERE branch_id = ?)))",
-					new Object[] { ownId, originId, branchId, branchId });
-		}
-	}
-
-	/**
-	 * Get the branch selected with the given parameter bean and check the given permission on it.
-	 * The branch is identified by local ID, global ID or name (in this order, like in PackageResourceImpl.getContentRepository()).
-	 * @param branchParam parameter bean (may be null)
-	 * @param perm permission to check
-	 * @return branch or null, if no branch was selected
-	 * @throws NodeException if the branch does not exist or the permission is not granted
-	 */
-	public static Branch getBranch(BranchParameterBean branchParam, ObjectPermission perm) throws NodeException {
-		if (branchParam == null || StringUtils.isBlank(branchParam.branch)) {
-			return null;
-		}
-		String idOrName = branchParam.branch;
-		if (TransactionManager.getCurrentTransaction().getObject(Branch.class, idOrName) == null) {
-			String name = idOrName;
-			int idByName = DBUtils.select("SELECT id FROM branch WHERE name = ?", ps -> ps.setString(1, name), DBUtils.firstInt("id"));
-			if (idByName > 0) {
-				idOrName = Integer.toString(idByName);
-			}
-		}
-		// if neither found by ID nor by name, this throws the "not found" error with the given value
-		return MiscUtils.load(Branch.class, idOrName, perm);
+		return BranchView.getRestriction("construct", branchId, ownId, originId);
 	}
 
 	/**
@@ -139,11 +99,7 @@ public final class ConstructBranchHandler {
 	 * @throws NodeException
 	 */
 	public static List<Construct> getView(Branch branch) throws NodeException {
-		List<Integer> ids = DBUtils.select(VIEW_SQL, ps -> {
-			ps.setInt(1, branch.getId());
-			ps.setInt(2, branch.getId());
-		}, DBUtils.IDLIST);
-		return TransactionManager.getCurrentTransaction().getObjects(Construct.class, ids);
+		return TransactionManager.getCurrentTransaction().getObjects(Construct.class, BranchView.getVisibleIds("construct", branch));
 	}
 
 	/**
@@ -426,10 +382,10 @@ public final class ConstructBranchHandler {
 		Construct row = found.getRight();
 
 		if (row == null || row.getBranchOriginId() == 0) {
-			throw badRequest("construct.keep.notmodified", id);
+			throw BranchView.badRequest("construct.keep.notmodified", id);
 		}
 		if (row.isBranchDeleted()) {
-			throw badRequest("construct.keep.deleted", id);
+			throw BranchView.badRequest("construct.keep.deleted", id);
 		}
 
 		if (origin == null) {
@@ -540,17 +496,6 @@ public final class ConstructBranchHandler {
 	}
 
 	/**
-	 * Create an exception for responding with 400 Bad Request
-	 * @param key i18n key
-	 * @param params i18n parameters
-	 * @return exception
-	 */
-	public static RestMappedException badRequest(String key, String... params) {
-		return new RestMappedException(I18NHelper.get(key, params)).setMessageType(Message.Type.CRITICAL).setResponseCode(ResponseCode.INVALIDDATA)
-				.setStatus(Status.BAD_REQUEST);
-	}
-
-	/**
 	 * Remove all constructs of the given branch (copies, constructs created in the branch and deletion markers)
 	 * @param branch branch
 	 * @throws NodeException
@@ -563,12 +508,13 @@ public final class ConstructBranchHandler {
 	}
 
 	/**
-	 * Merge the constructs of the given branch into the default branch. If any conflicts are detected, nothing is changed and a {@link RestMappedException}
-	 * containing a {@link BranchMergeResponse} with the list of conflicts is thrown.
+	 * Check, whether the constructs of the given branch can be merged into the default branch (see {@link BranchMerge#merge(Branch)}).
+	 * Nothing is changed.
 	 * @param branch branch
-	 * @throws NodeException
+	 * @return list of conflicts (empty, if the constructs can be merged)
+	 * @throws NodeException if the current user is not allowed to merge a construct
 	 */
-	public static void merge(Branch branch) throws NodeException {
+	static List<Conflict> checkMerge(Branch branch) throws NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
 		List<Construct> rows = getBranchRows(branch);
 
@@ -603,9 +549,20 @@ public final class ConstructBranchHandler {
 				conflicts.add(new Conflict(CONFLICT_TYPE, row.getBranchOriginId() > 0 ? row.getBranchOriginId() : row.getId(), row.getKeyword(), Reason.duplicate));
 			}
 		}
-		if (!conflicts.isEmpty()) {
-			throwConflicts(branch, conflicts);
-		}
+		return conflicts;
+	}
+
+	/**
+	 * Apply the constructs of the given branch to the default branch. This must only be called, when {@link #checkMerge(Branch)} did not detect conflicts
+	 * (see {@link BranchMerge#merge(Branch)}).
+	 * @param branch branch
+	 * @return list of conflicts detected while applying (keywords, which had to be changed to make them unique). If not empty, the transaction must be rolled back.
+	 * @throws NodeException
+	 */
+	static List<Conflict> applyMerge(Branch branch) throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+		List<Construct> rows = getBranchRows(branch);
+		List<Conflict> conflicts = new ArrayList<>();
 
 		// apply deletions
 		for (Construct row : rows) {
@@ -640,9 +597,7 @@ public final class ConstructBranchHandler {
 				conflicts.add(new Conflict(CONFLICT_TYPE, entry.getKey(), entry.getValue(), Reason.duplicate));
 			}
 		}
-		if (!conflicts.isEmpty()) {
-			throwConflicts(branch, conflicts);
-		}
+		return conflicts;
 	}
 
 	/**
@@ -839,19 +794,6 @@ public final class ConstructBranchHandler {
 				}
 			}
 		}
-	}
-
-	/**
-	 * Throw a {@link RestMappedException} with status 409 containing the list of conflicts
-	 * @param branch branch
-	 * @param conflicts list of conflicts
-	 * @throws RestMappedException
-	 */
-	private static void throwConflicts(Branch branch, List<Conflict> conflicts) throws RestMappedException {
-		String message = I18NHelper.get("branch.merge.conflict", branch.getName());
-		BranchMergeResponse response = new BranchMergeResponse(new Message(Message.Type.CRITICAL, message), new ResponseInfo(ResponseCode.FAILURE, message));
-		response.setConflicts(conflicts);
-		throw new RestMappedException(response).setStatus(Status.CONFLICT);
 	}
 
 	/**

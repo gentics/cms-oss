@@ -26,7 +26,7 @@ import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.contentnode.aloha.AlohaRenderer;
 import com.gentics.contentnode.branch.BranchTrx;
-import com.gentics.contentnode.branch.ConstructBranchHandler;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.etc.ContentMap;
 import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.NodePreferences;
@@ -131,7 +131,7 @@ public class AlohaPageServlet extends ContentNodeUserServlet {
 
 			// set the branch (if one was given), so that the modifications made in the branch are rendered
 			try {
-				branchTrx = new BranchTrx(ConstructBranchHandler.getBranch(
+				branchTrx = new BranchTrx(BranchView.getBranch(
 						new BranchParameterBean().setBranch(request.getParameter("branch")), PermHandler.ObjectPermission.view));
 			} catch (EntityNotFoundException e) {
 				response.setStatus(HttpServletResponse.SC_NOT_FOUND);

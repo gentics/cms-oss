@@ -27,7 +27,8 @@ import jakarta.ws.rs.core.Response.Status;
 import org.apache.commons.lang3.StringUtils;
 
 import com.gentics.api.lib.exception.NodeException;
-import com.gentics.contentnode.db.DBUtils;
+import com.gentics.contentnode.branch.BranchView;
+import com.gentics.contentnode.branch.PortalImplementationBranchHandler;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.exception.RestMappedException;
 import com.gentics.contentnode.factory.C;
@@ -35,6 +36,7 @@ import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.factory.object.PortalImplementationFileFactory;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.NodeObject.GlobalId;
 import com.gentics.contentnode.object.PortalImplementation;
@@ -57,6 +59,7 @@ import com.gentics.contentnode.rest.model.response.PortalImplementationResponse;
 import com.gentics.contentnode.rest.model.response.ResponseCode;
 import com.gentics.contentnode.rest.model.response.ResponseInfo;
 import com.gentics.contentnode.rest.resource.PortalImplementationResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PagingParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PermsParameterBean;
@@ -81,10 +84,10 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@GET
 	public PortalImplementationListResponse list(@BeanParam FilterParameterBean filter, @BeanParam SortParameterBean sorting,
-			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms) throws NodeException {
+			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms, @BeanParam BranchParameterBean branch) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
+			List<Integer> ids = BranchView.getVisibleIds(C.Tables.PORTAL_IMPLEMENTATION, BranchView.getBranch(branch, ObjectPermission.view));
 			trx.success();
-			Set<Integer> ids = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION, DBUtils.IDS);
 			return ListBuilder.from(trx.getTransaction().getObjects(PortalImplementation.class, ids), PortalImplementation.TRANSFORM2REST)
 					.filter(o -> PermFilter.get(ObjectPermission.view).matches(o))
 					.filter(ResolvableFilter.get(filter, "id", "globalId", "keyword", "name", "description", "type"))
@@ -95,11 +98,21 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	}
 
 	@Override
+	public PortalImplementationListResponse list(FilterParameterBean filter, SortParameterBean sorting, PagingParameterBean paging, PermsParameterBean perms)
+			throws NodeException {
+		return list(filter, sorting, paging, perms, null);
+	}
+
+	@Override
 	@POST
 	@RequiredPerm(type = PortalImplementation.TYPE_PORTAL_IMPLEMENTATIONS, bit = PermHandler.PERM_CONTENTREPOSITORY_CREATE)
-	public PortalImplementationResponse add(PortalImplementationModel item) throws Exception {
+	public PortalImplementationResponse add(PortalImplementationModel item, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			PortalImplementation impl = trx.getTransaction().createObject(PortalImplementation.class);
+			if (branch != null) {
+				impl.setBranchId(branch.getId());
+			}
 			if (!StringUtils.isBlank(item.getGlobalId())) {
 				GlobalId globalId = new GlobalId(item.getGlobalId());
 				if (globalId.getLocalId(PortalImplementation.class) != null) {
@@ -119,9 +132,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@GET
 	@Path("/{id}")
-	public PortalImplementationResponse get(@PathParam("id") String id) throws Exception {
+	public PortalImplementationResponse get(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			trx.success();
 			return new PortalImplementationResponse(PortalImplementation.TRANSFORM2REST.apply(impl),
 					ResponseInfo.ok("Successfully loaded Portal Implementation"));
@@ -131,9 +144,10 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@PUT
 	@Path("/{id}")
-	public PortalImplementationResponse update(@PathParam("id") String id, PortalImplementationModel item) throws Exception {
+	public PortalImplementationResponse update(@PathParam("id") String id, PortalImplementationModel item, @BeanParam BranchParameterBean branchParam)
+			throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			impl = trx.getTransaction().getObject(impl, true);
 			PortalImplementation.REST2NODE.apply(item, impl);
 			impl.save();
@@ -147,11 +161,16 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@DELETE
 	@Path("/{id}")
-	public Response delete(@PathParam("id") String id) throws Exception {
+	public Response delete(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.delete);
-			impl = trx.getTransaction().getObject(impl, true);
-			impl.delete();
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			PortalImplementation impl = load(id, branch, ObjectPermission.delete);
+			if (branch != null) {
+				PortalImplementationBranchHandler.delete(branch, impl);
+			} else {
+				impl = trx.getTransaction().getObject(impl, true);
+				impl.delete();
+			}
 			trx.success();
 			return Response.noContent().build();
 		}
@@ -160,9 +179,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@GET
 	@Path("/{id}/nodes")
-	public NodeList getNodes(@PathParam("id") String id) throws Exception {
+	public NodeList getNodes(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			List<com.gentics.contentnode.rest.model.Node> nodes = new ArrayList<>();
 			for (Node node : impl.getNodes()) {
 				if (ObjectPermission.view.checkObject(node.getFolder())) {
@@ -179,9 +198,10 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@GET
 	@Path("/{id}/folders{path: (/.*)?}")
-	public PortalImplementationFolderResponse getFolder(@PathParam("id") String id, @PathParam("path") String path) throws Exception {
+	public PortalImplementationFolderResponse getFolder(@PathParam("id") String id, @PathParam("path") String path,
+			@BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			PortalImplementationFolderModel folder = getFolderModel(id, impl, PortalImplementationFileFactory.normalize(path));
 			trx.success();
 			return new PortalImplementationFolderResponse(folder, ResponseInfo.ok("Successfully loaded folder"));
@@ -191,11 +211,11 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@PUT
 	@Path("/{id}/folders/{path: .+}")
-	public PortalImplementationFolderResponse moveFolder(@PathParam("id") String id, @PathParam("path") String path, PortalImplementationFolderModel folder)
-			throws Exception {
+	public PortalImplementationFolderResponse moveFolder(@PathParam("id") String id, @PathParam("path") String path, PortalImplementationFolderModel folder,
+			@BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = trx.getTransaction();
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			String from = PortalImplementationFileFactory.normalize(path);
 			List<PortalImplementationFile> files = loadFolderFiles(id, impl, from);
 
@@ -230,9 +250,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@DELETE
 	@Path("/{id}/folders/{path: .+}")
-	public Response deleteFolder(@PathParam("id") String id, @PathParam("path") String path) throws Exception {
+	public Response deleteFolder(@PathParam("id") String id, @PathParam("path") String path, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			for (PortalImplementationFile file : loadFolderFiles(id, impl, PortalImplementationFileFactory.normalize(path))) {
 				trx.getTransaction().getObject(file, true).delete();
 			}
@@ -245,9 +265,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@GET
 	@Path("/{id}/files")
 	public PortalImplementationFileListResponse listFiles(@PathParam("id") String id, @BeanParam FilterParameterBean filter,
-			@BeanParam SortParameterBean sorting, @BeanParam PagingParameterBean paging) throws Exception {
+			@BeanParam SortParameterBean sorting, @BeanParam PagingParameterBean paging, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			trx.success();
 			return ListBuilder.from(impl.getFiles(null), PortalImplementationFile.TRANSFORM2REST)
 					.filter(ResolvableFilter.get(filter, "id", "globalId", "path", "name", "folder", "mimetype"))
@@ -259,9 +279,10 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@GET
 	@Path("/{id}/files/{path: .+}")
-	public PortalImplementationFileResponse getFile(@PathParam("id") String id, @PathParam("path") String path) throws Exception {
+	public PortalImplementationFileResponse getFile(@PathParam("id") String id, @PathParam("path") String path, @BeanParam BranchParameterBean branchParam)
+			throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			PortalImplementationFile file = loadFile(id, impl, path);
 			trx.success();
 			return new PortalImplementationFileResponse(PortalImplementationFile.TRANSFORM2REST.apply(file), ResponseInfo.ok("Successfully loaded file"));
@@ -271,11 +292,11 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@PUT
 	@Path("/{id}/files/{path: .+}")
-	public PortalImplementationFileResponse updateFile(@PathParam("id") String id, @PathParam("path") String path, PortalImplementationFileModel file)
-			throws Exception {
+	public PortalImplementationFileResponse updateFile(@PathParam("id") String id, @PathParam("path") String path, PortalImplementationFileModel file,
+			@BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = trx.getTransaction();
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			PortalImplementationFile editable = t.getObject(loadFile(id, impl, path), true);
 			if (file != null) {
 				if (file.getPath() != null) {
@@ -295,9 +316,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Override
 	@DELETE
 	@Path("/{id}/files/{path: .+}")
-	public Response deleteFile(@PathParam("id") String id, @PathParam("path") String path) throws Exception {
+	public Response deleteFile(@PathParam("id") String id, @PathParam("path") String path, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			trx.getTransaction().getObject(loadFile(id, impl, path), true).delete();
 			trx.success();
 			return Response.noContent().build();
@@ -308,9 +329,9 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@GET
 	@Path("/{id}/content/{path: .+}")
 	@Produces(MediaType.WILDCARD)
-	public Response getContent(@PathParam("id") String id, @PathParam("path") String path) throws Exception {
+	public Response getContent(@PathParam("id") String id, @PathParam("path") String path, @BeanParam BranchParameterBean branchParam) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id);
+			PortalImplementation impl = load(id, branchParam);
 			PortalImplementationFile file = loadFile(id, impl, path);
 			java.io.File binFile = file.getBinFile();
 			if (!binFile.exists()) {
@@ -326,10 +347,10 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 	@Path("/{id}/content/{path: .+}")
 	@Consumes(MediaType.WILDCARD)
 	public PortalImplementationFileResponse putContent(@PathParam("id") String id, @PathParam("path") String path,
-			@HeaderParam(HttpHeaders.CONTENT_TYPE) String contentType, InputStream content) throws Exception {
+			@HeaderParam(HttpHeaders.CONTENT_TYPE) String contentType, @BeanParam BranchParameterBean branchParam, InputStream content) throws Exception {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			Transaction t = trx.getTransaction();
-			PortalImplementation impl = MiscUtils.load(PortalImplementation.class, id, ObjectPermission.edit);
+			PortalImplementation impl = loadForModification(id, branchParam);
 			String normalizedPath = PortalImplementationFileFactory.normalize(path);
 
 			PortalImplementationFile file = impl.getFile(normalizedPath);
@@ -354,6 +375,77 @@ public class PortalImplementationResourceImpl implements PortalImplementationRes
 			trx.success();
 			return new PortalImplementationFileResponse(PortalImplementationFile.TRANSFORM2REST.apply(saved), ResponseInfo.ok("Successfully stored file"));
 		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/reset")
+	public Response reset(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws Exception {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("portal_implementation.branch.required");
+			}
+			PortalImplementationBranchHandler.reset(branch, id);
+			trx.success();
+			return Response.noContent().build();
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/keep")
+	public PortalImplementationResponse keep(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws Exception {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("portal_implementation.branch.required");
+			}
+			PortalImplementation kept = PortalImplementationBranchHandler.keep(branch, id);
+			trx.success();
+			return new PortalImplementationResponse(PortalImplementation.TRANSFORM2REST.apply(kept), ResponseInfo.ok("Successfully kept Portal Implementation"));
+		}
+	}
+
+	/**
+	 * Load the Portal Implementation for reading. If a branch is given, the Portal Implementation visible in the branch is returned.
+	 * @param id ID (local or global) of the Portal Implementation
+	 * @param branchParam branch parameter (view permission on the branch is required)
+	 * @return Portal Implementation
+	 * @throws NodeException if the Portal Implementation does not exist (in the branch), or permissions are missing
+	 */
+	protected PortalImplementation load(String id, BranchParameterBean branchParam) throws NodeException {
+		return load(id, BranchView.getBranch(branchParam, ObjectPermission.view));
+	}
+
+	/**
+	 * Load the Portal Implementation visible in the given branch (or the default branch) and check the given permissions
+	 * @param id ID (local or global) of the Portal Implementation
+	 * @param branch branch (may be null)
+	 * @param perms permissions to check (view is always checked)
+	 * @return Portal Implementation
+	 * @throws NodeException if the Portal Implementation does not exist (in the branch), or permissions are missing
+	 */
+	protected PortalImplementation load(String id, Branch branch, ObjectPermission... perms) throws NodeException {
+		PortalImplementation impl = PortalImplementationBranchHandler.resolve(branch, MiscUtils.load(PortalImplementation.class, id, perms));
+		if (impl == null) {
+			throw new EntityNotFoundException(I18NHelper.get("portal_implementation.notfound", id));
+		}
+		return impl;
+	}
+
+	/**
+	 * Load the Portal Implementation for modifying it or its files. If a branch is given, the Portal Implementation belonging to the branch is returned
+	 * (a Portal Implementation of the default branch is copied into the branch).
+	 * @param id ID (local or global) of the Portal Implementation
+	 * @param branchParam branch parameter (edit permission on the branch is required)
+	 * @return Portal Implementation (not editable)
+	 * @throws NodeException if the Portal Implementation does not exist (in the branch), or permissions are missing
+	 */
+	protected PortalImplementation loadForModification(String id, BranchParameterBean branchParam) throws NodeException {
+		Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+		PortalImplementation impl = load(id, branch, ObjectPermission.edit);
+		return branch != null ? PortalImplementationBranchHandler.getForModification(branch, impl) : impl;
 	}
 
 	/**

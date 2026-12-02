@@ -18,7 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
-import com.gentics.contentnode.branch.ConstructBranchHandler;
+import com.gentics.contentnode.branch.BranchMerge;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.events.Events;
@@ -266,7 +266,7 @@ public class BranchFactory extends AbstractFactory {
 		@Override
 		public void delete(boolean force) throws InsufficientPrivilegesException, NodeException {
 			// remove all modifications made in the branch
-			ConstructBranchHandler.deleteAll(this);
+			BranchMerge.deleteAll(this);
 			deletedFactoryObject(this);
 		}
 

@@ -5,7 +5,7 @@ the branch, until the branch is merged back into the default branch.
 
 endprologue.
 
-NOTE: Currently, only constructs can be modified in branches.
+NOTE: Currently, only constructs and portal implementations can be modified in branches.
 
 h3. Attributes
 
@@ -94,6 +94,24 @@ The ID may be the ID of the original construct (also if it was deleted in the de
 and the permission to edit the original construct (if it still exists). When the original construct is modified in the default branch again, the next merge
 will report a new conflict.
 
+h3. Portal implementations in branches
+
+All endpoints of the portal implementation resource (@/rest/portalimplementations@) accept the optional query parameter @branch@ (like the construct endpoints).
+
+* Portal implementations created in a branch only exist in the branch.
+* When a portal implementation of the default branch (or one of its files) is modified in a branch for the first time, it is copied into the branch
+  including all its files. The copy has its own ID (and its files have their own IDs). In the branch, the copy can be addressed with its own ID or
+  the ID of the original portal implementation.
+* When a portal implementation of the default branch is deleted in a branch, it is only marked as deleted in the branch.
+* Keywords and names must be unique among the portal implementations visible in a branch.
+* Assignments to nodes are not branched: a copy has the node assignments of the original portal implementation, and portal implementations created in a branch
+  can only be assigned to nodes after the branch was merged. Copies are not published to Mesh.
+* Copies use the permissions of the original portal implementation.
+
+Portal implementations can be reset (@POST /rest/portalimplementations/{id}/reset?branch=...@) and kept (@POST /rest/portalimplementations/{id}/keep?branch=...@)
+like constructs. When keeping a portal implementation, which was modified in the default branch, files added to the original in the default branch are added to the copy.
+Files deleted in the branch are not restored.
+
 h3. Merging
 
 Merging a branch applies all modifications made in the branch to the default branch in a single transaction:
@@ -101,6 +119,8 @@ Merging a branch applies all modifications made in the branch to the default bra
 * Constructs created in the branch are moved into the default branch (keeping their IDs).
 * Modifications of constructs are applied to the original constructs. The IDs of the original constructs and their parts are kept, so existing tags remain valid.
 * Constructs deleted in the branch are deleted.
+* Portal implementations are merged like constructs. The files of a modified portal implementation keep their IDs, files created in the branch are created,
+  files deleted in the branch are deleted.
 
 Afterwards the branch is empty, but still exists.
 
@@ -111,6 +131,9 @@ The merge is rejected as a whole (with @409 Conflict@) if any of the following c
 | deleted      | The construct was deleted in the default branch after it was copied into the branch |
 | duplicate    | The keyword of the construct is used by another construct in the default branch |
 | inuse        | The construct was deleted in the branch, but is still used in the default branch |
+
+For portal implementations, the conflicts @modified@, @deleted@ and @duplicate@ (keyword or name) are detected. The conflict type is @portalimplementation@.
+Conflicts of all object types are detected before anything is merged.
 
 h3. Rendering pages in a branch
 

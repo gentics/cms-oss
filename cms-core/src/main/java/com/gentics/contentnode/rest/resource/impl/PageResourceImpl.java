@@ -30,7 +30,7 @@ import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
 import com.gentics.contentnode.aloha.AlohaRenderer;
 import com.gentics.contentnode.branch.BranchTrx;
-import com.gentics.contentnode.branch.ConstructBranchHandler;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.HandleSelectResultSet;
 import com.gentics.contentnode.etc.ContentMap;
@@ -1388,7 +1388,7 @@ public class PageResourceImpl implements PageResource {
 	@POST
 	@Path("/preview")
 	public PagePreviewResponse preview(PagePreviewRequest request, @BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId()); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId()); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			Transaction t = trx.getTransaction();
 			// TODO should we check permissions here?
 
@@ -1947,7 +1947,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("publish") @DefaultValue("false") boolean publish,
 			@BeanParam BranchParameterBean branch,
 			com.gentics.contentnode.rest.model.Page page) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = render(String.format("Preview of %d", page.getId()), nodeId, template, editMode,
 					proxyprefix, linksType, tagmap, inherited, publish, editable -> {
 						return ModelBuilder.getPage(page, !editable);
@@ -1971,7 +1971,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("publish") @DefaultValue("false") boolean publish,
 			@QueryParam("version") Integer versionTimestamp,
 			@BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = internalRender(id, nodeId, template, editMode, proxyprefix, linksType, tagmap,
 					inherited, publish, versionTimestamp);
 			trx.success();
@@ -2030,7 +2030,7 @@ public class PageResourceImpl implements PageResource {
 	public Response renderContent(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
 			@QueryParam("version") Integer versionTimestamp,
 			@BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			Page page = getPage(id, true, ObjectPermission.view);
 
 			int version = ObjectTransformer.getInt(versionTimestamp, 0);
@@ -2071,7 +2071,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("source") @DefaultValue("false") boolean source,
 			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
 			@BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			Transaction t = TransactionManager.getCurrentTransaction();
 			Page page = getPage(id, true, ObjectPermission.view);
 
@@ -2110,7 +2110,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("source") @DefaultValue("false") boolean source,
 			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
 			@BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			Page page = getPage(id, true, ObjectPermission.view);
 			Page otherPage = getPage(ObjectTransformer.getString(otherPageId, null),
 					true, ObjectPermission.view);
@@ -2179,7 +2179,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
 			@BeanParam BranchParameterBean branch,
 			com.gentics.contentnode.rest.model.Page page) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = renderTag(tag, nodeId, proxyprefix, linksType, () -> ModelBuilder.getPage(page, false));
 			trx.success();
 			return response;
@@ -2195,7 +2195,7 @@ public class PageResourceImpl implements PageResource {
 			@QueryParam("proxyprefix") String proxyprefix,
 			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
 			@BeanParam BranchParameterBean branch) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(ConstructBranchHandler.getBranch(branch, ObjectPermission.view))) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branch, ObjectPermission.view))) {
 			PageRenderResponse response = renderTag(tag, nodeId, proxyprefix, linksType,
 				() -> getLockedPage(id, true, ObjectPermission.edit));
 			trx.success();

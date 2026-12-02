@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import CheckBox from '../Checkbox';
 import { IReportResultHeaderColumn } from '../../../../types/interfaces';
+import { formatCellValue } from '../../../../utils/Utils';
 
 /**
  * Props for the Card component.
@@ -15,6 +16,7 @@ import { IReportResultHeaderColumn } from '../../../../types/interfaces';
  * @property {(r: number) => boolean} isChecked - Callback returning whether the given row index is selected.
  * @property {(r: number) => void} toggleRow - Callback to toggle selection state for the given row index.
  * @property {(id: string, param: string) => void} triggerFormEndpoint - Handler invoked when a button cell is pressed, receiving its `buttonID` and `parameter`.
+ * @property {(key: string) => string} t - Translation function for localized text.
  */
 interface CardProps {
   item: any[];
@@ -25,6 +27,7 @@ interface CardProps {
   isChecked?: (r: number) => boolean;
   toggleRow?: (r: number) => void;
   triggerFormEndpoint: (id: string, param: string) => void;
+  t: (key: string) => string;
 }
 
 
@@ -38,7 +41,7 @@ interface CardProps {
  * @param {CardProps} props - Properties to configure the card's data and interactions.
  * @returns {JSX.Element} The rendered card element.
  */
-const Card: React.FC<CardProps> = ({ item, index, headerColumns, styles, isMultiSelect, isChecked, toggleRow, triggerFormEndpoint }) => {
+const Card: React.FC<CardProps> = ({ item, index, headerColumns, styles, isMultiSelect, isChecked, toggleRow, triggerFormEndpoint, t }) => {
   const cardCols = useMemo(
     () =>
       headerColumns
@@ -51,7 +54,7 @@ const Card: React.FC<CardProps> = ({ item, index, headerColumns, styles, isMulti
   );
 
   const title =
-    typeof item[0] === 'object' ? JSON.stringify(item[0]) : item[0];
+    typeof item[0] === 'object' ? JSON.stringify(item[0]) : formatCellValue(item[0], t);
 
 
   return (
@@ -104,7 +107,7 @@ const Card: React.FC<CardProps> = ({ item, index, headerColumns, styles, isMulti
               ellipsizeMode="tail"
               style={styles.cardValue}
             >
-              {typeof cell === 'object' ? JSON.stringify(cell) : cell}
+              {typeof cell === 'object' ? JSON.stringify(cell) : formatCellValue(cell, t)}
             </AndpText>
           </View>
         );

@@ -360,6 +360,12 @@ span.nav-link {
 	color: var(--primary);
 }
 
+/* Short highlight of a section opened from the start page "Contents" */
+.nav-link.nav-flash {
+	background: var(--primary-light);
+	color: var(--primary);
+}
+
 .nav-list > .nav-item.active > .nav-link {
 	background: var(--primary-light);
 	color: var(--primary);
@@ -573,6 +579,15 @@ span.nav-link {
 }
 
 #mainCol > h3:first-child {
+	margin-top: 16px;
+}
+
+/* Top-level parts of the start page ("Contents", "Related documentation") */
+#mainCol h2 {
+	margin-top: 48px;
+}
+
+#mainCol > h2:first-child {
 	margin-top: 16px;
 }
 

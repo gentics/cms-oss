@@ -169,17 +169,24 @@
           <li class="breadcrumb-item">
             <a href="https://www.gentics.com/infoportal" class="breadcrumb-link">Infoportal</a>
           </li>
-          <% if yield(:page_title).length != 0 %>
+          <%# Path of the side navigation: Gentics Content Management Platform 8.x > Components Documentation > Gentics CMS %>
           <li class="breadcrumb-item">
-            <a href="index.html" class="breadcrumb-link"><%= Guides.meta["title"] %></a>
+            <span>Gentics Content Management Platform 8.x</span>
           </li>
+          <li class="breadcrumb-item">
+            <a href="https://www.gentics.com/cmp8/components/components" class="breadcrumb-link">Components Documentation</a>
+          </li>
+          <li class="breadcrumb-item">
+            <a href="index.html" class="breadcrumb-link">Gentics CMS</a>
+          </li>
+          <% if yield(:page_title).length != 0 %>
           <%# The section of the current guide is inserted here by the side navigation script %>
           <li class="breadcrumb-item" id="breadcrumb-page">
             <a href="" class="breadcrumb-link"><%= page_title %></a>
           </li>
           <% else %>
           <li class="breadcrumb-item active" aria-current="page">
-            <span class="breadcrumb-current"><%= Guides.meta["title"] %></span>
+            <span class="breadcrumb-current">Overview</span>
           </li>
           <% end %>
         </ol>
@@ -311,6 +318,45 @@
       nav.querySelector('.side-nav-overlay').addEventListener('click', function() {
         setMenu(false);
       });
+
+      // Links with data-nav-section (start page "Contents") open that guide section in the side nav
+      var docsOverviewLink = nav.querySelector('a.nav-link[href="index.html"]');
+      var docsMenu = docsOverviewLink ? docsOverviewLink.parentNode.parentNode : null;
+      var sectionLinks = document.querySelectorAll('a.nav-section-link[data-nav-section]');
+      for (var s = 0; s < sectionLinks.length; s++) {
+        sectionLinks[s].addEventListener('click', function(event) {
+          if (!docsMenu) {
+            return;
+          }
+          var name = this.getAttribute('data-nav-section');
+          var buttons = docsMenu.querySelectorAll('.expandable > button.nav-link');
+          var button = null;
+          for (var b = 0; b < buttons.length; b++) {
+            var text = buttons[b].querySelector('.nav-text');
+            if (text && text.textContent === name) {
+              button = buttons[b];
+            }
+          }
+          if (!button) {
+            return;
+          }
+          event.preventDefault();
+          for (var item = button.parentNode; item && item !== nav; item = item.parentNode) {
+            if (item.classList && item.classList.contains('nav-item')) {
+              item.classList.add('is-expanded');
+            }
+          }
+          fitContentToNav();
+          if (window.getComputedStyle(nav).position !== 'absolute') {
+            setMenu(true);
+          }
+          button.scrollIntoView({ block: 'nearest' });
+          button.classList.add('nav-flash');
+          setTimeout(function() {
+            button.classList.remove('nav-flash');
+          }, 1500);
+        });
+      }
 
       // Wrap content tables so wide tables scroll horizontally instead of breaking the layout.
       // Runs before SyntaxHighlighter, so its generated tables are not affected.

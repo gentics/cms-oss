@@ -1,1 +1,85 @@
-<%= render "full_index", :guides => all_guides %>
+<%#
+  Start page of the documentation. Structure follows the Gentics CMP guides (e.g. https://www.gentics.com/guides/latest/andp/):
+  preamble, contents, related documentation.
+  The description of Gentics CMS and its role in the Gentics Content Management Platform is based on
+  https://www.gentics.com/cmp8/overview/introduction, https://www.gentics.com/cmp8/overview/publish and
+  https://www.gentics.com/cmp8/overview/communication-and-interfaces
+%>
+<%
+  section_descriptions = {
+    "General" => "user interfaces, API tokens, open source and Enterprise Edition features, system requirements and compatibility, changelogs, downloads, support, publishing and third-party licenses.",
+    "Administration" => "installing and configuring the CMS, email sending, backup, CRSync, log files, the scheduler, monitoring, ContentRepositories, node-specific settings, custom tools and proxies, Docker and clustering.",
+    "Implementation" => "updating implementations, meta attributes, part types, rendering with Handlebars and Groovy, the GenticsImageStore, page variants, SEO URLs, the GlobalIdSync tool, the GCMSUI Bridge and custom editors.",
+    "Authentication" => "authentication via the REST API and with Keycloak.",
+    "Fileupload" => "the available file uploaders.",
+    "Multichannelling" => "administration, the basic concept, working with channels, restricting inheritance, channel synchronization and multichannelling-aware content repositories.",
+    "Java API" => "the JavaDoc of the Gentics CMS Java API.",
+    "REST API" => "the REST API documentation and JavaDocs, authentication, the Java client and the OpenAPI specification.",
+    "Aloha Editor" => "the integration of Aloha Editor into Gentics CMS, migration, plugins, settings, the repository browser and the spellcheck plugin.",
+    "Gentics CMS JavaScript API" => "overview, authentication, frontend editing, working with pages, tags, folders, messages, nodes, files and images, multichannelling and the publish/subscribe message bus.",
+    "Devtools" => "overview, configuration, synchronization and the Devtools UI."
+  }
+%>
+
+<% content_for :header_section do %>
+<p>
+  <strong>Gentics CMS</strong> is the web content management system of the Gentics Content Management Platform (CMP).
+  Content managers use it to create, manage and publish content for online platforms, in a browser-based user interface
+  that also works on mobile devices, without installing apps or other clients. It supports internationalization,
+  accessibility, content management workflows and the central management of multiple content channels.
+</p>
+<p>
+  In the CMP, Gentics CMS is combined with the headless CMS <strong>Gentics Mesh</strong>. Content is created and maintained
+  in Gentics CMS, which publishes it into a Gentics Mesh Content Repository; the frontend portal (Gentics Portal | java or
+  Gentics Portal | php) loads the published content from Gentics Mesh. Together with its MariaDB database and an
+  Elasticsearch instance, Gentics CMS forms the CMS component of the platform. It communicates with Gentics Mesh and with
+  Keycloak (single sign-on) via their REST APIs, and offers a REST API of its own to automate tasks.
+</p>
+<p>
+  These guides document Gentics CMS for implementors, developers and users. Gentics CMS is available as open source and as
+  Enterprise Edition, see <a href="oss-feature_overview.html">Open source features</a> and
+  <a href="ee-feature_overview.html">Enterprise Edition features</a>.
+</p>
+<% end %>
+
+<% content_for :index_items do %>
+<li><a href="#contents">Contents</a></li>
+<li><a href="#related-documentation">Related documentation</a></li>
+<% end %>
+
+<%# The guides of each section are listed in the side navigation; a click on a section title opens it there %>
+<h2 id="contents">Contents</h2>
+<ul>
+  <% all_guides.each_key do |section| %>
+    <li>
+      <a href="#main-nav" class="nav-section-link" data-nav-section="<%= section %>"><strong><%= section %></strong></a><% if section_descriptions[section] %> – <%= section_descriptions[section] %><% end %>
+    </li>
+  <% end %>
+</ul>
+
+<h2 id="related-documentation">Related documentation</h2>
+<ul>
+  <li>
+    <a href="https://www.gentics.com/cmp8/overview/overview">Gentics Content Management Platform 8.x in the Gentics Infoportal</a>
+    – introduction, architecture, communication and interfaces, publishing, system requirements, versions and release plan
+  </li>
+  <li>
+    <a href="https://manual.gentics.com">Manual</a> – for editors and administrators
+  </li>
+  <li>
+    Operations – running the platform with
+    <a href="https://www.gentics.com/cmp8/operations/docker/overview">Docker</a>,
+    <a href="https://www.gentics.com/cmp8/operations/kubernetes/overview">Kubernetes</a> or on
+    <a href="https://www.gentics.com/cmp8/operations/linux/overview">Linux</a>
+  </li>
+  <li>
+    <a href="https://www.gentics.com/mesh/docs/">Gentics Mesh documentation</a> – the content repository Gentics CMS publishes into
+  </li>
+  <li>
+    <a href="https://www.gentics.com/guides/latest/portal-java/index.html">Gentics Portal | java</a> and
+    <a href="https://www.gentics.com/guides/latest/portal-php/index.html">Gentics Portal | php</a> – the frontend portals that deliver the published content
+  </li>
+  <li>
+    <a href="https://www.gentics.com/cmp/changelog">Gentics CMP changelog</a>
+  </li>
+</ul>

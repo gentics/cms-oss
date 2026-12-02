@@ -395,15 +395,30 @@ span.nav-link {
 	transition: max-height 0.3s ease;
 }
 
-/* Infoportal uses 500px; the longest guide sections need more room */
+/* Infoportal uses 500px; the guides nested inside "Components Documentation" need any height */
 .nav-item.is-expanded > .nav-submenu {
-	max-height: 1200px;
+	max-height: none;
 }
 
 .nav-submenu .nav-link {
 	padding-left: 40px;
 	font-size: 12px;
 	font-weight: 400;
+}
+
+/* 3rd level as in the Infoportal */
+.nav-submenu .nav-submenu .nav-link {
+	padding-left: 52px;
+	font-size: 11px;
+}
+
+/* 4th level (guide sections) and 5th level (guides) are not defined by the Infoportal; continued from its scale */
+.nav-submenu .nav-submenu .nav-submenu .nav-link {
+	padding-left: 64px;
+}
+
+.nav-submenu .nav-submenu .nav-submenu .nav-submenu .nav-link {
+	padding-left: 76px;
 }
 
 /* ============================================
@@ -528,6 +543,7 @@ span.nav-link {
 .main-section {
 	padding: 32px 40px 48px;
 	max-width: 960px;
+	margin: 0 auto;
 }
 
 /* The guide title is shown in the hero band, so the copy in the prologue is hidden */

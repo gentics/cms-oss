@@ -65,28 +65,99 @@
   <aside class="side-nav" id="main-nav">
     <div class="side-nav-overlay"></div>
     <nav class="side-nav-content" aria-label="Main-Navigation">
+      <%# Menu of the Gentics Infoportal (https://www.gentics.com/cmp8/components/components), with the
+          guides of this documentation as submenu of "Components Documentation" %>
       <ul class="nav-list">
-        <li class="nav-item">
-          <a class="nav-link" href="index.html">Overview</a>
-        </li>
-        <% all_guides.each do |section, guides| %>
-          <li class="nav-item expandable">
-            <button type="button" class="nav-link"><span class="nav-text"><%= section %></span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
-            <ul class="nav-submenu">
-              <% guides.each do |guide| %>
-                <li class="nav-item">
-                  <% if guide["ext-url"] %>
-                    <a class="nav-link" href="<%= guide["ext-url"] %>"><%= guide["title"] %></a>
-                  <% elsif guide_exists?(guide) %>
-                    <a class="nav-link" href="<%= guide["url"] %>.html"><%= guide["title"] %></a>
-                  <% else %>
-                    <span class="nav-link"><%= guide["title"] %></span>
-                  <% end %>
+        <li class="nav-item expandable is-expanded">
+          <button type="button" class="nav-link"><span class="nav-text">Gentics Content Management Platform 8.x</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+          <ul class="nav-submenu">
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/overview/overview">Overview</a></li>
+            <li class="nav-item is-expanded">
+              <a class="nav-link" href="https://www.gentics.com/cmp8/components/components">Components Documentation</a>
+              <ul class="nav-submenu">
+                <li class="nav-item expandable is-expanded">
+                  <button type="button" class="nav-link"><span class="nav-text">Gentics CMS</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+                  <ul class="nav-submenu">
+                    <li class="nav-item">
+                      <a class="nav-link" href="index.html">Overview</a>
+                    </li>
+                    <% all_guides.each do |section, guides| %>
+                      <li class="nav-item expandable">
+                        <button type="button" class="nav-link"><span class="nav-text"><%= section %></span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+                        <ul class="nav-submenu">
+                          <% guides.each do |guide| %>
+                            <li class="nav-item">
+                              <% if guide["ext-url"] %>
+                                <a class="nav-link" href="<%= guide["ext-url"] %>"><%= guide["title"] %></a>
+                              <% elsif guide_exists?(guide) %>
+                                <a class="nav-link" href="<%= guide["url"] %>.html"><%= guide["title"] %></a>
+                              <% else %>
+                                <span class="nav-link"><%= guide["title"] %></span>
+                              <% end %>
+                            </li>
+                          <% end %>
+                        </ul>
+                      </li>
+                    <% end %>
+                  </ul>
                 </li>
-              <% end %>
-            </ul>
-          </li>
-        <% end %>
+              </ul>
+            </li>
+            <li class="nav-item expandable">
+              <button type="button" class="nav-link"><span class="nav-text">Operations</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/docker/overview">Docker</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/kubernetes/overview">Kubernetes</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/linux/overview">Linux</a></li>
+              </ul>
+            </li>
+            <li class="nav-item"><a class="nav-link" href="https://manual.gentics.com">Manual</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp/changelog">Changelog</a></li>
+          </ul>
+        </li>
+        <li class="nav-item expandable">
+          <button type="button" class="nav-link"><span class="nav-text">Acta Nova Dialog Portal</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+          <ul class="nav-submenu">
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/andp/changelog/">Changelog</a></li>
+            <li class="nav-item expandable">
+              <button type="button" class="nav-link"><span class="nav-text">Information</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/business-partner-services/business-partner-services">Business Partner Services</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/case-worker-portal/case-worker-portal">Case Worker Portal</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/features/features">Features</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/mt/multi-tenancy">GDPSC Multi Tenancy</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/messages/messages">Messages</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/native-apps/native-apps">Native Apps</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/out-of-the-box-design/out-of-the-box-design">Out-of-the-box Design</a></li>
+              </ul>
+            </li>
+            <li class="nav-item expandable">
+              <button type="button" class="nav-link"><span class="nav-text">Versions</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/versions/lifecycle/lifecycle">Lifecycle</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/versions/roadmap/roadmap">Roadmap</a></li>
+              </ul>
+            </li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/andp/sbom/8.6/dependency-report.html">Dependency Report</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/">Documentation</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/cockpit/sachbearbeiter-cockpit">Sachbearbeiter Cockpit</a></li>
+          </ul>
+        </li>
+        <li class="nav-item expandable">
+          <button type="button" class="nav-link"><span class="nav-text">Standalone Products</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+          <ul class="nav-submenu">
+            <li class="nav-item"><a class="nav-link" href="https://www.alohaeditor.org/">Aloha Editor</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/mesh/docs/">Gentics Mesh</a></li>
+          </ul>
+        </li>
+        <li class="nav-item expandable">
+          <button type="button" class="nav-link"><span class="nav-text">Previous Products</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+          <ul class="nav-submenu">
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/.Node/changelog/">Gentics .Node</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://github.com/gtxcontentconnector/contentconnector/wiki">Gentics Content.Connector</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/mesh/docs-history/2.1/docs/">Gentics Mesh 2.x</a></li>
+          </ul>
+        </li>
       </ul>
     </nav>
   </aside>
@@ -209,12 +280,25 @@
         }
       }
 
+      // On wide screens the side nav is positioned absolutely, so the content does not grow with it.
+      // Keep the content at least as tall as the nav, otherwise the footer covers the end of the nav.
+      var layoutWrapper = document.querySelector('.layout-wrapper');
+      function fitContentToNav() {
+        layoutWrapper.style.minHeight = '';
+        if (window.getComputedStyle(nav).position === 'absolute' && nav.offsetHeight > layoutWrapper.offsetHeight) {
+          layoutWrapper.style.minHeight = nav.offsetHeight + 'px';
+        }
+      }
+      window.addEventListener('resize', fitContentToNav);
+
       var toggles = nav.querySelectorAll('.expandable > button.nav-link');
       for (var j = 0; j < toggles.length; j++) {
         toggles[j].addEventListener('click', function() {
           this.parentNode.classList.toggle('is-expanded');
+          fitContentToNav();
         });
       }
+      fitContentToNav();
       var menuButton = document.querySelector('.mobile-menu-toggle');
       function setMenu(open) {
         nav.classList.toggle('is-open', open);

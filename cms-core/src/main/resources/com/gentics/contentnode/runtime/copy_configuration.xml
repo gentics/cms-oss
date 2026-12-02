@@ -562,7 +562,7 @@
 		</properties>
 	</table>
 	<table name="datasource">
-		<restrict>"${export}" = "yes"</restrict>
+		<restrict>"${export}" = "yes" AND branch_id = 0</restrict>
 		<properties>
 			<property id="ttype">10024</property>
 			<property id="namecolumn">name</property>
@@ -571,7 +571,7 @@
 			<property id="unique1sql">
 				SELECT t2.id, t1.name FROM datasource AS t1
 				INNER JOIN datasource AS t2 ON t1.id != t2.id
-				WHERE t1.id = ? AND t1.name = t2.name
+				WHERE t1.id = ? AND t1.name = t2.name AND t2.branch_id = 0
 			</property>
 			<property id="checkexcluded">true</property>
 		</properties>
@@ -583,7 +583,7 @@
 	<!-- table name="param">
 	</table -->
 	<table name="datasource_value">
-		<restrict>"${export}" = "yes"</restrict>
+		<restrict>"${export}" = "yes" AND datasource_id IN (SELECT id FROM datasource WHERE branch_id = 0)</restrict>
 		<references>
 			<ref target="datasource" foreigndeepcopy="true" deepcopy="false"/>
 		</references>

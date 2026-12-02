@@ -261,7 +261,7 @@ public enum TypePerms {
 			},
 			Pair.of(Feature.DATASOURCE_PERM, datasourceadmin),
 			datasourceadmin,
-			(id, channelId) -> DBUtils.select("SELECT id FROM datasource", DBUtils.IDLIST),
+			(id, channelId) -> DBUtils.select("SELECT id FROM datasource WHERE branch_id = 0", DBUtils.IDLIST),
 			null,
 			false,
 			false, NamedPerm.of(PermType.read, "459.show", null, "datasource"), NamedPerm.of(PermType.setperm, "assign_user_permissions", null, "datasource")),

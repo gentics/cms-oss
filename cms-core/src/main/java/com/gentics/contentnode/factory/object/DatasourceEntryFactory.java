@@ -18,11 +18,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.Vector;
 
+import org.apache.commons.lang3.tuple.Pair;
+
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.resolving.Resolvable;
+import com.gentics.contentnode.branch.BranchView;
+import com.gentics.contentnode.branch.DatasourceBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.events.Events;
@@ -37,6 +41,7 @@ import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.factory.UniquifyHelper;
 import com.gentics.contentnode.factory.UniquifyHelper.SeparatorType;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Datasource;
 import com.gentics.contentnode.object.DatasourceEntry;
@@ -100,17 +105,17 @@ public class DatasourceEntryFactory extends AbstractFactory {
 	/**
 	 * SQL Statement to insert a new datasource
 	 */
-	protected final static String INSERT_DATASOURCE_SQL = "INSERT INTO datasource (source_type, name, param_id, uuid) VALUES (?, ?, ?, ?)";
+	protected final static String INSERT_DATASOURCE_SQL = "INSERT INTO datasource (source_type, name, param_id, uuid, branch_id, branch_origin_id, branch_deleted, branch_base_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
 	/**
 	 * SQL Statement to update a datasource
 	 */
-	protected final static String UPDATE_DATASOURCE_SQL = "UPDATE datasource SET source_type = ?, name = ?, param_id = ? WHERE id = ?";
+	protected final static String UPDATE_DATASOURCE_SQL = "UPDATE datasource SET source_type = ?, name = ?, param_id = ?, branch_id = ?, branch_deleted = ? WHERE id = ?";
 
 	/**
 	 * SQL Statement to insert a new entry
 	 */
-	protected final static String INSERT_ENTRY_SQL = "INSERT INTO datasource_value (datasource_id, sorder, dskey, value, dsid, uuid) VALUES (?, ?, ?, ?, ?, ?)";
+	protected final static String INSERT_ENTRY_SQL = "INSERT INTO datasource_value (datasource_id, sorder, dskey, value, dsid, uuid, branch_origin_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
 
 	/**
 	 * SQL Statement to update an entry TODO: do we update the dsid?
@@ -131,7 +136,8 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			// insert a new record
 			// source_type, name, param_id
 			List<Integer> keys = DBUtils.executeInsert(INSERT_DATASOURCE_SQL, new Object[] {
-				ds.sourceType.getVal(), ds.name, ds.paramId, ObjectTransformer.getString(ds.getGlobalId(), "") });
+				ds.sourceType.getVal(), ds.name, ds.paramId, ObjectTransformer.getString(ds.getGlobalId(), ""), ds.branchId, ds.branchOriginId,
+				ds.branchDeleted ? 1 : 0, ds.branchBaseHash });
 
 			if (keys.size() == 1) {
 				// set the new ds id
@@ -142,7 +148,7 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			}
 		} else {
 			DBUtils.executeUpdate(UPDATE_DATASOURCE_SQL, new Object[] {
-				ds.sourceType.getVal(), ds.name, ds.paramId, ds.getId()
+				ds.sourceType.getVal(), ds.name, ds.paramId, ds.branchId, ds.branchDeleted ? 1 : 0, ds.getId()
 			});
 		}
 	}
@@ -160,7 +166,8 @@ public class DatasourceEntryFactory extends AbstractFactory {
 
 			// insert a new record
 			List<Integer> keys = DBUtils.executeInsert(INSERT_ENTRY_SQL, new Object[] {
-				entry.datasourceId, entry.sortOrder, entry.key, entry.value, entry.dsid, ObjectTransformer.getString(entry.getGlobalId(), "")
+				entry.datasourceId, entry.sortOrder, entry.key, entry.value, entry.dsid, ObjectTransformer.getString(entry.getGlobalId(), ""),
+				entry.branchOriginId
 			});
 
 			if (keys.size() == 1) {
@@ -203,6 +210,19 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		}
 	}
 
+	/**
+	 * Substitute the datasource with its variant in the branch, see {@link DatasourceBranchHandler#renderVariant(Branch, Datasource)}.
+	 * Datasource entries are not substituted, since they are always loaded through their datasource.
+	 */
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof Datasource) {
+			return (T) DatasourceBranchHandler.renderVariant(branch, (Datasource) object);
+		}
+		return object;
+	}
+
 	protected <T extends NodeObject> T loadResultSet(Class<T> clazz, Integer id, NodeObjectInfo info,
 			FactoryDataRow rs, List<Integer>[] idLists) throws SQLException, NodeException {
 		if (DatasourceEntry.class.equals(clazz)) {
@@ -218,13 +238,23 @@ public class DatasourceEntryFactory extends AbstractFactory {
 
 			}
 
-			return (T) new FactoryDatasourceEntry(id, info, datasourceId, sortOrder, key, value, dsid, getUdate(rs), getGlobalId(rs, "datasource_value"));
+			FactoryDatasourceEntry entry = new FactoryDatasourceEntry(id, info, datasourceId, sortOrder, key, value, dsid, getUdate(rs),
+					getGlobalId(rs, "datasource_value"));
+			// versions written before the column was added to the versioned table have no original entry
+			entry.branchOriginId = rs.getInt("branch_origin_id");
+			return (T) entry;
 		} else if (Datasource.class.equals(clazz)) {
 			String name = rs.getString("name");
 			Integer paramId = rs.getInt("param_id");
 			int sourceType = rs.getInt("source_type");
 
-			return (T) new FactoryDatasource(id, info, name, paramId, sourceType, getUdate(rs), getGlobalId(rs, "datasource"));
+			FactoryDatasource ds = new FactoryDatasource(id, info, name, paramId, sourceType, getUdate(rs), getGlobalId(rs, "datasource"));
+			// versions written before the branch columns were added to the versioned table belong to the default branch
+			ds.branchId = rs.getInt("branch_id");
+			ds.branchOriginId = rs.getInt("branch_origin_id");
+			ds.branchDeleted = rs.getBoolean("branch_deleted");
+			ds.branchBaseHash = ObjectTransformer.getString(rs.getString("branch_base_hash"), "");
+			return (T) ds;
 		} else {
 			return null;
 		}
@@ -362,6 +392,26 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		protected SourceType sourceType;
 
 		/**
+		 * ID of the branch (0 for the default branch)
+		 */
+		protected int branchId;
+
+		/**
+		 * ID of the original datasource (for copies in branches)
+		 */
+		protected int branchOriginId;
+
+		/**
+		 * Flag for deletion markers in branches
+		 */
+		protected boolean branchDeleted;
+
+		/**
+		 * Hash of the original at the time the copy was made
+		 */
+		protected String branchBaseHash = "";
+
+		/**
 		 * Create an empty instance
 		 * @param info object info
 		 */
@@ -497,10 +547,33 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			return sourceType;
 		}
 
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
+		}
+
 		/* (non-Javadoc)
 		 * @see java.lang.Object#toString()
 		 */
 		public String toString() {
+			if (branchId != 0) {
+				return "Datasource {" + getId() + ", branch: " + branchId + "}";
+			}
 			return "Datasource {" + getId() + "}";
 		}
 
@@ -588,6 +661,12 @@ public class DatasourceEntryFactory extends AbstractFactory {
 				boolean asNewObject) throws NodeException {
 			super(asNewObject ? null : ds.getId(), info, ds.name, ds.paramId, ds.sourceType.getVal(), asNewObject ? -1 : ds.getUdate(),
 					asNewObject ? null : ds.getGlobalId());
+			if (!asNewObject) {
+				this.branchId = ds.branchId;
+				this.branchOriginId = ds.branchOriginId;
+				this.branchDeleted = ds.branchDeleted;
+				this.branchBaseHash = ds.branchBaseHash;
+			}
 			if (asNewObject) {
 				// copy the datasource entries
 				List<DatasourceEntry> originalEntries = ds.getEntries();
@@ -636,16 +715,63 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchId(int branchId) throws ReadOnlyException {
+			assertEditable();
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			assertEditable();
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the original of an existing datasource");
+			}
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+			assertEditable();
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+			assertEditable();
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the base hash of an existing datasource");
+			}
+			if (branchBaseHash == null) {
+				branchBaseHash = "";
+			}
+			if (!StringUtils.isEqual(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public boolean save() throws InsufficientPrivilegesException,
 					NodeException {
 			assertEditable();
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 
-			// make the name unique
-			if (name != null) {
-				setName(UniquifyHelper.makeUnique(name, Datasource.MAX_NAME_LENGTH, "SELECT name FROM datasource WHERE id != ? AND name = ?",
-						SeparatorType.blank, ObjectTransformer.getInt(getId(), -1)));
+			// make the name unique (within the view of the branch, deletion markers keep the name of their original)
+			if (name != null && !branchDeleted) {
+				Pair<String, Object[]> viewRestriction = BranchView.getRestriction(C.Tables.DATASOURCE, branchId, ObjectTransformer.getInt(getId(), -1),
+						branchOriginId);
+				setName(UniquifyHelper.makeUnique(name, Datasource.MAX_NAME_LENGTH,
+						"SELECT name FROM datasource WHERE " + viewRestriction.getLeft() + " AND name = ?", SeparatorType.blank, viewRestriction.getRight()));
 			}
 
 			boolean isModified = this.modified;
@@ -718,7 +844,8 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			}
 
 			// set the initial permissions for the new datasource, if the feature to have individual datasource permissions is on
-			if (isNew && t.getNodeConfig().getDefaultPreferences().isFeature(Feature.DATASOURCE_PERM)) {
+			// (copies in branches use the permissions of the original)
+			if (isNew && branchOriginId == 0 && t.getNodeConfig().getDefaultPreferences().isFeature(Feature.DATASOURCE_PERM)) {
 				final List<Integer> treeIds = new ArrayList<Integer>(1);
 				DBUtils.executeStatement("SELECT id FROM tree WHERE type_id = ?", new SQLExecutor() {
 					@Override
@@ -813,6 +940,9 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		@DataField("dsid")
 		protected int dsid;
 
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
 		/**
 		 * selectionNr is set for copies of DatasourceEntry that represent selected DatasourceEntries
 		 */
@@ -834,6 +964,7 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		protected FactoryDatasourceEntry(FactoryDatasourceEntry entry, int selectionNr) {
 			this(entry.getId(), entry.getObjectInfo(), entry.datasourceId, entry.sortOrder, entry.key, entry.value, entry.dsid, entry.getUdate(),
 					entry.getGlobalId());
+			this.branchOriginId = entry.branchOriginId;
 			this.selectionNr = selectionNr;
 		}
 
@@ -894,6 +1025,11 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			return dsid;
 		}
 
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
 		public String[] getStackKeywords() {
 			return new String[] { "value"};
 		}
@@ -938,6 +1074,13 @@ public class DatasourceEntryFactory extends AbstractFactory {
 		protected void performDelete() throws NodeException {
 			Transaction t = TransactionManager.getCurrentTransaction();
 			DatasourceEntryFactory entryFactory = (DatasourceEntryFactory) t.getObjectFactory(DatasourceEntry.class);
+
+			if (branchOriginId > 0) {
+				// the entry of a copy in a branch corresponds to an entry of the original, so the deletion is recorded,
+				// which allows to distinguish entries deleted in the branch from entries added to the original later
+				DBUtils.update("INSERT IGNORE INTO " + C.Tables.DATASOURCE_VALUE_BRANCH_DELETED + " (datasource_id, origin_entry_id) VALUES (?, ?)", datasourceId,
+						branchOriginId);
+			}
 
 			entryFactory.deleteEntry(this);
 		}
@@ -994,6 +1137,8 @@ public class DatasourceEntryFactory extends AbstractFactory {
 			if (asNewObject) {
 				modified = true;
 				this.datasourceId = 0;
+			} else {
+				this.branchOriginId = entry.branchOriginId;
 			}
 		}
 
@@ -1009,6 +1154,18 @@ public class DatasourceEntryFactory extends AbstractFactory {
 				} else {
 					throw new NodeException("Error while setting datasource id. Datasource id is already set!");
 				}
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			assertEditable();
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the original entry of an existing entry");
+			}
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
 			}
 		}
 

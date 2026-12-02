@@ -1229,7 +1229,7 @@ public class PermHandler {
 			Transaction t = TransactionManager.getCurrentTransaction();
 
 			if (t.getNodeConfig().getDefaultPreferences().isFeature(Feature.DATASOURCE_PERM)) {
-				return checkPermissionBit(Datasource.TYPE_SINGLE_DATASOURCE, object.getId(), PERM_VIEW);
+				return checkPermissionBit(Datasource.TYPE_SINGLE_DATASOURCE, ((Datasource) object).getPermissionId(), PERM_VIEW);
 			} else {
 				return true;
 			}

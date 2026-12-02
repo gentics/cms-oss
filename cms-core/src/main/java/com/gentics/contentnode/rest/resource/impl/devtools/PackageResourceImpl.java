@@ -1319,7 +1319,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all datasource IDs
-			List<Integer> datasourceIds = DBUtils.select("SELECT id FROM datasource WHERE name IS NOT NULL", rs -> {
+			List<Integer> datasourceIds = DBUtils.select("SELECT id FROM datasource WHERE name IS NOT NULL AND branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1678,7 +1678,7 @@ public class PackageResourceImpl implements PackageResource {
 		if (nodeObject != null) {
 			return nodeObject;
 		}
-		int datasourceId = DBUtils.select("SELECT id FROM datasource WHERE name = ?", pst -> {
+		int datasourceId = DBUtils.select("SELECT id FROM datasource WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, datasource);
 		}, rs -> {
 			if (rs.next()) {

@@ -36,12 +36,15 @@ public final class BranchMerge {
 		List<Conflict> conflicts = new ArrayList<>();
 		conflicts.addAll(ConstructBranchHandler.checkMerge(branch));
 		conflicts.addAll(PortalImplementationBranchHandler.checkMerge(branch));
+		conflicts.addAll(DatasourceBranchHandler.checkMerge(branch));
 		if (!conflicts.isEmpty()) {
 			throwConflicts(branch, conflicts);
 		}
 
 		conflicts.addAll(ConstructBranchHandler.applyMerge(branch));
 		conflicts.addAll(PortalImplementationBranchHandler.applyMerge(branch));
+		// datasources after constructs: parts of merged constructs, which reference datasource copies, are changed to reference the originals
+		conflicts.addAll(DatasourceBranchHandler.applyMerge(branch));
 		if (!conflicts.isEmpty()) {
 			// the exception causes the transaction to be rolled back, so the changes made so far are discarded
 			throwConflicts(branch, conflicts);
@@ -56,6 +59,8 @@ public final class BranchMerge {
 	public static void deleteAll(Branch branch) throws NodeException {
 		ConstructBranchHandler.deleteAll(branch);
 		PortalImplementationBranchHandler.deleteAll(branch);
+		// datasources after constructs, so that no construct of the branch references a removed datasource
+		DatasourceBranchHandler.deleteAll(branch);
 	}
 
 	/**

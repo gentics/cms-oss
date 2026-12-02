@@ -242,7 +242,7 @@ public class GlobalIdSync {
 				break;
 			case datasource:
 				ArrayNode datasourceNodes = mapper.createArrayNode();
-				List<Datasource> datasources = getObjects(Datasource.class, "SELECT id FROM datasource WHERE name is not null");
+				List<Datasource> datasources = getObjects(Datasource.class, "SELECT id FROM datasource WHERE name is not null AND branch_id = 0");
 
 				for (Datasource datasource : datasources) {
 					datasourceNodes.add(getDatasource(datasource, mapper));
@@ -381,7 +381,7 @@ public class GlobalIdSync {
 					final List<Integer> ids = new Vector<Integer>();
 
 					// try to find the datasource by name
-					DBUtils.executeStatement("SELECT id FROM datasource WHERE name = ?", new SQLExecutor() {
+					DBUtils.executeStatement("SELECT id FROM datasource WHERE name = ? AND branch_id = 0", new SQLExecutor() {
 						@Override
 						public void prepareStatement(PreparedStatement stmt) throws SQLException {
 							stmt.setString(1, getString(dsNode, "name"));

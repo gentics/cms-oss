@@ -41,14 +41,6 @@ label {
     }
 }
 
-.clear-button:hover::ng-deep .btn {
-    color: var(--gtx-alert) !important;
-}
-
-.select-all-button:hover::ng-deep .btn {
-    color: var(--gtx-success) !important;
-}
-
 .select-options {
     margin: 0;
 

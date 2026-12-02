@@ -13,7 +13,6 @@
     "dev": "vite --open",
     "dev:debug": "vite --open --mode debug",
     "catalogue": "vite --config vite.catalogue.config.ts --open",
-    "mock:genaix": "GENAIX_MOCK_PORT=8123 ../../api-contract/mocks/genaix-mock/run.sh",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",

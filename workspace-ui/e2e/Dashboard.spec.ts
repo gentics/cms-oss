@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-// Against the GenAIx mock (`npm run mock:genaix`, or the hand-out's docker compose stack, on :8123),
-// which the Vite dev server proxies /rest/proxy/genaix to. Playwright does not start the mock, so these
-// tests are skipped for now. Remove the `skip` once the mock is part of the E2E run.
-// eslint-disable-next-line playwright/no-skipped-test -- needs the GenAIx mock, see above
+// Against a GenAIx API (`GENAIX_API_URL`, `GENAIX_API_TOKEN`, `GENAIX_SUBJECT` in `.env.local`), which the
+// Vite dev server proxies /rest/proxy/genaix to. The E2E run provides none, so these tests are skipped
+// for now. Remove the `skip` once a GenAIx API is part of the E2E run.
+// eslint-disable-next-line playwright/no-skipped-test -- needs a GenAIx API, see above
 test.describe.skip('Dashboard', () => {
     test('starts a session from the prompt and opens its page', async ({ page }) => {
         await page.goto('/');

@@ -45,6 +45,7 @@ import com.gentics.api.lib.datasource.VersioningDatasource.Version;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.BatchUpdater;
 import com.gentics.contentnode.etc.ContentNodeDate;
@@ -623,11 +624,11 @@ public class PageFactory extends AbstractFactory {
 			// use level2 cache
 			Transaction t = TransactionManager.getCurrentTransaction();
 			@SuppressWarnings("unchecked")
-			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, OBJECTTAGS);
+			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS));
 
 			if (objectTags == null) {
 				objectTags = loadObjectTags();
-				t.putIntoLevel2Cache(this, OBJECTTAGS, objectTags);
+				t.putIntoLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS), objectTags);
 			}
 			return objectTags;
 		}
@@ -1012,7 +1013,7 @@ public class PageFactory extends AbstractFactory {
 			List<ObjectTag> tags = t.getObjects(ObjectTag.class, objectTagIds, getObjectInfo().isEditable());
 			for (ObjectTag tag : tags) {
 				ObjectTagDefinition def = tag.getDefinition();
-				if (def != null && !def.isVisibleIn(owningNode)) {
+				if ((def != null && !def.isVisibleIn(owningNode)) || ObjectTagDefinitionBranchHandler.isDeletedInBranch(tag)) {
 					continue;
 				}
 

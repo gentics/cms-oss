@@ -5,7 +5,7 @@ the branch, until the branch is merged back into the default branch.
 
 endprologue.
 
-NOTE: Currently, only constructs, portal implementations, datasources and CR fragments can be modified in branches.
+NOTE: Currently, only constructs, portal implementations, datasources, CR fragments and object property definitions can be modified in branches.
 
 h3. Attributes
 
@@ -161,6 +161,26 @@ CR fragments can be reset (@POST /rest/cr_fragments/{id}/reset?branch=...@) and 
 like constructs. When keeping a CR fragment, which was modified in the default branch, entries added to the original in the default branch are added to the copy.
 Entries deleted in the branch are not restored.
 
+h3. Object property definitions in branches
+
+The endpoints of the object property resource (@/rest/objectproperty@) for listing, creating, loading, updating and deleting definitions,
+for listing their constructs and nodes, and for linking definitions to nodes (@/rest/objectproperty/link/nodes@, @/rest/objectproperty/unlink/nodes@)
+accept the optional query parameter @branch@. The endpoints for object property categories are not branched.
+
+* Definitions created in a branch only exist in the branch. Objects do not get object properties of such definitions before the branch is merged.
+* When a definition of the default branch is modified in a branch for the first time, it is copied into the branch. The copy can be loaded with its own ID
+  or the ID of the original. The object properties (instances) of the definition are not changed in the branch.
+* When a definition of the default branch is deleted in a branch, it is only marked as deleted in the branch. The instances are not deleted in the branch.
+* Keywords must be unique per object type among the definitions visible in a branch (otherwise the request fails with @409 Conflict@),
+  names are made unique like in the default branch.
+* If a construct, which was copied into the branch, is set as construct of a definition in the branch, the definition references the original construct.
+* Assignments of definitions of the default branch to nodes are not branched: they can only be changed in the default branch, and copies use the nodes of their original.
+  Definitions created in the branch can be linked to (and unlinked from) nodes in the branch. Such links become effective when the branch is merged.
+  For definitions not created in the branch, the request is refused with @400 Bad Request@.
+* Copies use the permissions of the original definition.
+
+Definitions can be reset (@POST /rest/objectproperty/{id}/reset?branch=...@) and kept (@POST /rest/objectproperty/{id}/keep?branch=...@) like constructs.
+
 h3. Merging
 
 Merging a branch applies all modifications made in the branch to the default branch in a single transaction:
@@ -175,6 +195,9 @@ Merging a branch applies all modifications made in the branch to the default bra
 * CR fragments are merged like constructs. The entries of a modified CR fragment keep their IDs, entries created in the branch are created,
   entries deleted in the branch are deleted. Modified CR fragments keep their assignments to ContentRepositories, CR fragments deleted in the branch
   are removed from the ContentRepositories, and assignments of CR fragments created in the branch become effective.
+* Object property definitions are merged like constructs. For modified definitions, changes of the construct and of the flags "required" and "inheritable"
+  are applied to all instances, like when the definition is updated in the default branch. Definitions deleted in the branch are deleted together
+  with all their instances. Links of definitions created in the branch to nodes become effective.
 
 Afterwards the branch is empty, but still exists.
 
@@ -190,6 +213,7 @@ For portal implementations, the conflicts @modified@, @deleted@ and @duplicate@ 
 For datasources, the conflicts @modified@, @deleted@, @duplicate@ (name) and @inuse@ (the datasource was deleted in the branch,
 but is used by a construct, which will exist after merging) are detected. The conflict type is @datasource@, the attribute @keyword@ contains the name.
 For CR fragments, the conflicts @modified@, @deleted@ and @duplicate@ (name) are detected. The conflict type is @cr_fragment@, the attribute @keyword@ contains the name.
+For object property definitions, the conflicts @modified@, @deleted@ and @duplicate@ (keyword of the same object type) are detected. The conflict type is @objectproperty@.
 Conflicts of all object types are detected before anything is merged.
 
 h3. Rendering pages in a branch
@@ -215,6 +239,12 @@ Rendering in a branch currently affects constructs:
 * Tags use the copy of their construct in the branch. The values of the tags still belong to the original construct, they are assigned to the corresponding parts of the copy.
 * Parts deleted in the branch are not rendered. Non-editable parts added in the branch are rendered with their default value. Parts renamed in the branch are resolved with their new keyword.
 * Tags whose construct was deleted in the branch are rendered like tags with a missing construct (they render empty and an error is logged).
+
+and object property definitions:
+
+* Object properties are filtered by the node restrictions of their definitions as visible in the branch (e.g. a definition restricted in the branch).
+* Object properties whose definition was deleted in the branch are not available.
+* Changes of the construct and of the flags "required" and "inheritable" are not visible before merging, because the instances are only changed by the merge.
 
 Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
 If the preview is rendered by a portal (preview template), the page data posted to the portal is rendered in the branch (including the fields

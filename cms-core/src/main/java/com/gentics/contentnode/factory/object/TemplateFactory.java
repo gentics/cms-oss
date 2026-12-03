@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.etc.Feature;
@@ -400,7 +401,7 @@ public class TemplateFactory extends AbstractFactory {
 							+ " LEFT JOIN objprop ON objtag.id = objprop.objtag_id"
 							+ " LEFT JOIN objprop_node ON objprop.id = objprop_node.objprop_id"
 							+ " LEFT JOIN construct c ON c.id = objtag.construct_id"
-							+ " WHERE objtag.obj_id = 0 AND objtag.obj_type = ?"
+							+ " WHERE objtag.obj_id = 0 AND objtag.obj_type = ? AND objtag.id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")"
 							+ " AND (objprop_node.node_id IN (" + StringUtils.repeat("?", nodeIds.size(), ",")
 							+ ") OR objprop_node.node_id IS NULL)"
 							+ " AND c.id IS NOT NULL", Transaction.SELECT_STATEMENT, pst -> {

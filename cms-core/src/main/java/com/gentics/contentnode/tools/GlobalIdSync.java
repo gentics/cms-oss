@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.factory.ContentNodeFactory;
@@ -233,7 +234,7 @@ public class GlobalIdSync {
 
 			case objprop:
 				ArrayNode objPropNodes = mapper.createArrayNode();
-				List<ObjectTagDefinition> objTagDefs = getObjects(ObjectTagDefinition.class, "SELECT id FROM objtag WHERE obj_id = 0");
+				List<ObjectTagDefinition> objTagDefs = getObjects(ObjectTagDefinition.class, "SELECT id FROM objtag WHERE obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")");
 
 				for (ObjectTagDefinition objTagDef : objTagDefs) {
 					objPropNodes.add(getObjTagDef(objTagDef, mapper));
@@ -333,7 +334,7 @@ public class GlobalIdSync {
 					final List<Integer> ids = new Vector<Integer>();
 
 					// try to find the objtag def by keyword
-					DBUtils.executeStatement("SELECT id FROM objtag WHERE name = ? AND obj_type = ? AND obj_id = 0", new SQLExecutor() {
+					DBUtils.executeStatement("SELECT id FROM objtag WHERE name = ? AND obj_type = ? AND obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", new SQLExecutor() {
 						@Override
 						public void prepareStatement(PreparedStatement stmt) throws SQLException {
 							stmt.setString(1, getString(objTagDefNode, "name"));

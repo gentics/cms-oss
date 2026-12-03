@@ -50,6 +50,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiConsumer;
 import com.gentics.contentnode.etc.BiFunction;
@@ -1834,7 +1835,7 @@ public class MeshPublisher implements AutoCloseable {
 
 		Transaction t = TransactionManager.getCurrentTransaction();
 		List<ObjectTagDefinition> objTagDefinitions = t.getObjects(ObjectTagDefinition.class,
-				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ?", ps -> {
+				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", ps -> {
 					ps.setInt(1, 0);
 					ps.setString(2, cr.getPermissionProperty());
 				}, DBUtils.IDS));

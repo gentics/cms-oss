@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.stream.Collectors;
 
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.runtime.NodeConfigRuntimeConfiguration;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -1209,7 +1210,7 @@ public class PermHandler {
 			return checkObjectPropertyInheritedPermissions((ObjectTag)object, PERM_VIEW);
 		} else if (object instanceof ObjectTagDefinition) {
 			return canView(null, ObjectTagDefinition.class, null, ((ObjectTagDefinition) object).getTargetType())
-					&& checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, object.getId(), PERM_VIEW);
+					&& checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, ((ObjectTagDefinition) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof ObjectTagDefinitionCategory) {
 			return canView(null, ObjectTagDefinitionCategory.class, null);
 		} else if (object instanceof ContentLanguage) {
@@ -1423,7 +1424,7 @@ public class PermHandler {
 
 				return canEdit;
 			} else if (object instanceof ObjectTagDefinition) {
-				return checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, object.getId(), PERM_OBJPROP_UPDATE);
+				return checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, ((ObjectTagDefinition) object).getPermissionId(), PERM_OBJPROP_UPDATE);
 			} else if (object instanceof ObjectTagDefinitionCategory) {
 				// there are no specific edit permissions for categories required,
 				// if the user can see them (which is checked above), he may edit
@@ -2290,7 +2291,7 @@ public class PermHandler {
 			DBUtils.executeStatement("SELECT objtag.id FROM objtag"
 					+ " LEFT JOIN objprop ON objprop.objtag_id = objtag.id"
 					+ " LEFT JOIN objprop_node ON objprop_node.objprop_id = objprop.id"
-					+ " WHERE " + objTypeCondition + " AND objtag.obj_id = 0"
+					+ " WHERE " + objTypeCondition + " AND objtag.obj_id = 0 AND objtag.id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")"
 					+ " AND objtag.name = ?"
 					+ " AND (objprop_node.node_id IS NULL OR objprop_node.node_id = ?)",
 					new SQLExecutor() {

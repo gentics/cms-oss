@@ -50,6 +50,7 @@ import org.glassfish.jersey.media.sse.SseFeature;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.resolving.Resolvable;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.devtools.ChangeWatchService;
 import com.gentics.contentnode.devtools.ConstructSynchronizer;
@@ -1352,7 +1353,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all objprop IDs
-			List<Integer> objectPropertyIds = DBUtils.select("SELECT id FROM objtag WHERE obj_id = 0", rs -> {
+			List<Integer> objectPropertyIds = DBUtils.select("SELECT id FROM objtag WHERE obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1619,7 +1620,7 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected ObjectTagDefinition getObjectProperty(String objectProperty) throws NodeException {
 		ObjectTagDefinition nodeObject = TransactionManager.getCurrentTransaction().getObject(ObjectTagDefinition.class, objectProperty);
-		if (nodeObject != null) {
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
 		Matcher matcher = ObjectTagDefinitionSynchronizer.FOLDER_NAME_PATTERN.matcher(objectProperty);
@@ -1629,7 +1630,7 @@ public class PackageResourceImpl implements PackageResource {
 		ObjectTagDefinitionTypeModel type = ObjectTagDefinitionTypeModel.valueOf(matcher.group("type"));
 		String tagName = "object." + matcher.group("name");
 
-		int objectTagId = DBUtils.select("SELECT id FROM objtag where obj_type = ? AND obj_id = ? AND name = ?", pst -> {
+		int objectTagId = DBUtils.select("SELECT id FROM objtag where obj_type = ? AND obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", pst -> {
 			pst.setInt(1, type.getTypeValue());
 			pst.setInt(2, 0);
 			pst.setString(3, tagName);

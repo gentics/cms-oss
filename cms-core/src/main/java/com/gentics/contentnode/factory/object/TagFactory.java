@@ -31,6 +31,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.BatchUpdater;
 import com.gentics.contentnode.db.DBUtils.HandleSelectResultSet;
@@ -1124,7 +1125,7 @@ public class TagFactory extends AbstractFactory {
 			ResultSet res = null;
 
 			try {
-				pst = t.prepareStatement("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = ? AND name = ?");
+				pst = t.prepareStatement("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")");
 				pst.setInt(1, t.getTType(containerClass));
 				pst.setInt(2, 0);
 				pst.setString(3, name);
@@ -2231,7 +2232,7 @@ public class TagFactory extends AbstractFactory {
 	 * @throws NodeException
 	 */
 	public static List<ObjectTagDefinition> load(int type, Optional<Node> node) throws NodeException {
-		Set<Integer> ids = DBUtils.select("SELECT objtag.id FROM objtag LEFT JOIN construct c ON c.id = objtag.construct_id WHERE c.id IS NOT NULL AND obj_type = ? AND obj_id = 0", pst -> {
+		Set<Integer> ids = DBUtils.select("SELECT objtag.id FROM objtag LEFT JOIN construct c ON c.id = objtag.construct_id WHERE c.id IS NOT NULL AND obj_type = ? AND obj_id = 0 AND objtag.id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", pst -> {
 			pst.setInt(1, type);
 		}, DBUtils.IDS);
 

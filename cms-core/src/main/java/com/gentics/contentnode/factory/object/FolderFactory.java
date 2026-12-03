@@ -39,6 +39,7 @@ import org.apache.logging.log4j.Level;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.Consumer;
 import com.gentics.contentnode.etc.ContentNodeDate;
@@ -522,11 +523,11 @@ public class FolderFactory extends AbstractFactory {
 		public Map<String, ObjectTag> getObjectTags() throws NodeException {
 			// use level2 cache
 			Transaction t = TransactionManager.getCurrentTransaction();
-			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, OBJECTTAGS);
+			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS));
 
 			if (objectTags == null) {
 				objectTags = loadObjectTags();
-				t.putIntoLevel2Cache(this, OBJECTTAGS, objectTags);
+				t.putIntoLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS), objectTags);
 			}
 			return objectTags;
 		}
@@ -667,7 +668,7 @@ public class FolderFactory extends AbstractFactory {
 
 			for (ObjectTag tag : tags) {
 				ObjectTagDefinition def = tag.getDefinition();
-				if (def != null && !def.isVisibleIn(owningNode)) {
+				if ((def != null && !def.isVisibleIn(owningNode)) || ObjectTagDefinitionBranchHandler.isDeletedInBranch(tag)) {
 					continue;
 				}
 
@@ -5731,7 +5732,7 @@ public class FolderFactory extends AbstractFactory {
 			try {
 				Object id = getId();
 
-				pst = t.prepareStatement("SELECT p.objtag_id FROM objprop_node n JOIN objprop p ON n.objprop_id = p.id WHERE n.node_id = ?");
+				pst = t.prepareStatement("SELECT p.objtag_id FROM objprop_node n JOIN objprop p ON n.objprop_id = p.id WHERE n.node_id = ? AND p.branch_id = 0");
 				pst.setObject(1, id);
 				res = pst.executeQuery();
 

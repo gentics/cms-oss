@@ -18,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiFunction;
 import com.gentics.contentnode.etc.Feature;
@@ -179,7 +180,7 @@ public enum TypePerms {
 			(type, channelId) -> {
 				Transaction t = TransactionManager.getCurrentTransaction();
 				List<ObjectTagDefinition> defList = new ArrayList<>(t.getObjects(ObjectTagDefinition.class,
-						DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = 0", st -> st.setInt(1, type), DBUtils.IDLIST)));
+						DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", st -> st.setInt(1, type), DBUtils.IDLIST)));
 				defList.sort(new Comparator<ObjectTagDefinition>() {
 					@Override
 					public int compare(ObjectTagDefinition o1, ObjectTagDefinition o2) {

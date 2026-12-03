@@ -410,6 +410,76 @@ public abstract class ObjectTagDefinition extends AbstractContentObject implemen
 	public abstract List<Node> getNodes() throws NodeException;
 
 	/**
+	 * Get the ID of the branch, this definition belongs to (0 for the default branch)
+	 * @return branch ID
+	 */
+	public abstract int getBranchId();
+
+	/**
+	 * Set the branch ID
+	 * @param branchId branch ID
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchId(int branchId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the ID of the definition in the default branch, which is overridden by this definition (in a branch).
+	 * 0 for definitions of the default branch and for definitions, which were created in a branch.
+	 * @return ID of the original definition
+	 */
+	public abstract int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original definition
+	 * @param branchOriginId ID of the original
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Check whether this definition (in a branch) marks the original definition as deleted in the branch
+	 * @return true for deletion markers
+	 */
+	public abstract boolean isBranchDeleted();
+
+	/**
+	 * Set the deletion marker flag
+	 * @param branchDeleted flag
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the hash of the original definition at the time, it was copied into the branch. This is used to detect conflicts when merging.
+	 * @return hash
+	 */
+	public abstract String getBranchBaseHash();
+
+	/**
+	 * Set the hash of the original definition
+	 * @param branchBaseHash hash
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the ID of the object, which holds the permissions for this definition.
+	 * Copies in branches use the permissions of the original definition.
+	 * @return ID of the object holding the permissions
+	 */
+	public Integer getPermissionId() {
+		return getBranchOriginId() > 0 ? Integer.valueOf(getBranchOriginId()) : getId();
+	}
+
+	/**
 	 * Determine whether the definition is visible in the given node
 	 * @param node node
 	 * @return false, when node is null or the definition is restricted to other nodes, true otherwise

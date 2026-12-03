@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { I18nNotificationService, I18nService } from '@gentics/cms-components';
+import { I18nNotificationService, I18nService, responseMessageToNotification } from '@gentics/cms-components';
 import { LogoutSuccess } from '@gentics/cms-components/auth';
 import { wasClosedByUser } from '@gentics/cms-integration-api-models';
 import { ResponseCode } from '@gentics/cms-models';
@@ -181,11 +181,18 @@ export class ErrorHandler {
                 const isInvalidSession = error.responseCode === 401;
 
                 if (showNotification && !isInvalidSession) {
-                    this.notification.show({
-                        message: error.message || error.toString(),
-                        type: 'alert',
-                        delay: 10_000,
-                    });
+                    // In case we got nicely formatted messages from the backend, print those.
+                    if (error.data?.messages?.length > 0) {
+                        for (const msg of error.data.messages) {
+                            this.notification.show(responseMessageToNotification(msg));
+                        }
+                    } else {
+                        this.notification.show({
+                            message: error.message || error.toString(),
+                            type: 'alert',
+                            delay: 10_000,
+                        });
+                    }
                 }
 
                 // If the user has been signed out (usually due to activating the maintanance-mode),

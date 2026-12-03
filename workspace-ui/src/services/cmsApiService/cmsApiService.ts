@@ -725,11 +725,6 @@ export async function saveCmsPackageInternalFile(packageName: string, path: stri
     }
 }
 
-/** Deletes the file `path` from the package's `files-internal` storage: `DELETE …/files-internal/{path}`, `204`. */
-export async function deleteCmsPackageInternalFile(packageName: string, path: string): Promise<void> {
-    await httpRequest<void>(packageFileUrl(packageName, path), { ...CMS_GET, method: 'DELETE' });
-}
-
 /** A token for the link on which a CMS user sets their password, valid once. */
 export interface CmsPasswordLink {
     token: string;

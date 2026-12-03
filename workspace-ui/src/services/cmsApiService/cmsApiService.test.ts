@@ -12,7 +12,6 @@ import {
     type CmsTokenInfo,
     createCmsPasswordLink,
     createCmsToken,
-    deleteCmsPackageInternalFile,
     getCmsKeycloakConfig,
     getCmsUiLanguage,
     getCmsUser,
@@ -635,18 +634,10 @@ describe('devtools package files', () => {
         await expect(saveCmsPackageInternalFile('corporate', file.path, '')).rejects.toMatchObject({ status: 400 });
     });
 
-    it('deleteCmsPackageInternalFile sends DELETE and resolves on 204', async () => {
-        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
-
-        await expect(deleteCmsPackageInternalFile('corporate', file.path)).resolves.toBeUndefined();
-        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/corporate/files-internal/guidelines/10_tone-of-voice.default.md');
-        expect(fetchMock.mock.calls[0]![1]?.method).toBe('DELETE');
-    });
-
     it('encodes each segment of a file\'s path, and the package name', async () => {
-        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
+        const fetchMock = stubFetchSequence(new Response(''));
 
-        await deleteCmsPackageInternalFile('my package', 'guidelines/tone of voice.md');
+        await loadCmsPackageInternalFile('my package', 'guidelines/tone of voice.md');
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/my%20package/files-internal/guidelines/tone%20of%20voice.md');
     });

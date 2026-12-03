@@ -41,6 +41,7 @@
 >
     @for (displayItem of displayItems(); track displayItem.trackId) {
         @let element = displayItem.element;
+        @let validation = elementValidations()[displayItem.uniqueId];
 
         <gtx-sortable-item
             class="form-item columns"
@@ -51,6 +52,8 @@
             "
             [class.container-element]="displayItem.isAggregate || displayItem.isContainer"
             [class.unknown-element]="displayItem.isUnknown"
+            [class.has-warning]="validation.warnings?.length > 0"
+            [class.invalid]="!validation.valid"
             [ngClass]="'small-' + getDisplaySpan(element, $index)"
             data-drop-item="true"
             [attr.data-element-id]="element?.id"
@@ -77,6 +80,11 @@
                                 <icon class="tag-icon">warning</icon>
                                 <span class="tag-text">{{ 'form_grid.unknown_element_tag' | gtxI18n }}</span>
                             </span>
+
+                            <gtx-form-element-validation-indicator
+                                class="validation-indicator"
+                                [validation]="validation"
+                            />
 
                             @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
                                 <gtx-button
@@ -115,6 +123,11 @@
                             <span class="tag tag-type">
                                 <span class="tag-text">{{ displayItem.config?.labelI18n | gtxI18nObject }}</span>
                             </span>
+
+                            <gtx-form-element-validation-indicator
+                                class="validation-indicator"
+                                [validation]="validation"
+                            />
 
                             @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
                                 <gtx-button
@@ -165,6 +178,7 @@
 
                     [elementMap]="elementMap()"
                     [schemaPropertiesMap]="schemaPropertiesMap()"
+                    [elementValidations]="elementValidations()"
                     [elements]="element.elements || []"
                     (elementsChange)="updateChildElements(element, $event)"
                     [(schema)]="schema"

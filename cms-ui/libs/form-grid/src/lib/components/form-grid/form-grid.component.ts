@@ -28,22 +28,40 @@ import { BaseComponent, ISortableEvent, SortableGroup } from '@gentics/ui-core';
 import { TranslateStore } from '@ngx-translate/core';
 import { v4 as uuidV4 } from 'uuid';
 import {
-    ATTR_ELEMENT_IS_CONTROL,
     CLIPBOARD_MIME,
     CLIPBOARD_STORAGE_KEY,
     ElementContainerMoveEvent,
     ElementInterPageMoveEvent,
     ElementMoveData,
     ElementSelectionEvent,
+    ElementValidationState,
+    ElementEditTab,
+    ElementTabValidation,
+    ElementValidationSeverity,
     FormGridClipboardData,
     FormGridEditMode,
     FormGridViewMode,
     UNIQUE_ID_GLUE,
 } from '../../models';
+import { createEmptyTabValidation, hasNestedAggregate, isFormValid, validateFormElements } from '../../utils/validation';
+
+/**
+ * Checks if the schema property is an aggregate.
+ * Determined by the control configuration of the property type, as the type name itself can be freely chosen.
+ * Falls back to the type name `aggregate` (convention), in case the type isn't configured (anymore).
+ */
+function isAggregateProperty(prop: FormSchemaProperty, config: FormTypeConfiguration | null | undefined): boolean {
+    const controlConfig = config?.controls?.[prop.type];
+    if (controlConfig != null) {
+        return controlConfig.aggregate === true;
+    }
+    return prop.type === 'aggregate';
+}
 
 function addPropertiesToMap(
     data: FormSchemaProperties,
     properties: FormSchemaProperties,
+    config: FormTypeConfiguration | null | undefined,
     parentAggregateId: string = '',
 ): void {
     const entries = Object.entries(properties || {});
@@ -59,9 +77,10 @@ function addPropertiesToMap(
             addPropertiesToMap(
                 data,
                 prop.properties,
+                config,
                 // If it's an aggregate, use this as new "root", otherwise it might be that one or more containers are inside the aggregate,
                 // and we can't override the aggregate-id then.
-                prop.type === 'aggregate' ? uniquePropId : parentAggregateId,
+                isAggregateProperty(prop, config) ? uniquePropId : parentAggregateId,
             );
         }
     }
@@ -201,11 +220,11 @@ function replaceElementInTree(
     return false;
 }
 
-enum EditTabs {
-    DEFINITION = 'definition',
-    SETTINGS = 'settings',
-    TRANSLATIONS = 'translations',
-}
+/** Icons to display in the edit-tab for the validation severity */
+const TAB_VALIDATION_ICONS: Record<ElementValidationSeverity, string> = {
+    alert: 'error',
+    warning: 'warning',
+};
 
 @Component({
     selector: 'gtx-form-grid',
@@ -217,7 +236,7 @@ enum EditTabs {
 export class FormGridComponent extends BaseComponent implements OnInit, OnDestroy {
 
     public readonly ELEMENT_ROOT_CONTAINER_ID = uuidV4();
-    public readonly EditTabs = EditTabs;
+    public readonly EditTabs = ElementEditTab;
     public readonly FormGridEditMode = FormGridEditMode;
     public readonly FormGridViewMode = FormGridViewMode;
 
@@ -269,7 +288,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     public readonly schemaPropertiesMap = computed<FormSchemaProperties>(() => {
         const data: FormSchemaProperties = {};
 
-        addPropertiesToMap(data, this.schema().properties);
+        addPropertiesToMap(data, this.schema().properties, this.config());
 
         return data;
     });
@@ -302,8 +321,6 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
         return new Set<string>(Object.keys(this.config().controls));
     });
 
-    /** Whether the selected element has any missing translations across all form languages */
-    public hasMissingTranslations = signal(false);
     /** The type of the current element which is being dragged. If null, then nothing is being dragged right now. */
     public elementMoving = signal<ElementMoveData | null>(null);
 
@@ -315,7 +332,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     /** Selected language for page name editing */
     public readonly selectedPageLanguage = signal<string>('');
     /** Which tab the editing sidebar (right one) currently is displayed. */
-    public readonly editingSidebarTab = signal<EditTabs>(EditTabs.DEFINITION);
+    public readonly editingSidebarTab = signal<ElementEditTab>(ElementEditTab.DEFINITION);
     /** The page currently being edited */
     public readonly editingPage = computed<FormPage | null>(() => {
         const idx = this.editingPageIndex();
@@ -327,10 +344,24 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     /** If the right sidebar is expanded */
     public readonly rightSidebarExpanded = signal(false);
 
-    // TODO: Per element validation?
-    public readonly definitionValid = signal(true);
-    public readonly settingsValid = signal(true);
-    public readonly translationsValid = signal(true);
+    /* VALIDATION
+     * ===================================================================== */
+
+    /**
+     * Validation state of every element in the form (all pages), keyed by the unique element ID
+     * (same keys as in {@link elementMap}).
+     */
+    public readonly elementValidations = computed<Record<string, ElementValidationState>>(() => {
+        return validateFormElements(this.uiSchema()?.pages, {
+            config: this.config(),
+            languages: this.languages(),
+            schemaProperties: this.schema()?.properties || {},
+            schemaPropertiesMap: this.schemaPropertiesMap(),
+        });
+    });
+
+    /** If all elements of the form are valid */
+    public readonly formValid = computed<boolean>(() => isFormValid(this.elementValidations()));
 
     /* SELECTION & EDITING
      * ===================================================================== */
@@ -401,6 +432,34 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
             : config.controls[schema.type];
     });
 
+    /** The validation state of the currently selected element */
+    public readonly selectedElementValidation = computed<ElementValidationState | null>(() => {
+        const id = this.selectedElementUniqueId();
+        return id == null ? null : (this.elementValidations()[id] ?? null);
+    });
+
+    /** The validation severity per edit-tab of the selected element */
+    public readonly tabValidation = computed<ElementTabValidation>(() => {
+        return this.selectedElementValidation()?.tabs ?? createEmptyTabValidation();
+    });
+
+    /** The icon for each edit-tab, based on the validation of it */
+    public readonly tabIcons = computed<Record<ElementEditTab, string>>(() => {
+        const validation = this.tabValidation();
+        return {
+            [ElementEditTab.DEFINITION]: validation[ElementEditTab.DEFINITION] ? TAB_VALIDATION_ICONS[validation[ElementEditTab.DEFINITION]] : '',
+            [ElementEditTab.SETTINGS]: validation[ElementEditTab.SETTINGS] ? TAB_VALIDATION_ICONS[validation[ElementEditTab.SETTINGS]] : '',
+            [ElementEditTab.TRANSLATIONS]: validation[ElementEditTab.TRANSLATIONS] ? TAB_VALIDATION_ICONS[validation[ElementEditTab.TRANSLATIONS]] : '',
+        };
+    });
+
+    /** CSS classes for the edit-tabs, to style the validation icon of each tab */
+    public readonly tabValidationClasses = computed<string[]>(() => {
+        return Object.entries(this.tabValidation())
+            .filter(([, severity]) => severity != null)
+            .map(([tab, severity]) => `tab-validation-${tab}-${severity}`);
+    });
+
     /* RESIZE
      * ===================================================================== */
 
@@ -418,12 +477,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     ) {
         super(changeDetector);
         effect(() => {
-            // Called like this, to mark them observed
-            const def = this.definitionValid();
-            const set = this.settingsValid();
-            const tra = this.translationsValid();
-
-            this.valid.emit(def && set && tra);
+            this.valid.emit(this.formValid());
         });
     }
 
@@ -465,8 +519,9 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
 
         // nested child elements
         const childSchemas: Record<string, FormSchemaProperty> = {};
-        if (Array.isArray(element.elements)) {
-            this.collectChildSchemas(element.elements, childSchemas);
+        // Children of aggregates are already part of the aggregates schema
+        if (Array.isArray(element.elements) && element.type !== 'aggregate') {
+            this.collectChildSchemas(element.elements, this.selectedElementContextId(), childSchemas);
         }
 
         const data: FormGridClipboardData = {
@@ -545,49 +600,52 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
             return;
         }
 
+        const targetContextId = this.resolvePasteTargetContextId();
+        const targetIsAggregate = targetContextId !== this.ELEMENT_ROOT_CONTAINER_ID;
+
+        // Aggregates may not be nested in other aggregates, so abort before anything is changed
+        if (hasNestedAggregate(clipboardData.element, targetIsAggregate)) {
+            this.notification.show({
+                message: 'form_grid.paste_nested_aggregate',
+                translationParams: {
+                    name: this.i18n.fromObject(clipboardData.element.label),
+                },
+                type: 'warning',
+            });
+            return;
+        }
+
         const pastedElement = structuredClone(clipboardData.element);
-        const oldToNewIdMap = this.reassignElementIds(pastedElement);
+        this.reassignElementIds(pastedElement);
         pastedElement.uiSchemaPage = this.pageIndex();
 
-        // Insert schema properties for the pasted element and its children
+        // Insert schema properties for the pasted element and its children into the properties of the target context
         const schemaCopy = structuredClone(this.schema());
-        let schemaChanged = false;
-
-        if (clipboardData.elementSchema) {
-            const newSchema = structuredClone(clipboardData.elementSchema);
-            newSchema.formPage = this.pageIndex();
-            schemaCopy.properties[pastedElement.id] = newSchema;
-
-            // Remap nested schema properties (inside the parent's .properties, for aggregates)
-            for (const [oldId, newId] of Object.entries(oldToNewIdMap)) {
-                if (oldId === pastedElement.id) {
-                    continue;
-                }
-                const nestedSchema = clipboardData.elementSchema.properties?.[oldId];
-                if (nestedSchema) {
-                    if (!schemaCopy.properties[pastedElement.id].properties) {
-                        schemaCopy.properties[pastedElement.id].properties = {};
-                    }
-                    schemaCopy.properties[pastedElement.id].properties[newId] = structuredClone(nestedSchema);
-                }
-            }
-
-            schemaChanged = true;
+        if (schemaCopy.properties == null) {
+            schemaCopy.properties = {};
         }
 
-        if (clipboardData.childSchemas) {
-            for (const [oldId, childSchema] of Object.entries(clipboardData.childSchemas)) {
-                const newId = oldToNewIdMap[oldId];
-                if (newId) {
-                    const newChildSchema = structuredClone(childSchema);
-                    newChildSchema.formPage = this.pageIndex();
-                    schemaCopy.properties[newId] = newChildSchema;
-                    schemaChanged = true;
-                }
+        let targetProperties = schemaCopy.properties;
+        if (targetIsAggregate) {
+            const aggregateSchema = schemaCopy.properties[targetContextId];
+            if (aggregateSchema == null) {
+                console.error(`Could not find the schema of aggregate "${targetContextId}" to paste the element into`);
+                return;
             }
+            if (aggregateSchema.properties == null || typeof aggregateSchema.properties !== 'object') {
+                aggregateSchema.properties = {};
+            }
+            targetProperties = aggregateSchema.properties;
         }
 
-        if (schemaChanged) {
+        if (this.insertPastedSchemas(
+            clipboardData.element,
+            pastedElement,
+            targetProperties,
+            clipboardData.elementSchema ?? null,
+            clipboardData.childSchemas ?? {},
+            null,
+        )) {
             this.updateSchema(schemaCopy);
         }
 
@@ -628,7 +686,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
 
         this.setSelectedElement({
             elementId: pastedElement.id,
-            contextId: this.selectedElementContextId() ?? this.ELEMENT_ROOT_CONTAINER_ID,
+            contextId: targetContextId,
         });
 
         this.notification.show({
@@ -650,6 +708,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
             contextId: null,
             elementType: type,
             inserting: true,
+            aggregate: event.item.getAttribute('data-container-type') === 'aggregate',
         });
     }
 
@@ -679,19 +738,116 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
         }
     }
 
-    private collectChildSchemas(elements: FormElement[], out: Record<string, FormSchemaProperty>): void {
-        const schemaProps = this.schema()?.properties || {};
+    /**
+     * Collects the schemas of all (nested) children, which are in the same context as the copied element.
+     * Children of aggregates are skipped, as these are already part of the aggregates schema (`properties`).
+     * @param elements The children to collect the schemas from
+     * @param contextId The context the elements are in (root or aggregate ID)
+     * @param out The map to write the schemas into, keyed by element ID
+     */
+    private collectChildSchemas(
+        elements: FormElement[],
+        contextId: string | null,
+        out: Record<string, FormSchemaProperty>,
+    ): void {
+        const schemaMap = this.schemaPropertiesMap() || {};
+        const isRoot = contextId == null || contextId === this.ELEMENT_ROOT_CONTAINER_ID;
 
         for (const child of elements) {
-            const childSchema = schemaProps[child.id];
+            const childSchema = schemaMap[isRoot ? child.id : `${contextId}${UNIQUE_ID_GLUE}${child.id}`];
             if (childSchema) {
                 out[child.id] = childSchema;
             }
 
-            if (Array.isArray(child.elements)) {
-                this.collectChildSchemas(child.elements, out);
+            if (Array.isArray(child.elements) && child.type !== 'aggregate') {
+                this.collectChildSchemas(child.elements, contextId, out);
             }
         }
+    }
+
+    /**
+     * Determines the context (root or aggregate ID) the pasted element would be inserted into.
+     * Mirrors the insertion logic of {@link handlePasteEvent}: Only if the selected element is a container/aggregate,
+     * the pasted element is inserted into it. Otherwise it's inserted on the root level of the page.
+     */
+    private resolvePasteTargetContextId(): string {
+        const selected = this.selectedElement();
+        if (selected == null || !Array.isArray(selected.elements)) {
+            return this.ELEMENT_ROOT_CONTAINER_ID;
+        }
+
+        // Aggregates can only be on the root level, therefore the ID is also the context ID for the children
+        if (selected.type === 'aggregate') {
+            return selected.id;
+        }
+
+        return this.selectedElementContextId() ?? this.ELEMENT_ROOT_CONTAINER_ID;
+    }
+
+    /**
+     * Recursively inserts the schema properties of a pasted element (and its children) into the target properties.
+     * The original element (from the clipboard) and the pasted element (with new IDs) have the same structure,
+     * so they are walked in parallel to map the schemas to the new IDs.
+     * @param original The element as it is in the clipboard (with the original IDs)
+     * @param pasted The element which is going to be inserted (with the new IDs)
+     * @param targetProperties The schema properties object to insert the schemas into
+     * @param ownSchema The schema of the `original` element, if known
+     * @param childSchemas Schemas of elements in the clipboard, keyed by original ID (outside of aggregates)
+     * @param aggregateProperties If inside of a copied aggregate, the schema properties of it (keyed by original ID)
+     * @returns If at least one schema property has been inserted
+     */
+    private insertPastedSchemas(
+        original: FormElement,
+        pasted: FormElement,
+        targetProperties: FormSchemaProperties,
+        ownSchema: FormSchemaProperty | null,
+        childSchemas: Record<string, FormSchemaProperty>,
+        aggregateProperties: FormSchemaProperties | null,
+    ): boolean {
+        let inserted = false;
+        let childTarget = targetProperties;
+        let childAggregateProperties = aggregateProperties;
+
+        if (ownSchema != null) {
+            const newSchema = structuredClone(ownSchema);
+            newSchema.formPage = this.pageIndex();
+
+            if (original.type === 'aggregate') {
+                // The children are re-inserted with their new IDs
+                newSchema.properties = {};
+                childTarget = newSchema.properties;
+                childAggregateProperties = ownSchema.properties || {};
+            }
+
+            targetProperties[pasted.id] = newSchema;
+            inserted = true;
+        }
+
+        const originalChildren = original.elements || [];
+        const pastedChildren = pasted.elements || [];
+
+        for (let i = 0; i < originalChildren.length; i++) {
+            const originalChild = originalChildren[i];
+            const pastedChild = pastedChildren[i];
+            if (originalChild == null || pastedChild == null) {
+                continue;
+            }
+
+            const childSchema = childAggregateProperties != null
+                ? childAggregateProperties[originalChild.id]
+                : childSchemas[originalChild.id];
+
+            inserted = this.insertPastedSchemas(
+                originalChild,
+                pastedChild,
+                childTarget,
+                childSchema ?? null,
+                childSchemas,
+                childAggregateProperties,
+            ) || inserted;
+        }
+
+        return inserted;
     }
 
     /**
@@ -736,6 +892,15 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
 
         // If the elements couldn't be properly determined
         if (!element) {
+            return;
+        }
+
+        // Safety net (the drag is already blocked in the UI): Aggregates may not be nested in other aggregates
+        if (
+            event.toContextId != null
+            && event.toContextId !== this.ELEMENT_ROOT_CONTAINER_ID
+            && hasNestedAggregate(element, true)
+        ) {
             return;
         }
 
@@ -904,9 +1069,6 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
             : `${contextId}${UNIQUE_ID_GLUE}${data.elementId}`;
 
         this.editingPageIndex.set(null);
-        this.definitionValid.set(true);
-        this.settingsValid.set(true);
-        this.translationsValid.set(true);
 
         const el = this.elementMap()[uniqueElId];
 
@@ -938,8 +1100,8 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
 
         // If the tab is set to be definition, but we don't have any, we default the
         // tab to settings instead.
-        if (!elementSchema && this.editingSidebarTab() === EditTabs.DEFINITION) {
-            this.editingSidebarTab.set(EditTabs.SETTINGS);
+        if (!elementSchema && this.editingSidebarTab() === ElementEditTab.DEFINITION) {
+            this.editingSidebarTab.set(ElementEditTab.SETTINGS);
         }
 
         this.selectedElementId.set(data.elementId);
@@ -991,10 +1153,10 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
         this.selectedElementId.set(null);
         this.selectedElementContextId.set(null);
         this.editingPageIndex.set(null);
-        this.editingSidebarTab.set(EditTabs.DEFINITION);
+        this.editingSidebarTab.set(ElementEditTab.DEFINITION);
     }
 
-    public changeEditingTab(tab: EditTabs): void {
+    public changeEditingTab(tab: ElementEditTab): void {
         this.editingSidebarTab.set(tab);
     }
 }

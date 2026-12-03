@@ -69,6 +69,17 @@
         "unknown_element_hint": "Der Elementtyp \"{{type}}\" ist in der Konfiguration des Formulartyps nicht vorhanden. Das Element kann nicht bearbeitet, aber verschoben oder gelöscht werden. Bitte wenden Sie sich an Ihre Administration.",
         "unknown_element_hint_no_type": "Für das Element ist kein Elementtyp angegeben. Das Element kann nicht bearbeitet, aber verschoben oder gelöscht werden. Bitte wenden Sie sich an Ihre Administration.",
         "loading_preview": "Lade vorschau ...",
-        "preview_loading_error": "Es gab einen Fehler beim laden der Vorschau!"
+        "preview_loading_error": "Es gab einen Fehler beim laden der Vorschau!",
+        "validation_unknown_type": "Der Typ des Elements konnte nicht ermittelt werden oder ist in der Konfiguration des Formulartyps nicht vorhanden.",
+        "validation_missing_label": "Das Element hat keine Bezeichnung.",
+        "validation_invalid_condition": "Die Bedingung des Elements ist ungültig oder verweist auf ein Element, das nicht existiert.",
+        "validation_setting_required": "Die Einstellung ist erforderlich, hat aber keinen Wert.",
+        "validation_setting_invalid_value": "Die Einstellung hat einen Wert, der nicht (mehr) verfügbar ist.",
+        "validation_duplicate_id": "Die ID des Elements wird mehrfach verwendet.",
+        "validation_missing_translation": "Dem Element fehlt mindestens eine Übersetzung.",
+        "validation_indicator_violations": "Dieses Element hat Probleme, die behoben werden müssen",
+        "validation_indicator_warnings": "Dieses Element hat Warnungen",
+        "validation_nested_aggregate": "Aggregate können nicht innerhalb eines anderen Aggregats platziert werden.",
+        "paste_nested_aggregate": "\"{{name}}\" kann nicht eingefügt werden: Aggregate können nicht innerhalb eines anderen Aggregats platziert werden."
     }
 }

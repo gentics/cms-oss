@@ -6,6 +6,11 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     padding: 0.5rem 0.5rem 0.5rem 0;
+    width: 100%;
+
+    gtx-form-condition-input {
+        width: 100%;
+    }
 
     .settings-entry {
         flex: 0 0 100%;

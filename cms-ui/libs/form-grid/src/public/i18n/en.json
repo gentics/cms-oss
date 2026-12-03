@@ -69,6 +69,17 @@
         "unknown_element_hint": "The element type \"{{type}}\" is not available in the configuration of the form type. The element cannot be edited, but it can be moved or deleted. Please contact your administrator.",
         "unknown_element_hint_no_type": "No element type is defined for this element. The element cannot be edited, but it can be moved or deleted. Please contact your administrator.",
         "loading_preview": "Preview is loading ...",
-        "preview_loading_error": "There has been an error while loading the Preview!"
+        "preview_loading_error": "There has been an error while loading the Preview!",
+        "validation_unknown_type": "The type of the element could not be determined or is not available in the configuration of the form type.",
+        "validation_missing_label": "The element has no label.",
+        "validation_invalid_condition": "The condition of the element is invalid or references an element which does not exist.",
+        "validation_setting_required": "The setting is required, but has no value.",
+        "validation_setting_invalid_value": "The setting has a value which is not available (anymore).",
+        "validation_duplicate_id": "The ID of the element is used more than once.",
+        "validation_missing_translation": "The element is missing at least one translation.",
+        "validation_indicator_violations": "This element has issues which need to be fixed",
+        "validation_indicator_warnings": "This element has warnings",
+        "validation_nested_aggregate": "Aggregates can not be placed within another aggregate.",
+        "paste_nested_aggregate": "Cannot paste \"{{name}}\": Aggregates can not be placed within another aggregate."
     }
 }

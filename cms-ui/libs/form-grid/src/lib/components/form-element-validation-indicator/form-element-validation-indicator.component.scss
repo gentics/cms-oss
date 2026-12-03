@@ -1,0 +1,41 @@
+@import 'ui-core/src/styles/variables';
+
+:host {
+    display: contents;
+}
+
+.validation-indicator-wrapper {
+    display: inline-flex;
+}
+
+/*
+ * The dropdown contents are rendered in the overlay-host, outside of this component.
+ * The `::ng-deep` is therefore needed to style the entries.
+ */
+::ng-deep .validation-entries {
+    .validation-entry {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5em;
+        max-width: 28rem;
+        white-space: normal;
+        cursor: default;
+    }
+
+    .validation-entry-icon {
+        flex: 0 0 auto;
+        font-size: 18px;
+    }
+
+    .validation-entry--violation .validation-entry-icon {
+        color: $gtx-color-alert;
+    }
+
+    .validation-entry--warning .validation-entry-icon {
+        color: $gtx-color-warning;
+    }
+
+    .validation-entry-text {
+        flex: 1 1 auto;
+    }
+}

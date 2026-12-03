@@ -39,6 +39,7 @@ public final class BranchMerge {
 		conflicts.addAll(DatasourceBranchHandler.checkMerge(branch));
 		conflicts.addAll(CrFragmentBranchHandler.checkMerge(branch));
 		conflicts.addAll(ObjectTagDefinitionBranchHandler.checkMerge(branch));
+		conflicts.addAll(TemplateBranchHandler.checkMerge(branch));
 		if (!conflicts.isEmpty()) {
 			throwConflicts(branch, conflicts);
 		}
@@ -49,6 +50,8 @@ public final class BranchMerge {
 		conflicts.addAll(DatasourceBranchHandler.applyMerge(branch));
 		conflicts.addAll(CrFragmentBranchHandler.applyMerge(branch));
 		conflicts.addAll(ObjectTagDefinitionBranchHandler.applyMerge(branch));
+		// templates last: their tags may use constructs and datasources, which were merged before
+		conflicts.addAll(TemplateBranchHandler.applyMerge(branch));
 		if (!conflicts.isEmpty()) {
 			// the exception causes the transaction to be rolled back, so the changes made so far are discarded
 			throwConflicts(branch, conflicts);
@@ -61,6 +64,8 @@ public final class BranchMerge {
 	 * @throws NodeException
 	 */
 	public static void deleteAll(Branch branch) throws NodeException {
+		// templates first: their tags may use constructs created in the branch
+		TemplateBranchHandler.deleteAll(branch);
 		ConstructBranchHandler.deleteAll(branch);
 		PortalImplementationBranchHandler.deleteAll(branch);
 		// datasources after constructs, so that no construct of the branch references a removed datasource

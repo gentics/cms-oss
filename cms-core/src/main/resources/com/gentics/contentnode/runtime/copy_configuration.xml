@@ -203,6 +203,7 @@
 		</properties>
 	</table>
 	<table name="template_folder" type="cross" idcol="template_id,folder_id">
+		<restrict>template_id IN (SELECT id FROM template WHERE branch_id = 0)</restrict>
 		<references>
 			<ref target="folder" deepcopy="false" />
 			<ref target="foldernode" col="folder_id" deepcopy="false" />
@@ -388,7 +389,7 @@
 		</properties>
 	</table>
 	<table name="template">
-		<restrict>("${copytemplate}" = "yes" || "${export}" = "yes") AND channel_id = 0</restrict>
+		<restrict>("${copytemplate}" = "yes" || "${export}" = "yes") AND channel_id = 0 AND branch_id = 0</restrict>
 		<references>
 			<ref target="folder" deepcopy="false" foreigndeepcopy="false" />
 			<ref target="foldernode" col="folder_id" deepcopy="false" foreigndeepcopy="false" />
@@ -409,7 +410,7 @@
 				INNER JOIN template_folder AS tf1 ON tf1.template_id = t1.id
 				INNER JOIN template_folder AS tf2 ON tf2.folder_id = tf1.folder_id
 				INNER JOIN template AS t2 ON t2.id = tf2.template_id
-				WHERE t1.id = ? AND t1.name = t2.name
+				WHERE t1.id = ? AND t1.name = t2.name AND t2.branch_id = 0
 			</property>
 			<property id="checkexcluded">true</property>
 			<property id="nondatacolumns">locked_by,locked</property>
@@ -423,7 +424,7 @@
 		<restrict>"${copytemplate}" = "yes" || "${export}" = "yes"</restrict>
 	</table>
 	<table name="templatetag">
-		<restrict>"${copytemplate}" = "yes" || "${export}" = "yes"</restrict>
+		<restrict>("${copytemplate}" = "yes" || "${export}" = "yes") AND template_id IN (SELECT id FROM template WHERE branch_id = 0)</restrict>
 		<references>
 			<ref target="templategroup" />
 			<ref target="template" />

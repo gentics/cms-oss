@@ -889,7 +889,7 @@ public class FolderFactory extends AbstractFactory {
 					StringBuffer sql = new StringBuffer("SELECT template.id, template.channelset_id, template.channel_id FROM template_folder ");
 
 					sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
-					sql.append("WHERE template_folder.folder_id = ? AND template.channelset_id = 0");
+					sql.append("WHERE template_folder.folder_id = ? AND template.channelset_id = 0 AND template.branch_id = 0");
 
 					// do a search
 					if (isStringSearch) {
@@ -984,7 +984,7 @@ public class FolderFactory extends AbstractFactory {
 					sql = new StringBuffer("SELECT c.id, c.channelset_id, c.channel_id FROM template_folder ");
 					sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
 					sql.append("LEFT JOIN template c ON template.channelset_id = c.channelset_id AND template.channelset_id != 0 ");
-					sql.append("WHERE template_folder.folder_id = ? AND c.id IS NOT NULL");
+					sql.append("WHERE template_folder.folder_id = ? AND c.id IS NOT NULL AND template.branch_id = 0");
 
 					// do a search
 					if (isStringSearch) {
@@ -1077,7 +1077,7 @@ public class FolderFactory extends AbstractFactory {
 						StringBuffer sql = new StringBuffer("SELECT template.id FROM template_folder ");
 
 						sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
-						sql.append("WHERE template_folder.folder_id = ?");
+						sql.append("WHERE template_folder.folder_id = ? AND template.branch_id = 0");
 
 						// do the search
 						if (isStringSearch) {
@@ -1161,7 +1161,9 @@ public class FolderFactory extends AbstractFactory {
 						rs = stmt.executeQuery();
 					} else {
 						// just get the linked templates
-						stmt = t.prepareStatement("SELECT template_id id FROM template_folder WHERE folder_id = ?");
+						// templates created in branches are linked to the folder only in their branch
+						stmt = t.prepareStatement(
+								"SELECT template_folder.template_id id FROM template_folder JOIN template ON template_folder.template_id = template.id WHERE template_folder.folder_id = ? AND template.branch_id = 0");
 						stmt.setObject(1, getMaster().getId());
 
 						rs = stmt.executeQuery();
@@ -6017,7 +6019,10 @@ public class FolderFactory extends AbstractFactory {
 				return getMaster().getTemplates();
 			}
 			if (templateIds == null) {
-				templateIds = DBUtils.select("SELECT template_id id FROM template_node WHERE node_id = ?", ps -> ps.setInt(1, getId()), DBUtils.IDS);
+				// templates created in branches are assigned to the node only in their branch
+				templateIds = DBUtils.select(
+						"SELECT template_node.template_id id FROM template_node JOIN template ON template_node.template_id = template.id WHERE template_node.node_id = ? AND template.branch_id = 0",
+						ps -> ps.setInt(1, getId()), DBUtils.IDS);
 			}
 
 			return new HashSet<>(TransactionManager.getCurrentTransaction().getObjects(Template.class, templateIds));

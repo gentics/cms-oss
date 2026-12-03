@@ -28,7 +28,9 @@ import java.util.stream.Collectors;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
+import com.gentics.contentnode.branch.TemplateBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.etc.Feature;
@@ -47,6 +49,7 @@ import com.gentics.contentnode.factory.UniquifyHelper.SeparatorType;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.log.ActionLogger;
 import com.gentics.contentnode.object.AbstractTemplate;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.MarkupLanguage;
 import com.gentics.contentnode.object.Node;
@@ -61,6 +64,7 @@ import com.gentics.contentnode.object.Value;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.lib.db.SQLExecutor;
 import com.gentics.lib.etc.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import com.gentics.lib.genericexceptions.IllegalUsageException;
 
 import io.reactivex.Flowable;
@@ -80,8 +84,9 @@ public class TemplateFactory extends AbstractFactory {
 	 * SQL Statement to insert a new template
 	 */
 	protected final static String INSERT_TEMPLATE_SQL = "INSERT INTO template (name, description, locked, locked_by, "
-			+ "folder_id, creator, cdate, editor, edate, ml_id, ml, channelset_id, channel_id, is_master, templategroup_id, uuid) VALUES "
-			+ "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+			+ "folder_id, creator, cdate, editor, edate, ml_id, ml, channelset_id, channel_id, is_master, templategroup_id, uuid, "
+			+ "branch_id, branch_origin_id, branch_deleted, branch_base_hash) VALUES "
+			+ "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 	/**
 	 * SQL Statement to insert a new templategroup
@@ -162,6 +167,26 @@ public class TemplateFactory extends AbstractFactory {
 		 * IDs of folders the template is linked to
 		 */
 		protected Set<Integer> folderIds;
+
+		/**
+		 * ID of the branch (0 for the default branch)
+		 */
+		protected int branchId;
+
+		/**
+		 * ID of the original template (for copies in branches)
+		 */
+		protected int branchOriginId;
+
+		/**
+		 * True for deletion markers in branches
+		 */
+		protected boolean branchDeleted;
+
+		/**
+		 * Hash of the original at the time of copying
+		 */
+		protected String branchBaseHash = "";
 
 		/**
 		 * Create new empty instance of a template
@@ -469,6 +494,26 @@ public class TemplateFactory extends AbstractFactory {
 			}
 		}
 
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
+		}
+
 		/* (non-Javadoc)
 		 * @see com.gentics.contentnode.object.Template#getFolder()
 		 */
@@ -496,7 +541,8 @@ public class TemplateFactory extends AbstractFactory {
 				return getMaster().getFolderIds();
 			}
 			if (folderIds == null) {
-				int tId = getInt(getId(), 0);
+				// copies in branches have the folder links of their original
+				int tId = getInt(getLinkId(), 0);
 				if (tId > 0) {
 					folderIds = DBUtils.select("SELECT folder_id id FROM template_folder WHERE template_id = ?", pst -> {
 						pst.setInt(1, tId);
@@ -698,7 +744,8 @@ public class TemplateFactory extends AbstractFactory {
 				Set<Node> assignedNodes = new HashSet<>();
 				Transaction t = TransactionManager.getCurrentTransaction();
 
-				Set<Integer> nodeIds = DBUtils.select("SELECT node_id id FROM template_node WHERE template_id = ?", ps -> ps.setInt(1, getId()), DBUtils.IDS);
+				// copies in branches have the node assignments of their original
+				Set<Integer> nodeIds = DBUtils.select("SELECT node_id id FROM template_node WHERE template_id = ?", ps -> ps.setInt(1, getLinkId()), DBUtils.IDS);
 
 				assignedNodes.addAll(t.getObjects(Node.class, nodeIds));
 				return assignedNodes;
@@ -798,6 +845,12 @@ public class TemplateFactory extends AbstractFactory {
 					asNewTemplate ? -1 : template.locked, asNewTemplate ? 0 : template.lockedBy, asNewTemplate ? null : template.tagIds, template.folderId, asNewTemplate ? 0 : template.templategroupId,
 					template.creatorId, template.editorId, template.cDate, template.eDate, asNewTemplate ? 0 : template.channelSetId, template.channelId,
 					template.master, asNewTemplate ? -1 : template.getUdate(), asNewTemplate ? null : template.getGlobalId());
+			if (!asNewTemplate) {
+				this.branchId = template.branchId;
+				this.branchOriginId = template.branchOriginId;
+				this.branchDeleted = template.branchDeleted;
+				this.branchBaseHash = template.branchBaseHash;
+			}
 			if (asNewTemplate) {
 				// copy the objecttags
 				Map<String, ObjectTag> originalObjectTags = template.getObjectTags();
@@ -822,6 +875,38 @@ public class TemplateFactory extends AbstractFactory {
 				modified = true;
 			}
 			// TODO lock the template (which will also fail whether the template was locked by another user)
+		}
+
+		@Override
+		public void setBranchId(int branchId) throws ReadOnlyException {
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+			if (!StringUtils.isEqual(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				modified = true;
+			}
 		}
 
 		@Override
@@ -1188,7 +1273,8 @@ public class TemplateFactory extends AbstractFactory {
 			Collection<Integer> folderIdsToDirt = new Vector<Integer>();
 
 			// possibly assigned folders have been changed
-			if (editableFolders != null && isMaster()) {
+			// copies in branches use the folder links of their original and have no links of their own
+			if (editableFolders != null && isMaster() && branchOriginId == 0) {
 				// find differences in the linked folders and save them
 				List<Integer> folderIdsToAdd = new Vector<Integer>();
 				List<Integer> folderIdsToRemove = new Vector<Integer>();
@@ -1561,8 +1647,13 @@ public class TemplateFactory extends AbstractFactory {
 
 		List<Integer> tagIds = idLists != null ? idLists[0] : null;
 
-		return (T) new FactoryTemplate(id, info, name, description, source, mlId, locked, lockedBy, tagIds, folderId, templategroupId, creatorId, editorId, cDate, eDate,
-				channelSetId, channelId, master, getUdate(rs), getGlobalId(rs, "template"));
+		FactoryTemplate template = new FactoryTemplate(id, info, name, description, source, mlId, locked, lockedBy, tagIds, folderId, templategroupId, creatorId,
+				editorId, cDate, eDate, channelSetId, channelId, master, getUdate(rs), getGlobalId(rs, "template"));
+		template.branchId = rs.getInt("branch_id");
+		template.branchOriginId = rs.getInt("branch_origin_id");
+		template.branchDeleted = rs.getBoolean("branch_deleted");
+		template.branchBaseHash = ObjectTransformer.getString(rs.getString("branch_base_hash"), "");
+		return (T) template;
 	}
 
 	/**
@@ -1625,7 +1716,8 @@ public class TemplateFactory extends AbstractFactory {
 					new Object[] {
 				template.name, template.description, template.locked, template.lockedBy, template.folderId, template.creatorId, template.cDate.getIntTimestamp(), template.editorId,
 				template.eDate.getIntTimestamp(), template.mlId, template.source, template.channelSetId, template.channelId, template.master,
-				template.templategroupId, ObjectTransformer.getString(template.getGlobalId(), "")});
+				template.templategroupId, ObjectTransformer.getString(template.getGlobalId(), ""), template.branchId, template.branchOriginId,
+				template.branchDeleted, ObjectTransformer.getString(template.branchBaseHash, "")});
 
 			if (keys.size() != 1) {
 				throw new NodeException("Error while inserting new template, could not get the insertion id");
@@ -1655,8 +1747,8 @@ public class TemplateFactory extends AbstractFactory {
 					template.source, template.channelSetId, template.channelId, template.master, template.getId()});
 			}
 
-			// a master template needs to be linked to a folder, so we will link it to its folder
-			if (template.isMaster()) {
+			// a master template needs to be linked to a folder, so we will link it to its folder (not for copies in branches, which use the links of their original)
+			if (template.isMaster() && template.branchOriginId == 0) {
 				Folder folder = t.getObject(Folder.class, template.folderId);
 				List<Folder> folders = template.getFolders();
 
@@ -1698,7 +1790,11 @@ public class TemplateFactory extends AbstractFactory {
 			StringBuffer sql = new StringBuffer(
 					"SELECT name FROM template LEFT JOIN template_folder ON template.id = template_folder.template_id WHERE template_folder.folder_id IN (");
 
-			sql.append(StringUtils.repeat("?", folders.size(), ",")).append(") AND id != ?");
+			// only templates visible in the branch (or the default branch) of the template are considered
+			Pair<String, Object[]> restriction = BranchView.getRestriction("template", template.branchId, ObjectTransformer.getInt(template.getId(), -1),
+					template.branchOriginId);
+			sql.append(StringUtils.repeat("?", folders.size(), ",")).append(") AND id != ? AND template.id IN (SELECT id FROM template WHERE ")
+					.append(restriction.getLeft()).append(")");
 
 			boolean appendChannelSet = false;
 
@@ -1710,13 +1806,16 @@ public class TemplateFactory extends AbstractFactory {
 			}
 			sql.append(" AND name = ?");
 
-			Object[] params = new Object[folders.size() + (appendChannelSet ? 2 : 1)];
+			Object[] params = new Object[folders.size() + restriction.getRight().length + (appendChannelSet ? 2 : 1)];
 			int paramCounter = 0;
 
 			for (Folder f : folders) {
 				params[paramCounter++] = f.getId();
 			}
 			params[paramCounter++] = ObjectTransformer.getInt(template.getId(), -1);
+			for (Object param : restriction.getRight()) {
+				params[paramCounter++] = param;
+			}
 			if (appendChannelSet) {
 				params[paramCounter++] = template.getChannelSetId();
 			}
@@ -1729,6 +1828,15 @@ public class TemplateFactory extends AbstractFactory {
 		}
 
 		return false;
+	}
+
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof Template) {
+			return (T) TemplateBranchHandler.renderVariant(branch, (Template) object);
+		}
+		return object;
 	}
 
 	@SuppressWarnings("unchecked")

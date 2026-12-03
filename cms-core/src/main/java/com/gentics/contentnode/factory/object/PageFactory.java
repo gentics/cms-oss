@@ -3322,6 +3322,12 @@ public class PageFactory extends AbstractFactory {
 				Transaction t = TransactionManager.getCurrentTransaction();
 				Template newTemplate = t.getObject(Template.class, templateId);
 
+				// pages always reference templates of the default branch: a copy in a branch is replaced by its original,
+				// templates created in a branch do not exist outside of the branch
+				if (newTemplate != null && newTemplate.getBranchId() != 0 && newTemplate.getBranchOriginId() == 0) {
+					newTemplate = null;
+				}
+
 				if (newTemplate == null) {
 					throw new NodeException("Cannot set template id {" + templateId + "} for {" + this + "}: Template does not exist");
 				}
@@ -3331,7 +3337,8 @@ public class PageFactory extends AbstractFactory {
 
 				Integer oldTemplateId = this.templateId;
 
-				this.templateId = newTemplate.getId();
+				// copies in branches are only master templates, the page references their original
+				this.templateId = newTemplate.getLinkId();
 				modified = true;
 
 				if (syncTags) {

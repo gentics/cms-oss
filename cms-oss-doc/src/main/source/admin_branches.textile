@@ -5,7 +5,7 @@ the branch, until the branch is merged back into the default branch.
 
 endprologue.
 
-NOTE: Currently, only constructs, portal implementations, datasources, CR fragments and object property definitions can be modified in branches.
+NOTE: Currently, only constructs, portal implementations, datasources, CR fragments, object property definitions and templates can be modified in branches.
 
 h3. Attributes
 
@@ -181,6 +181,32 @@ accept the optional query parameter @branch@. The endpoints for object property 
 
 Definitions can be reset (@POST /rest/objectproperty/{id}/reset?branch=...@) and kept (@POST /rest/objectproperty/{id}/keep?branch=...@) like constructs.
 
+h3. Templates in branches
+
+The endpoints of the template resource (@/rest/template@) for listing, creating, loading (also with @update=true@), updating, unlocking and deleting templates,
+for listing their folders, nodes and tags, and for linking templates to folders (@/rest/template/link@, @/rest/template/unlink@) accept the optional
+query parameter @branch@. The endpoints @/rest/template/{id}/tagstatus@ and @/rest/template/{id}/copy@ are not branched.
+
+* Templates created in a branch only exist in the branch. Their links to folders and nodes are written immediately, but are only visible in the branch
+  (e.g. in @GET /rest/template?nodeId=...&branch=...@). Pages cannot use them before the branch is merged.
+* When a template of the default branch is modified in a branch for the first time (also when it is loaded with @update=true@), it is copied into the branch
+  including its template tags and object tags. The copy and its tags have their own IDs. In the branch, the copy can be addressed with its own ID or the ID
+  of the original. Pages are not changed in the branch, they still use the original template (see "Rendering pages in a branch").
+* When a template of the default branch is deleted in a branch, it is only marked as deleted in the branch. Like in the default branch, templates which
+  are used by pages (also pages in the wastebin) cannot be deleted (@409 Conflict@).
+* Only master templates can be created or modified in a branch. Requests for localized templates are refused with @400 Bad Request@.
+* Names are made unique among the templates visible in the branch, which share a folder (like in the default branch).
+* If a construct, which was copied into the branch, is used by a tag of a template in the branch, the tag references the original construct.
+* Links of templates of the default branch to folders and nodes are not branched: they can only be changed in the default branch, and copies use the folders
+  and nodes of their original. Templates created in the branch can be linked to (and unlinked from) folders in the branch.
+  For templates not created in the branch, the request is refused with @400 Bad Request@.
+* Copies use the permissions of the original template.
+* Without the parameter @branch@, templates of branches are not found (@404 Not Found@), also by other resources (e.g. @GET /rest/node/{nodeId}/templates/{templateId}@).
+
+Templates can be reset (@POST /rest/template/{id}/reset?branch=...@) and kept (@POST /rest/template/{id}/keep?branch=...@) like constructs.
+When keeping a template, which was deleted in the default branch, the copy becomes a template created in the branch and is linked to the folder of the original
+(if it still exists).
+
 h3. Merging
 
 Merging a branch applies all modifications made in the branch to the default branch in a single transaction:
@@ -198,6 +224,10 @@ Merging a branch applies all modifications made in the branch to the default bra
 * Object property definitions are merged like constructs. For modified definitions, changes of the construct and of the flags "required" and "inheritable"
   are applied to all instances, like when the definition is updated in the default branch. Definitions deleted in the branch are deleted together
   with all their instances. Links of definitions created in the branch to nodes become effective.
+* Templates are merged after all other object types. Modifications are applied to the original templates. The IDs of the original templates are kept,
+  template tags and object tags are matched by name, so tags of the original keep their IDs. The pages using a modified template are synchronized
+  (like saving a template with @syncPages@). Templates deleted in the branch are deleted. Links of templates created in the branch to folders and nodes become effective.
+  If a template to be modified is locked by another user, the merge fails.
 
 Afterwards the branch is empty, but still exists.
 
@@ -214,6 +244,8 @@ For datasources, the conflicts @modified@, @deleted@, @duplicate@ (name) and @in
 but is used by a construct, which will exist after merging) are detected. The conflict type is @datasource@, the attribute @keyword@ contains the name.
 For CR fragments, the conflicts @modified@, @deleted@ and @duplicate@ (name) are detected. The conflict type is @cr_fragment@, the attribute @keyword@ contains the name.
 For object property definitions, the conflicts @modified@, @deleted@ and @duplicate@ (keyword of the same object type) are detected. The conflict type is @objectproperty@.
+For templates, the conflicts @modified@, @deleted@, @duplicate@ (name of another template of the default branch, which shares a folder) and @inuse@
+(the template was deleted in the branch, but is used by pages) are detected. The conflict type is @template@, the attribute @keyword@ contains the name.
 Conflicts of all object types are detected before anything is merged.
 
 h3. Rendering pages in a branch
@@ -245,6 +277,12 @@ and object property definitions:
 * Object properties are filtered by the node restrictions of their definitions as visible in the branch (e.g. a definition restricted in the branch).
 * Object properties whose definition was deleted in the branch are not available.
 * Changes of the construct and of the flags "required" and "inheritable" are not visible before merging, because the instances are only changed by the merge.
+
+and templates:
+
+* Pages use the copy of their template in the branch: its source, template tags and object tags.
+* Pages still have the tags of the original template: editable template tags added in the branch have no content tags in the pages before merging.
+* Templates deleted in the branch are still rendered (as the original), because pages may use them.
 
 Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
 If the preview is rendered by a portal (preview template), the page data posted to the portal is rendered in the branch (including the fields

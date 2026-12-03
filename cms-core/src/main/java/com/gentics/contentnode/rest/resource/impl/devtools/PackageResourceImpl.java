@@ -1287,7 +1287,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all template IDs
-			List<Integer> templateIds = DBUtils.select("SELECT id FROM template WHERE is_master = 1", rs -> {
+			List<Integer> templateIds = DBUtils.select("SELECT id FROM template WHERE is_master = 1 AND branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1573,10 +1573,11 @@ public class PackageResourceImpl implements PackageResource {
 	protected Template getTemplate(String template) throws NodeException {
 		Template nodeObject = TransactionManager.getCurrentTransaction().getObject(Template.class, template);
 		if (nodeObject != null) {
-			return nodeObject;
+			// templates of branches cannot be added to packages
+			return nodeObject.getBranchId() == 0 ? nodeObject : null;
 		}
 
-		int templateId = DBUtils.select("SELECT id FROM template WHERE name = ?", pst -> {
+		int templateId = DBUtils.select("SELECT id FROM template WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, template);
 		}, rs -> {
 			if (rs.next()) {

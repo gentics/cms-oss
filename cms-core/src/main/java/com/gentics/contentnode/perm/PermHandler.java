@@ -2191,7 +2191,8 @@ public class PermHandler {
 				return true;
 			}
 		} else {
-			folderIds = checkMap.getOrDefault(template.getMaster().getId(), Collections.emptySet());
+			// a copy of a template in a branch has the folders of its original
+			folderIds = checkMap.getOrDefault(template.getMaster().getLinkId(), Collections.emptySet());
 
 			if (folderIds.isEmpty() && checkPermissionBit(TYPE_DEVTOOLS_PACKAGES, null, PERM_VIEW)) {
 				return true;

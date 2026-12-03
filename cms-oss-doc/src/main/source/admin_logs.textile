@@ -28,13 +28,13 @@ Configuration:
       name: STDOUT
       target: SYSTEM_OUT
       PatternLayout:
-        Pattern: "%d [%t] %-5p %c - %m%n"
+        Pattern: "%d [%t] %-5p %c%replace{ trace_id=%X{trace_id}:%X{trace_flags}}{ trace_id=(:|[0-9a-f]*:[0-9a-f][02468ace])$|:([0-9a-f][13579bdf])?$}{} - %m%n"
     RollingFile:
       name: rollingFile
       fileName: ${filename}
       filePattern: ${filename}.%d{yyyy-MM-dd}.gz
       PatternLayout:
-        Pattern: "%d [%t] %-5p %c - %m%n"
+        Pattern: "%d [%t] %-5p %c%replace{ trace_id=%X{trace_id}:%X{trace_flags}}{ trace_id=(:|[0-9a-f]*:[0-9a-f][02468ace])$|:([0-9a-f][13579bdf])?$}{} - %m%n"
       Policies:
         TimeBasedTriggeringPolicy:
           interval: 1
@@ -50,3 +50,17 @@ Configuration:
         -
           ref: STDOUT
 </shell>
+
+h3. Trace ID
+
+When the CMS is started with the OpenTelemetry Java agent (see "Tracing":admin_metrics.html#tracing), the agent adds the IDs of the current trace (@trace_id@, @span_id@ and @trace_flags@) to the log events written while a request is handled. It does this for all requests, also for requests which are not traced.
+
+The pattern of the default configuration prints @trace_id=@ followed by the trace ID after the logger name only for log events of traced requests and jobs (when @trace_flags@ has the sampled flag set). Log lines of requests which are not traced, and all log lines when the CMS runs without the agent, are unchanged.
+
+The configuration file @/cms/conf/nodelog.yml@ is only created when it does not exist, so existing configuration files are not updated. To add the trace ID to an existing configuration, replace @%c@ in the patterns with
+
+<shell>
+%c%replace{ trace_id=%X{trace_id}:%X{trace_flags}}{ trace_id=(:|[0-9a-f]*:[0-9a-f][02468ace])$|:([0-9a-f][13579bdf])?$}{}
+</shell>
+
+The trace ID can be used to find the trace of the request in the tracing backend. Traced requests to the REST API also return it in the response header @X-Trace-Id@.

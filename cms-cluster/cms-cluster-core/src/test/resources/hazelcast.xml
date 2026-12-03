@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Hazelcast configuration for the tests of this module.
+	The members are discovered via TCP/IP on localhost, so that the tests do not depend on multicast being available.
+-->
+<hazelcast xmlns="http://www.hazelcast.com/schema/config"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		xsi:schemaLocation="http://www.hazelcast.com/schema/config
+		http://www.hazelcast.com/schema/config/hazelcast-config-5.7.xsd">
+	<cluster-name>cms-cluster-core-test</cluster-name>
+	<network>
+		<port auto-increment="true">5701</port>
+		<interfaces enabled="true">
+			<interface>127.0.0.1</interface>
+		</interfaces>
+		<join>
+			<auto-detection enabled="false"/>
+			<multicast enabled="false"/>
+			<tcp-ip enabled="true">
+				<member>127.0.0.1:5701</member>
+				<member>127.0.0.1:5702</member>
+				<member>127.0.0.1:5703</member>
+				<member>127.0.0.1:5704</member>
+				<member>127.0.0.1:5705</member>
+				<member>127.0.0.1:5706</member>
+				<member>127.0.0.1:5707</member>
+				<member>127.0.0.1:5708</member>
+				<member>127.0.0.1:5709</member>
+				<member>127.0.0.1:5710</member>
+			</tcp-ip>
+		</join>
+	</network>
+</hazelcast>

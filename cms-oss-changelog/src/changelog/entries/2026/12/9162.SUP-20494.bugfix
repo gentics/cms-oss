@@ -1,0 +1,1 @@
+The environment variable ADD_JAVA_OPTS of the CMS Docker image is no longer documented, use JAVA_TOOL_OPTIONS (default -Xmx1g) instead. Helm chart: the value cms.addJavaOpts has been renamed to cms.javaToolOptions and is passed to the CMS container as JAVA_TOOL_OPTIONS. If it is not set or empty, the image default -Xmx1g is used.

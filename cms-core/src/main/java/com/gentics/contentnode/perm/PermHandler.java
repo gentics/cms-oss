@@ -1217,7 +1217,7 @@ public class PermHandler {
 		} else if (object instanceof ContentRepository) {
 			return canView(null, ContentRepository.class, null) && checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_VIEW);
 		} else if (object instanceof CrFragment) {
-			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_VIEW);
+			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof PortalImplementation) {
 			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof Branch) {
@@ -1434,7 +1434,7 @@ public class PermHandler {
 			} else if (object instanceof ContentRepository) {
 				return checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof CrFragment) {
-				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
+				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof PortalImplementation) {
 				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof Branch) {
@@ -1526,7 +1526,7 @@ public class PermHandler {
 			} else if (object instanceof ContentRepository) {
 				return checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof CrFragment) {
-				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
+				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof PortalImplementation) {
 				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof Branch) {

@@ -37,6 +37,22 @@ public interface CrFragmentEntry extends NodeObjectWithModel<ContentRepositoryFr
 	}
 
 	/**
+	 * Get the ID of the entry of the original CR fragment, which corresponds to this entry of a CR fragment copy in a branch.
+	 * 0 for entries of CR fragments of the default branch and for entries created in a branch.
+	 * @return ID of the original entry
+	 */
+	int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original entry (only for new entries)
+	 * @param branchOriginId ID of the original entry
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
 	 * Get the tagname
 	 * @return tagname
 	 */

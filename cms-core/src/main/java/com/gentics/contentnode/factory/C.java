@@ -34,6 +34,8 @@ public abstract class C {
 		public static final String PORTAL_IMPLEMENTATION_FILE_BRANCH_DELETED = "portal_implementation_file_branch_deleted";
 
 		public static final String DATASOURCE_VALUE_BRANCH_DELETED = "datasource_value_branch_deleted";
+
+		public static final String CR_FRAGMENT_ENTRY_BRANCH_DELETED = "cr_fragment_entry_branch_deleted";
 		public final static String DS_OBJ = "ds_obj";
 		public final static String DS = "ds";
 		public final static String VALUE = "value";

@@ -5,7 +5,7 @@ the branch, until the branch is merged back into the default branch.
 
 endprologue.
 
-NOTE: Currently, only constructs, portal implementations and datasources can be modified in branches.
+NOTE: Currently, only constructs, portal implementations, datasources and CR fragments can be modified in branches.
 
 h3. Attributes
 
@@ -134,6 +134,33 @@ Datasources can be reset (@POST /rest/datasource/{id}/reset?branch=...@) and kep
 like constructs. When keeping a datasource, which was modified in the default branch, entries added to the original in the default branch are added to the copy.
 If such an entry has the @dsId@ of an entry created in the branch, the entry created in the branch gets a new @dsId@. Entries deleted in the branch are not restored.
 
+h3. CR fragments in branches
+
+All endpoints of the CR fragment resource (@/rest/cr_fragments@) accept the optional query parameter @branch@ (like the construct endpoints).
+
+* CR fragments created in a branch only exist in the branch.
+* When a CR fragment of the default branch (or one of its entries) is modified in a branch for the first time, it is copied into the branch
+  including all its entries. The copy and its entries have their own IDs. In the branch, the copy can be addressed with its own ID or the ID of the original
+  CR fragment, and its entries with their own IDs or the IDs of the entries of the original.
+* When a CR fragment of the default branch is deleted in a branch, it is only marked as deleted in the branch.
+* Names must be unique among the CR fragments visible in a branch (like in the default branch, a name, which is already used, is made unique).
+* Assignments of CR fragments of the default branch to ContentRepositories are not branched: they can only be changed in the default branch,
+  and a copy in a branch has the assignments of its original.
+* CR fragments created in a branch can be assigned to (and removed from) existing ContentRepositories in the branch
+  (@PUT@/@DELETE /rest/contentrepositories/{id}/cr_fragments/{fragmentId}?branch=...@). Such an assignment is only visible in the branch
+  and becomes effective in the default branch when the branch is merged. For CR fragments not created in the branch, the request is refused
+  (status 400).
+* @GET /rest/contentrepositories/{id}/cr_fragments?branch=...@ lists the assigned CR fragments as visible in the branch: copies instead of their originals,
+  without CR fragments deleted in the branch, and with the CR fragments assigned in the branch. Without the parameter, only CR fragments of the default branch
+  are listed. Publishing always uses the CR fragments assigned in the default branch.
+* When the preview of a page is rendered in a branch by a portal, the assigned CR fragments are used as visible in the branch (see above).
+  So the page data posted to the portal contains the fields defined in the branch.
+* Copies use the permissions of the original CR fragment.
+
+CR fragments can be reset (@POST /rest/cr_fragments/{id}/reset?branch=...@) and kept (@POST /rest/cr_fragments/{id}/keep?branch=...@)
+like constructs. When keeping a CR fragment, which was modified in the default branch, entries added to the original in the default branch are added to the copy.
+Entries deleted in the branch are not restored.
+
 h3. Merging
 
 Merging a branch applies all modifications made in the branch to the default branch in a single transaction:
@@ -145,6 +172,9 @@ Merging a branch applies all modifications made in the branch to the default bra
   files deleted in the branch are deleted.
 * Datasources are merged like constructs. The entries of a modified datasource keep their IDs and @dsId@s, entries created in the branch are created,
   entries deleted in the branch are deleted. The order of the entries is the order in the branch.
+* CR fragments are merged like constructs. The entries of a modified CR fragment keep their IDs, entries created in the branch are created,
+  entries deleted in the branch are deleted. Modified CR fragments keep their assignments to ContentRepositories, CR fragments deleted in the branch
+  are removed from the ContentRepositories, and assignments of CR fragments created in the branch become effective.
 
 Afterwards the branch is empty, but still exists.
 
@@ -159,6 +189,7 @@ The merge is rejected as a whole (with @409 Conflict@) if any of the following c
 For portal implementations, the conflicts @modified@, @deleted@ and @duplicate@ (keyword or name) are detected. The conflict type is @portalimplementation@.
 For datasources, the conflicts @modified@, @deleted@, @duplicate@ (name) and @inuse@ (the datasource was deleted in the branch,
 but is used by a construct, which will exist after merging) are detected. The conflict type is @datasource@, the attribute @keyword@ contains the name.
+For CR fragments, the conflicts @modified@, @deleted@ and @duplicate@ (name) are detected. The conflict type is @cr_fragment@, the attribute @keyword@ contains the name.
 Conflicts of all object types are detected before anything is merged.
 
 h3. Rendering pages in a branch
@@ -186,7 +217,9 @@ Rendering in a branch currently affects constructs:
 * Tags whose construct was deleted in the branch are rendered like tags with a missing construct (they render empty and an error is logged).
 
 Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
-If the preview is rendered by a portal (preview template), the branch is not passed to the portal.
+If the preview is rendered by a portal (preview template), the page data posted to the portal is rendered in the branch (including the fields
+defined by CR fragments modified in the branch), but the branch itself is not passed to the portal: data, which the portal loads from Mesh, is the published data
+of the default branch.
 
 h3. Deleting
 

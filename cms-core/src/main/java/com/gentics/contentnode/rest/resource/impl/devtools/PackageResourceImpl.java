@@ -1392,7 +1392,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all construct IDs
-			Set<Integer> crFragmentIds = DBUtils.select("SELECT id FROM cr_fragment", DBUtils.IDS);
+			Set<Integer> crFragmentIds = DBUtils.select("SELECT id FROM cr_fragment WHERE branch_id = 0", DBUtils.IDS);
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 			return crFragmentIds.stream().map(id -> {
@@ -1717,10 +1717,11 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected CrFragment getCrFragment(String crFragment) throws NodeException {
 		CrFragment nodeObject = TransactionManager.getCurrentTransaction().getObject(CrFragment.class, crFragment);
-		if (nodeObject != null) {
+		// CR fragments in branches cannot be added to packages
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
-		int crFragmentId = DBUtils.select("SELECT id FROM cr_fragment WHERE name = ?", pst -> {
+		int crFragmentId = DBUtils.select("SELECT id FROM cr_fragment WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, crFragment);
 		}, rs -> {
 			if (rs.next()) {

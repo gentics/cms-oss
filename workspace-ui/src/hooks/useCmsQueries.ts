@@ -2,6 +2,7 @@ import { keepPreviousData, type QueryClient, skipToken, useInfiniteQuery, useMut
 
 import { applyPlan, type EditPlan, type RefusalReason } from '@/helper/cmsEditable/cmsEditable';
 import { errorMessageKey } from '@/helper/errorMapper/errorMapper';
+import { type Guideline, guidelineFromFile, guidelinePath, GUIDELINES_DIR, sortGuidelines } from '@/helper/guidelines/guidelines';
 import {
     canPublishCmsPage,
     type CmsItem,
@@ -12,14 +13,22 @@ import {
     listCmsExternalFormTypes,
     listCmsFolders,
     listCmsLanguages,
+    listCmsNodePackages,
     listCmsNodes,
+    listCmsPackageInternalFiles,
     listCmsTemplates,
+    loadCmsFolderNodeId,
+    loadCmsMasterNodeId,
+    loadCmsPackageInternalFile,
     loadCmsPage,
     loadCmsPageTags,
+    saveCmsPackageInternalFile,
     saveCmsPageTag,
     searchCmsItems,
 } from '@/services/cmsApiService/cmsApiService';
+import { HttpError } from '@/services/httpService/httpService';
 import { useErrorNotificationStore } from '@/store/useErrorNotificationStore';
+import { guidelineDraftKey, useGuidelineDraftStore } from '@/store/useGuidelineDraftStore';
 
 /** Query keys of the CMS server state. */
 export const cmsKeys = {
@@ -37,6 +46,9 @@ export const cmsKeys = {
     publishPermission: (id: number, nodeId: number | undefined) => ['cms', 'pages', id, nodeId, 'perm', 'publish'] as const,
     templates: (folderId: number | undefined, nodeId: number | undefined) => ['cms', 'folders', folderId, 'templates', nodeId] as const,
     languages: (nodeId: number) => ['cms', 'nodes', nodeId, 'languages'] as const,
+    guidelines: (nodeId: number) => ['cms', 'nodes', nodeId, 'guidelines'] as const,
+    folderNode: (folderId: number) => ['cms', 'folders', folderId, 'node'] as const,
+    packageFile: (packageName: string, path: string) => ['cms', 'packages', packageName, 'files-internal', path] as const,
     tasks: () => ['cms', 'tasks'] as const,
     // Under the tasks, so reading the tasks again also counts again.
     brokenLinkPages: () => [...cmsKeys.tasks(), 'broken-link-pages'] as const,
@@ -311,6 +323,87 @@ export function useCmsTemplates(folderId: number | undefined, nodeId: number | u
     return useQuery({
         queryKey: cmsKeys.templates(folderId, nodeId),
         queryFn: folderId === undefined ? skipToken : ({ signal }) => listCmsTemplates(folderId, nodeId, signal),
+    });
+}
+
+// The packages of the node `nodeId`; a channel has none of its own (`405`), its master node's apply.
+async function listGuidelinePackages(nodeId: number, signal: AbortSignal) {
+    try {
+        return await listCmsNodePackages(nodeId, signal);
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 405) {
+            return listCmsNodePackages(await loadCmsMasterNodeId(nodeId, signal), signal);
+        }
+
+        throw error;
+    }
+}
+
+// Every guideline of the node `nodeId` (of its master node for a channel): the files in
+// `files-internal/guidelines/` of each of its packages that are named as guidelines
+// (`guidelineFromFile`), by priority.
+async function listCmsGuidelines(nodeId: number, signal: AbortSignal): Promise<Guideline[]> {
+    const packages = await listGuidelinePackages(nodeId, signal);
+    const perPackage = await Promise.all(packages.map(async ({ name }) => {
+        const files = await listCmsPackageInternalFiles(name, GUIDELINES_DIR, signal);
+
+        return files.flatMap((file) => (file.directory ? [] : guidelineFromFile(name, file.name) ?? []));
+    }));
+
+    return sortGuidelines(perPackage.flat());
+}
+
+/**
+ * The guidelines of the node `nodeId`, default and available ones, by priority (`listCmsGuidelines`).
+ * Asked anew on every mount, as a Chief Content Creator may have added or renamed one meanwhile. Off
+ * without a node.
+ */
+export function useCmsGuidelines(nodeId: number | undefined) {
+    return useQuery({
+        queryKey: cmsKeys.guidelines(nodeId ?? 0),
+        queryFn: nodeId === undefined ? skipToken : ({ signal }) => listCmsGuidelines(nodeId, signal),
+    });
+}
+
+/** The node of the folder `folderId` (`loadCmsFolderNodeId`); a folder stays in its node. Off without a folder. */
+export function useCmsFolderNodeId(folderId: number | undefined) {
+    return useQuery({
+        queryKey: cmsKeys.folderNode(folderId ?? 0),
+        queryFn: folderId === undefined ? skipToken : ({ signal }) => loadCmsFolderNodeId(folderId, signal),
+        staleTime: Infinity,
+    });
+}
+
+/**
+ * The text of the guideline `guideline` (`loadCmsPackageInternalFile`). Asked anew on every mount and
+ * whenever `invalidate`d, as the agent may have written it meanwhile. Off without a guideline.
+ */
+export function useCmsGuidelineText(guideline: Guideline | undefined) {
+    return useQuery({
+        queryKey: cmsKeys.packageFile(guideline?.package ?? '', guideline ? guidelinePath(guideline) : ''),
+        queryFn: guideline === undefined ? skipToken : ({ signal }) => loadCmsPackageInternalFile(guideline.package, guidelinePath(guideline), signal),
+    });
+}
+
+/**
+ * Writes the text of a guideline (`saveCmsPackageInternalFile`), directly through the CMS, not through
+ * the agent; the saved text goes into the cache that `useCmsGuidelineText` reads, and its draft
+ * (`useGuidelineDraftStore`) is dropped, also when the editor is gone by then. A failure is an error
+ * notification and keeps the draft. Not retried: the user saves again.
+ */
+export function useSaveCmsGuideline() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ guideline, text }: { guideline: Guideline; text: string }) => saveCmsPackageInternalFile(guideline.package, guidelinePath(guideline), text),
+        onSuccess: (_result, { guideline, text }) => {
+            queryClient.setQueryData(cmsKeys.packageFile(guideline.package, guidelinePath(guideline)), text);
+            useGuidelineDraftStore.getState().setDraft(guidelineDraftKey(guideline.package, guidelinePath(guideline)), undefined);
+        },
+        onError: (error) => {
+            useErrorNotificationStore.getState().addError({ messageKey: 'guidelineEditor.saveFailed', detailKey: errorMessageKey(error) });
+        },
+        retry: false,
     });
 }
 

@@ -39,6 +39,7 @@ interface KindProps {
     interaction: Interaction;
     onSubmit: Submit;
     disabled: boolean;
+    /** The session the interaction belongs to, for the references of its options (`RefToken`). */
     sessionId: string;
 }
 
@@ -118,6 +119,7 @@ function Choice({ interaction, onSubmit, disabled, sessionId }: KindProps) {
                 value={choice.selected}
                 onChange={choice.select}
                 label={interaction.prompt}
+                sessionId={sessionId}
                 other={interaction.other_allowed
                     ? {
                         label: t('chat.interaction.other'),

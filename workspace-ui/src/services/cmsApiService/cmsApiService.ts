@@ -507,6 +507,15 @@ export async function loadCmsPage(id: number, nodeId?: number, signal?: AbortSig
 }
 
 /**
+ * The node of the folder `id`: `GET /rest/folder/load/{id}`, its `nodeId` (`rest/model/Folder.java`).
+ */
+export async function loadCmsFolderNodeId(id: number, signal?: AbortSignal): Promise<number> {
+    const { folder } = await httpRequest<{ folder: { nodeId: number } }>(`/rest/folder/load/${id}`, { ...CMS_GET, signal });
+
+    return folder.nodeId;
+}
+
+/**
  * A part's value of a tag, as `GET /rest/page/load` lists it, as far as a direct edit needs it. `id` is the
  * id of the stored value, the one an editable in the preview carries (`GENTICS_EDITABLE_<id>`); `type` is
  * e.g. `STRING`, `RICHTEXT`, `PAGE` or `IMAGE`.
@@ -610,6 +619,110 @@ export async function listCmsLanguages(nodeId: number, signal?: AbortSignal): Pr
 /** Where the CMS serves the image `imageId` of `nodeId` itself: `GET /rest/file/content/load/{id}`, with the user's CMS session. */
 export function cmsImageUrl(nodeId: number, imageId: number): string {
     return `/rest/file/content/load/${imageId}?${new URLSearchParams({ nodeId: String(nodeId) })}`;
+}
+
+/** A devtools package (`rest/model/devtools/Package.java`), as far as the guidelines need it. */
+export interface CmsPackage {
+    name: string;
+}
+
+/**
+ * The master node of the node or channel `id`: `GET /rest/node/{id}`, its `masterNodeId`
+ * (`rest/model/Node.java`); the node itself if it names none.
+ */
+export async function loadCmsMasterNodeId(id: number, signal?: AbortSignal): Promise<number> {
+    const { node } = await httpRequest<{ node: { id: number; masterNodeId?: number } }>(`/rest/node/${id}`, { ...CMS_GET, signal });
+
+    return node.masterNodeId ?? node.id;
+}
+
+/**
+ * The devtools packages assigned to the node `nodeId`, all of them: `GET /rest/devtools/nodes/{nodeId}/packages`.
+ * Only a master node has packages; for a channel the CMS answers `405`.
+ */
+export async function listCmsNodePackages(nodeId: number, signal?: AbortSignal): Promise<CmsPackage[]> {
+    const { items } = await httpRequest<{ items?: CmsPackage[] }>(`/rest/devtools/nodes/${nodeId}/packages`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/** A file or directory in a package's `files-internal` storage (`rest/model/devtools/PackageFile.java`). */
+export interface CmsPackageFile {
+    /** Relative to the storage's root, e.g. `guidelines/10_tone-of-voice.default.md`. */
+    path: string;
+    /** The last path segment. */
+    name: string;
+    directory: boolean;
+    /** Bytes; 0 for a directory. */
+    size: number;
+    /** Seconds since the epoch. */
+    lastModified: number;
+}
+
+// The `files-internal` storage of the package `packageName` (`rest/resource/devtools/PackageResource.java`).
+function packageFilesRoot(packageName: string): string {
+    return `/rest/devtools/packages/${encodeURIComponent(packageName)}/files-internal`;
+}
+
+// The route of the file or directory `path` of that storage, each segment encoded: the path is part of
+// the URL, `/` between its segments.
+function packageFileUrl(packageName: string, path: string): string {
+    return `${packageFilesRoot(packageName)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * The files and directories in the directory `path` of the package's `files-internal` storage, directories
+ * first: `GET /rest/devtools/packages/{name}/files-internal?path=`. A directory that does not exist yet
+ * answers `404`, here an empty list: a package without guidelines has no `guidelines` folder.
+ */
+export async function listCmsPackageInternalFiles(packageName: string, path: string, signal?: AbortSignal): Promise<CmsPackageFile[]> {
+    try {
+        const url = `${packageFilesRoot(packageName)}?${new URLSearchParams({ path })}`;
+        const { items } = await httpRequest<{ items?: CmsPackageFile[] }>(url, { ...CMS_GET, signal });
+
+        return items ?? [];
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 404) {
+            return [];
+        }
+
+        throw error;
+    }
+}
+
+/** The text of the file `path` in the package's `files-internal` storage: `GET …/files-internal/{path}`. */
+export async function loadCmsPackageInternalFile(packageName: string, path: string, signal?: AbortSignal): Promise<string> {
+    const url = packageFileUrl(packageName, path);
+    // The CMS answers the file as it is, with the type it guesses from the name; errors are JSON.
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/markdown, text/plain, */*' }, signal });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+
+    return response.text();
+}
+
+/**
+ * Creates or replaces the file `path` in the package's `files-internal` storage with `text`: a multipart
+ * `POST` to the file's directory, `…/files-internal/{directory}/` (the storage's root with the trailing
+ * slash alone), the file named by its part's file name; the CMS creates the directory if need be. `201`
+ * without a body.
+ */
+export async function saveCmsPackageInternalFile(packageName: string, path: string, text: string): Promise<void> {
+    const segments = path.split('/');
+    const fileName = segments.pop() ?? path;
+    const url = `${packageFileUrl(packageName, segments.join('/'))}${segments.length > 0 ? '/' : ''}`;
+    const body = new FormData();
+
+    // No `Content-Type` header: the browser adds the multipart boundary. The CMS ignores the part's name.
+    body.append('file', new Blob([text], { type: 'text/markdown' }), fileName);
+
+    const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
 }
 
 /** A token for the link on which a CMS user sets their password, valid once. */

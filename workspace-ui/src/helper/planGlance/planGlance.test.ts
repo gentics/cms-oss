@@ -140,6 +140,19 @@ describe('glanceText', () => {
         expect(glanceText(t, { kind: 'update', type: 'group', total: 1, done: 0, isNew: false }, false).label).toBe('group edited');
     });
 
+    it('reads guideline items as created and edited guidelines (rc.6)', () => {
+        const [created, edited] = planGlance([
+            item('g1', { kind: 'create', workflow: 'guideline_create', creates: { type: 'guideline', label: 'SEO basics' } }),
+            item('g2', { kind: 'update', workflow: 'guideline_edit', target: { type: 'guideline', id: 'corporate/tone-of-voice' } }),
+            item('g3', { kind: 'update', workflow: 'guideline_edit', target: { type: 'guideline', id: 'corporate/seo-basics.default' } }),
+        ]);
+
+        expect(glanceText(t, created!, false)).toEqual({ value: '+1', label: 'guideline' });
+        expect(glanceText(t, edited!, false)).toEqual({ value: '2', label: 'guidelines edited' });
+        expect(glanceText(i18n.getFixedT('de'), created!, false).label).toBe('Richtlinie');
+        expect(glanceText(i18n.getFixedT('de'), edited!, false).label).toBe('Richtlinien bearbeitet');
+    });
+
     it('falls back to the kind for an object type without its own wording', () => {
         expect(glanceText(t, { kind: 'update', type: 'template', total: 1, done: 0, isNew: false }, false).label).toBe('object edited');
         expect(glanceText(t, { kind: 'link', total: 2, done: 0, isNew: false }, false).label).toBe('links');

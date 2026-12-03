@@ -411,7 +411,8 @@
             "title": "Diesen Plan verwerfen?",
             "keep": "Der Plan wird geschlossen. Seiten, die er schon geändert hat, bleiben als Entwurf im CMS.",
             "restore": "Der Plan wird geschlossen und die Seiten, die er geändert hat, gehen auf ihre Version von vorher zurück.",
-            "cancel": "Abbrechen"
+            "cancel": "Abbrechen",
+            "guideline": "Der Plan wird geschlossen und die von ihm angelegte Richtlinie {{name}} gelöscht."
         },
         "switcher": {
             "label": "Offene Pläne",
@@ -1113,6 +1114,10 @@
         "update_form_other": "Formulare bearbeitet",
         "delete_form_one": "Formular gelöscht",
         "delete_form_other": "Formulare gelöscht",
+        "create_guideline_one": "Richtlinie",
+        "create_guideline_other": "Richtlinien",
+        "update_guideline_one": "Richtlinie bearbeitet",
+        "update_guideline_other": "Richtlinien bearbeitet",
         "create_user_one": "Benutzer",
         "create_user_other": "Benutzer",
         "update_user_one": "Benutzer bearbeitet",
@@ -1124,5 +1129,26 @@
     },
     "reference": {
         "external": "Extern"
+    },
+    "guidelineEditor": {
+        "label": "Richtlinie",
+        "saveFailed": "Die Richtlinie konnte nicht gespeichert werden"
+    },
+    "planGuidelines": {
+        "title": "Richtlinien",
+        "add": "Richtlinie hinzufügen",
+        "available": "Verfügbare Richtlinien",
+        "remove": "{{name}} entfernen",
+        "saveFailed": "Die Richtlinien konnten nicht gespeichert werden"
+    },
+    "guidelines": {
+        "missing": "{{name}} wurde entfernt oder umbenannt",
+        "removedOrRenamed": "Entfernt oder umbenannt"
+    },
+    "guidelineColumn": {
+        "loading": "Richtlinie wird geladen…",
+        "loadFailed": "Die Richtlinie konnte nicht geladen werden",
+        "save": "Speichern",
+        "revert": "Änderungen verwerfen"
     }
 }

@@ -7,8 +7,8 @@ import { ConfirmedSettingsCard, InteractionCard } from '@/components/Interaction
 import { RunNotice } from '@/components/RunNotice/RunNotice';
 import { ThinkingIndicator } from '@/components/ThinkingIndicator/ThinkingIndicator';
 import { WorkflowSteps } from '@/components/WorkflowSteps/WorkflowSteps';
-import type { StepLine } from '@/helper/workflowSteps/workflowSteps';
 import { isConstructRequest, latestConstructDraft } from '@/helper/constructRequest/constructRequest';
+import type { StepLine } from '@/helper/workflowSteps/workflowSteps';
 import { useSessionMessages } from '@/hooks/useGenaixQueries';
 import { useWorkflowSteps } from '@/hooks/useWorkflowSteps';
 import type { MessagePart, MessageRole, UserMessagePart, UserSettingPart } from '@/services/apiService/genaix/types';

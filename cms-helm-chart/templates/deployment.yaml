@@ -56,8 +56,10 @@ spec:
               {{- include "cms.databasePasswordRef" . | nindent 14 }}
           - name: NODE_DB_NAME
             value: "{{ .Values.database.name }}"
-          - name: ADD_JAVA_OPTS
-            value: "{{ .Values.cms.addJavaOpts }}"
+          {{- if .Values.cms.javaToolOptions }}
+          - name: JAVA_TOOL_OPTIONS
+            value: {{ .Values.cms.javaToolOptions | quote }}
+          {{- end }}
           - name: PUBLISH_PATH
             value: data/publish
           - name: GIS_PATH

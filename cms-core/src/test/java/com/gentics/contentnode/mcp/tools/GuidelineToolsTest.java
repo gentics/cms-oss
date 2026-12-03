@@ -105,9 +105,10 @@ public class GuidelineToolsTest {
 	@Test
 	public void testResults() {
 		Map<String, Object> list = assertValidOutput(new ListGuidelinesTool(),
-				new ListGuidelinesTool.Result(List.of(Guidelines.ofFile("p", "10_tone.default.md"))));
+				new ListGuidelinesTool.Result(List.of(Guidelines.ofFile("p", "10_tone.default.md")), List.of("p", "empty")));
 		@SuppressWarnings("unchecked")
 		Map<String, Object> item = ((List<Map<String, Object>>) list.get("items")).get(0);
+		assertThat(list).containsEntry("packages", List.of("p", "empty"));
 		assertThat(item).containsEntry("package", "p").containsEntry("default", true).containsEntry("priority", 10)
 				.doesNotContainKey("fileName");
 

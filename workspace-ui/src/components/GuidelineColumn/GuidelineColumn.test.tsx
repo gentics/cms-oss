@@ -121,7 +121,7 @@ describe('GuidelineColumn', () => {
         const user = userEvent.setup();
 
         stubRoutes();
-        renderColumn('proposed');
+        renderColumn('done');
 
         const field = await screen.findByRole('textbox', { name: 'Guideline 20_seo-basics.md' });
 
@@ -137,6 +137,14 @@ describe('GuidelineColumn', () => {
         renderColumn('running');
 
         expect(await screen.findByRole('textbox', { name: 'Guideline 20_seo-basics.md' })).toBeDisabled();
+    });
+
+    it('is read-only while the plan is proposed, as accepting it writes the agent\'s text', async () => {
+        stubRoutes();
+        renderColumn('proposed');
+
+        expect(await screen.findByRole('textbox', { name: 'Guideline 20_seo-basics.md' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
     it('names a guideline the node no longer has as removed or renamed', async () => {

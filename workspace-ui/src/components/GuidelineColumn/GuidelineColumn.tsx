@@ -14,9 +14,10 @@ import { guidelineDraftKey, useGuidelineDraftStore } from '@/store/useGuidelineD
 
 import styles from './GuidelineColumn.module.css';
 
-// While the plan is drafted or carried out, its run may write the file: the editor waits. A closed plan's
-// file may be gone (a discarded create).
-const EDITABLE: PlanStatus[] = ['proposed', 'done', 'released', 'published', 'review_requested'];
+// Editable once the agent has written the file. While the plan is drafted, proposed or carried out, its
+// run may still write it, and a proposal once accepted writes the plan's own text over any edit. A
+// closed plan's file may be gone (a discarded create).
+const EDITABLE: PlanStatus[] = ['done', 'released', 'published', 'review_requested'];
 
 interface GuidelineColumnProps {
     sessionId: string;
@@ -35,8 +36,8 @@ interface GuidelineColumnProps {
  * or renamed.
  *
  * The text is read again whenever the plan moves on (its status, version or a finished item), as its
- * run may have written the file; changes not saved yet stay. While a run may write it, the editor is
- * read-only (`EDITABLE`).
+ * run may have written the file; changes not saved yet stay. The editor is read-only until the agent
+ * has written it, and again while a revision is proposed or carried out (`EDITABLE`).
  *
  * Changes not saved yet are kept in `useGuidelineDraftStore`, so a change of session or of the plan
  * shown loses none: back at the guideline, they are there again. While the editor shows such changes,

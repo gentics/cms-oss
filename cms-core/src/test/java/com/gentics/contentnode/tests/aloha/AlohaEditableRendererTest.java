@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 
 import com.gentics.contentnode.aloha.AlohaRenderer;
 import com.gentics.contentnode.factory.TransactionManager;
+import com.gentics.contentnode.object.Page;
 import com.gentics.contentnode.render.RenderResult;
 import com.gentics.contentnode.render.RenderType;
 import com.gentics.contentnode.testutils.DBTestContext;
@@ -108,14 +109,17 @@ public class AlohaEditableRendererTest {
 
 		RenderType renderType = TransactionManager.getCurrentTransaction().getRenderType();
 		int editMode = renderType.getEditMode();
+		Page dummyPage = TransactionManager.getCurrentTransaction().createObject(Page.class);
 
 		try {
 			renderType.setEditMode(RenderType.EM_ALOHA_PREVIEW);
+			renderType.push(dummyPage);
 			String rendered = renderer.replaceEditables(template, new RenderResult());
 
 			assertEquals("Check if processing { " + filename + " } returns the output of the edit mode", result,
 					rendered.replaceAll(" data-gcn-[a-z0-9-]+=\"[^\"]*\"", ""));
 		} finally {
+			renderType.pop();
 			renderType.setEditMode(editMode);
 		}
 	}

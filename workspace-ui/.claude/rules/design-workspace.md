@@ -3,42 +3,42 @@ paths:
   - "apps/workspace-ui/**/*.{tsx,css}"
 ---
 
-# Workspace UI: Layout und Bausteine
+# Workspace UI: layout and building blocks
 
-Ergänzt `design.md` (das gemeinsame Design-System) um das, was es nur in der Workspace UI gibt. Die Abschnittsnummern folgen `design.md`.
-
----
-
-## 11. Layout-Muster
-
-- **Shell:** Topbar (48 px, `--bg-surface`, Linie unten) → Arbeitsfläche mit festen Höhen. Nur ausgewiesene Zonen scrollen, nie die ganze Seite.
-- **Drei Spalten mit Splittern:** Sessions (292 px) · Chat (mind. 320 px, flexibel) · Vorschau (46 %). Unter 1180 px: 228 px / 280 px / 42 %. Unter 900 px: 200 px / 240 px / 40 %. Spalten werden schmaler, aber nie zum Overlay.
-- **Vorschau erst bei Bedarf:** Bis die Seite angefasst wird, bleibt die Vorschau-Spalte weg und der Chat hat die volle Breite (Inhalt max. 760 px, zentriert).
-- **Chat:** Nachrichten max. 740 px breit. Agent links, eigene Nachricht rechts. Der Composer schwebt unten über dem Verlauf, mit Verlauf zu `--bg-canvas` dahinter; die Release-Leiste sitzt direkt darüber.
-- **Dashboard:** eine Eingabe, sonst nichts. Oben verankert (Abstand oben `min(28vh, 280px)`), max. 660 px breit. Die Eingabe hat **keinen Kasten**: Text auf der Fläche, beim Fokus eine weiche Fläche `rgba(interactive,.07)`. Offene To-dos ab 1360 px als Karte oben rechts (330 px), darunter in der Spalte.
-- **Review:** links die Vorschau (flexibel, auf `--bg-preview-stage`), rechts ein Panel mit 400 px (340 px unter 1180 px) mit Checkliste und Veröffentlichen-Aktionen unten.
-- **Vorschau-Bühne:** Die Seite liegt als weißes Blatt (`--bg-surface`, Rand `rgba(fg-primary,.15)`, `--corner-xl`, `--elevation-1`) auf `--bg-preview-stage`, 12 px Rand. Mobil: 390 px breit, 6-px-Rahmen `rgba(fg-primary,.34)`, Radius 22 px.
+Extends `design.md` (the shared design system) with what exists only in the Workspace UI. The section numbers follow `design.md`.
 
 ---
 
-## 12. Bausteine
+## 11. Layout patterns
 
-**Senden / Mikrofon:** 30 px mit `--corner-md`, auf dem Dashboard 34 px mit `--corner-lg`. Senden: `--interactive-fill`, weißes Pfeil-Icon. Mikrofon: Rand `--border-strong`; beim Zuhören Fläche `--interactive` + Puls, daneben Wellen-Balken (3 px, `--interactive`) und Zeit in `tabular-nums`.
+- **Shell:** top bar (48 px, `--bg-surface`, line at the bottom) → work area with fixed heights.
+- **Three columns with splitters:** sessions (292 px) · chat (at least 320 px, flexible) · preview (46 %). Below 1180 px: 228 px / 280 px / 42 %. Below 900 px: 200 px / 240 px / 40 %. Columns get narrower but never become an overlay.
+- **Preview only when needed:** Until the page is touched, the preview column stays away and the chat has the full width (content max. 760 px, centred).
+- **Chat:** messages max. 740 px wide. Agent on the left, own message on the right. The composer floats at the bottom over the history, with a gradient to `--bg-canvas` behind it; the release bar sits directly above it.
+- **Dashboard:** one input, nothing else. Anchored at the top (top spacing `min(28vh, 280px)`), max. 660 px wide. The input has **no box**: text on the surface, on focus a soft fill `rgba(interactive,.07)`. Open to-dos from 1360 px as a card at the top right (330 px), below that in the column.
+- **Review:** on the left the preview (flexible, on `--bg-preview-stage`), on the right a 400 px panel (340 px below 1180 px) with the checklist and the publish actions at the bottom.
+- **Preview stage:** The page lies as a white sheet (`--bg-surface`, border `rgba(fg-primary,.15)`, `--corner-xl`, `--elevation-1`) on `--bg-preview-stage`, 12 px margin. Mobile: 390 px wide, 6 px frame `rgba(fg-primary,.34)`, radius 22 px.
 
-**`@`-Token / Referenz:** `rgba(interactive,.13)`, Rand `rgba(interactive,.30)`, `--corner-sm`, 12 px, 500, Icon 13 px `--interactive`, max. 270 px mit Auslassungspunkten. **Verbatim** = gleicher Token mit **gestricheltem** Rand; Verbatim-Textstelle: `rgba(interactive,.14)` + 1-px-Unterstrich `--interactive`. Verbatim-Block in Nachrichten: `rgba(interactive,.11)`, 2 px linke Kante `--interactive`, rechts `--corner-md`.
+---
 
-**Chat-Blasen:** Agent: `--agent-message-bg`, Rand `--agent-message-border`, `--corner-2xl`, Ecke unten links 5 px. Eigene: `--bg-solid`, weißer Text, Ecke unten rechts 5 px; Tokens darin `rgba(255,255,255,.20)`. Absender-Zeile: Overline in `--fg-muted`. Avatar 26 px rund.
+## 12. Building blocks
 
-**Chat-Karte (Part):** `--bg-surface`, Rand `--border-subtle`, `--corner-xl`. Kopf: `--bg-subtle`, Overline in `--fg-primary`, Icon `--interactive`, Linie darunter. Fuß: Linie oben, Beschriftung links in `--fg-muted`, Aktionen rechts. Gilt für Baumansicht, Auswahlliste, Eigenschaften, Bildraster, Tabelle, Plan, Checkliste.
+**Send / microphone:** 30 px with `--corner-md`, on the dashboard 34 px with `--corner-lg`. Send: `--interactive-fill`, white arrow icon. Microphone: border `--border-strong`; while listening fill `--interactive` + pulse, next to it wave bars (3 px, `--interactive`) and the time in `tabular-nums`.
 
-**Bildraster:** 3 Spalten, 8 px Abstand, Kacheln 16:10, `--corner-lg`. Ausgewählt: 2 px `--interactive` + runder Häkchen-Badge oben rechts. Gesperrt: entsättigt + Schloss-Badge. Upload-Kachel: gestrichelt `--border-strong` auf `--bg-subtle`.
+**`@` token / reference:** `rgba(interactive,.13)`, border `rgba(interactive,.30)`, `--corner-sm`, 12 px, 500, icon 13 px `--interactive`, max. 270 px with ellipsis. **Verbatim** = the same token with a **dashed** border; verbatim text passage: `rgba(interactive,.14)` + 1 px underline `--interactive`. Verbatim block in messages: `rgba(interactive,.11)`, 2 px left edge `--interactive`, right side `--corner-md`.
 
-**Plan-Schritte:** Nummer 18 px rund in `rgba(interactive,.13)`; erledigt `--success-bg`/`--success`; läuft `--interactive-fill` + Puls. Bearbeiten direkt in der Zeile (Rand `--border-strong`, Fokus wie Textfeld).
+**Chat bubbles:** Agent: `--agent-message-bg`, border `--agent-message-border`, `--corner-2xl`, bottom-left corner 5 px. Own: `--bg-solid`, white text, bottom-right corner 5 px; tokens inside `rgba(255,255,255,.20)`. Sender line: overline in `--fg-muted`. Avatar 26 px round.
 
-**Checkliste / Guidelines:** Pro Guideline eine Gruppe (`--border-subtle`, `--corner-xl`) mit Kopf (Name 500, Status rechts in Statusfarbe). Punkte mit Status-Icon; nicht erfüllte Punkte in `--fg-primary`/500 mit Lösungs-Button rechts; erfüllte Punkte zusammenklappbar.
+**Chat card (part):** `--bg-surface`, border `--border-subtle`, `--corner-xl`. Header: `--bg-subtle`, overline in `--fg-primary`, icon `--interactive`, line below. Footer: line on top, caption on the left in `--fg-muted`, actions on the right. Applies to tree view, selection list, properties, image grid, table, plan, checklist.
 
-**KPI-Kachel:** Rand `--border-subtle`, `--corner-lg`, Wert 23 px/500 `tabular-nums`, Label 11 px `--fg-muted`.
+**Image grid:** 3 columns, 8 px gap, tiles 16:10, `--corner-lg`. Selected: 2 px `--interactive` + round checkmark badge at the top right. Locked: desaturated + lock badge. Upload tile: dashed `--border-strong` on `--bg-subtle`.
 
-**Elemente in der Vorschau:** Hover 1.5 px gestrichelt `rgba(interactive,.55)`, Abstand 2 px (nur das innerste Element). Ausgewählt 2 px `--interactive`. Ziel des Chats 2 px `--interactive` + Halo `6px rgba(interactive,.12)`. Geändert: Fläche `rgba(success,.07)` (Buttons: Ring `3px rgba(success,.28)`). Fehler 2 px `--error`. Wird bearbeitet 2 px `--interactive-fill`. Gesperrt: Hover-Rahmen in `rgba(warning,.55)`. Läuft: Skeleton über dem Element. Element-Label: 10 px, 500, Fläche `--fg-primary`, Text `--bg-surface`, `--corner-xs`, oben links. Nicht betroffene Teile im Fokus-Modus: Deckkraft .24, Sättigung .3.
+**Plan steps:** number 18 px round in `rgba(interactive,.13)`; done `--success-bg`/`--success`; running `--interactive-fill` + pulse. Editing directly in the row (border `--border-strong`, focus like a text field).
 
-**Erfolg nach dem Veröffentlichen:** Marke 72 px, Radius 24 px, `--success-bg`/`--success`, Ring `8px rgba(success,.06)`; Überschrift `--font-size-2xl`; darunter die Eingabe für eine neue Session.
+**Checklist / guidelines:** One group per guideline (`--border-subtle`, `--corner-xl`) with a header (name 500, status on the right in the status colour). Items with a status icon; unmet items in `--fg-primary`/500 with a fix button on the right; met items collapsible.
+
+**KPI tile:** border `--border-subtle`, `--corner-lg`, value 23 px/500 `tabular-nums`, label 11 px `--fg-muted`.
+
+**Elements in the preview:** hover 1.5 px dashed `rgba(interactive,.55)`, offset 2 px (innermost element only). Selected 2 px `--interactive`. Target of the chat 2 px `--interactive` + halo `6px rgba(interactive,.12)`. Changed: fill `rgba(success,.07)` (buttons: ring `3px rgba(success,.28)`). Error 2 px `--error`. Being edited 2 px `--interactive-fill`. Locked: hover frame in `rgba(warning,.55)`. Running: skeleton over the element. Element label: 10 px, 500, fill `--fg-primary`, text `--bg-surface`, `--corner-xs`, top left. Unaffected parts in focus mode: opacity .24, saturation .3.
+
+**Success after publishing:** mark 72 px, radius 24 px, `--success-bg`/`--success`, ring `8px rgba(success,.06)`; heading `--font-size-2xl`; below it the input for a new session.

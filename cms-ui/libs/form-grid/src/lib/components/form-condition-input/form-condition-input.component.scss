@@ -1,15 +1,59 @@
-.schema-source-container {
-    width: 100%;
+:host {
     display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 1rem;
+    flex-direction: column;
+    gap: 0.2rem;
+}
 
-    .source-target-selector {
-        flex: 1 1 50%;
+.condition-source-select {
+    width: 100%;
+}
+
+/* The chip takes the full width */
+.chip-container {
+    width: 100%;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--gtx-light-gray);
+
+    gtx-condition-chip {
+        display: flex;
+        width: 100%;
+    }
+}
+
+/* The value takes up the remaining space, regardless of its type */
+:host ::ng-deep gtx-condition-chip {
+    .chip-value {
+        flex: 1 1 auto;
     }
 
-    .schema-compare {
-        flex: 1 1 50%;
+    .chip-value-input {
+        flex: 1 1 auto;
+        max-width: none;
+    }
+
+    .chip-value-enum {
+        flex: 1 1 auto;
+
+        .chip-trigger {
+            width: 100%;
+            max-width: none;
+            justify-content: space-between;
+        }
+    }
+}
+
+.unsupported-condition {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+
+    icon {
+        color: var(--gtx-warning);
+    }
+
+    .unsupported-message {
+        flex: 1 1 12rem;
     }
 }

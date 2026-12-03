@@ -5,6 +5,7 @@ label {
 :host {
     display: flex;
     position: relative;
+    overflow: hidden;
 
     .placeholder:not(.unknown-values) {
         color: #d6d6d6;
@@ -29,6 +30,11 @@ label {
         width: 100%;
         height: 100%;
         align-items: center;
+
+        .view-value-item {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
         icon {
             margin-left: auto;

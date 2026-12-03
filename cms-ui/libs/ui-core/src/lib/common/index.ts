@@ -1,5 +1,6 @@
 export * from './checkbox';
 export * from './colors';
+export * from './condition-chip';
 export * from './date-time-picker';
 export * from './docs';
 export * from './dropdown';

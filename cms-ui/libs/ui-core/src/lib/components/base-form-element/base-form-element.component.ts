@@ -105,9 +105,11 @@ export abstract class BaseFormElementComponent<T>
 
     /**
      * Optional hook to get the final value which is being emitted on value changes/triggers.
+     * @param value The value which is about to be emitted. Defaults to the current value.
+     * In `pure` mode, this is the new value, as `this.value` is not updated.
      */
-    protected getFinalValue(): T | null {
-        return this.value;
+    protected getFinalValue(value: T | null = this.value): T | null {
+        return value;
     }
 
     /**
@@ -146,7 +148,8 @@ export abstract class BaseFormElementComponent<T>
             this.changeDetector.markForCheck();
         }
 
-        const changeValue = this.getFinalValue();
+        // Use the passed value, as in pure mode, `this.value` still holds the previous value
+        const changeValue = this.getFinalValue(value);
         if (typeof this.cvaChange === 'function') {
             this.cvaChange(changeValue);
         }

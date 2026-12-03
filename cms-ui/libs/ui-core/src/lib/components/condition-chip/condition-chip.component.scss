@@ -1,0 +1,205 @@
+:host {
+    /* The host is the chip itself */
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    max-width: 100%;
+    border-radius: 3px;
+    background: #fff;
+    box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.25), 0 3px 1px -2px rgba(0, 0, 0, 0.12), 0 1px 5px 0 rgba(0, 0, 0, 0.6);
+    font-size: 0.9em;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+:host(.chip-empty) {
+    display: none;
+}
+
+:host(.chip-invalid) {
+    outline: 2px solid var(--gtx-alert, #d50000);
+}
+
+.chip-segment {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+
+    &.unknown {
+        text-decoration: line-through;
+        text-decoration-color: var(--gtx-alert, #d50000);
+    }
+}
+
+.chip-source {
+    background: var(--gtx-primary, #0096dc);
+    color: var(--gtx-off-white, #fff);
+    border-top-left-radius: 3px;
+    border-bottom-left-radius: 3px;
+}
+
+.chip-condition {
+    background: var(--gtx-light-gray, #d6d6d6);
+    color: var(--gtx-very-dark-gray, #3d3d3d);
+}
+
+.chip-value {
+    gap: 0.25em;
+    padding: 0 0.3em;
+    background: #fff;
+    color: var(--gtx-off-black, #222);
+}
+
+/* Buttons which open the selections of the chip segments */
+.chip-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1em;
+    max-width: 14em;
+    padding: 0.3em 0.2em 0.3em 0.7em;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: inherit;
+    cursor: pointer;
+
+    icon {
+        font-size: 1.2em;
+        color: inherit;
+    }
+
+    &:disabled {
+        cursor: default;
+
+        icon {
+            visibility: hidden;
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--gtx-primary, #0096dc);
+        outline-offset: -2px;
+    }
+}
+
+.chip-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chip-placeholder {
+    color: var(--gtx-dark-gray, #757575);
+    font-style: italic;
+}
+
+.chip-value-enum .chip-trigger {
+    padding-left: 0.4em;
+}
+
+.chip-value-input {
+    height: auto;
+    max-width: 16em;
+    margin: 0;
+    padding: 0.3em;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-shadow: none;
+
+    &::placeholder {
+        color: var(--gtx-dark-gray, #757575);
+        font-style: italic;
+    }
+
+    &:focus {
+        outline: none;
+        border: none;
+        box-shadow: inset 0 -2px 0 var(--gtx-primary, #0096dc);
+    }
+}
+
+.chip-value-checkbox {
+    padding: 0 0.4em;
+    font-size: 0.9em;
+}
+
+.chip-value-entry {
+    display: inline-flex;
+    align-items: center;
+    max-width: 10em;
+    padding-left: 0.4em;
+    border-radius: 3px;
+    background: var(--gtx-light-gray, #d6d6d6);
+    color: var(--gtx-very-dark-gray, #3d3d3d);
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+.chip-value-entry-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Small icon-only buttons (remove chip, remove entry) */
+.chip-remove,
+.chip-value-entry-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--gtx-off-black, #222);
+    cursor: pointer;
+    transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+
+    &:not(:disabled):hover,
+    &:focus-visible {
+        background: color-mix(in srgb, var(--gtx-primary, #0096dc) 25%, transparent);
+        color: var(--gtx-primary, #0096dc);
+        outline: none;
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.5;
+    }
+}
+
+.chip-remove {
+    padding: 0 0.3em;
+    margin-left: 0.2em;
+    border-top-right-radius: 3px;
+    border-bottom-right-radius: 3px;
+
+    icon {
+        font-size: 1.4em;
+    }
+}
+
+.chip-value-entry-remove {
+    margin-left: 0.1em;
+    border-radius: 3px;
+    color: inherit;
+
+    icon {
+        font-size: 1.2em;
+    }
+}
+
+/* Dropdown contents are moved into the overlay host, but keep the view encapsulation attributes */
+.condition-chip-options {
+    gtx-dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+    }
+
+    .option-checkbox {
+        pointer-events: none;
+    }
+}

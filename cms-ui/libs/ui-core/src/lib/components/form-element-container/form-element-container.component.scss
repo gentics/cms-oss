@@ -1,3 +1,5 @@
+@import '../../../styles/mixins';
+
 gtx-form-element-container {
     border-color: var(--gtx-light-gray);
     transition: 200ms;
@@ -14,13 +16,7 @@ gtx-form-element-container {
         border-color: inherit;
 
         label {
-            color: var(--gtx-dark-gray);
-            max-width: 100%;
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-            user-select: none;
-            font-size: 0.85em;
+            @include form-element-label;
 
             transition: inherit;
         }

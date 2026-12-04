@@ -27,6 +27,8 @@ import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.PortalImplementationBranchHandler;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.PortalImplementation;
 import com.gentics.contentnode.object.PortalImplementationFile;
@@ -171,11 +173,31 @@ public class MeshPortalImplementationPublisher {
 	 * @throws NodeException
 	 */
 	public boolean check(MeshProject project, VersioningParameters branch, Set<Node> nodes, boolean repair) throws NodeException {
+		return check(project, branch, nodes, null, repair);
+	}
+
+	/**
+	 * Check the Portal Implementations assigned to the given nodes in the branch of the project, using their versions in the given CMS branch.
+	 * The nodes have the uuids of the original Portal Implementations (so that the Mesh branch contains a different version of the same node),
+	 * but the contents of the copies in the CMS branch. Portal Implementations deleted in the CMS branch are treated as not assigned.
+	 * See {@link #check(MeshProject, VersioningParameters, Set, boolean)} for the meaning of repair.
+	 * @param project Mesh project
+	 * @param branch branch parameter
+	 * @param nodes nodes publishing into the branch of the project
+	 * @param cmsBranch CMS branch (null for the default branch)
+	 * @param repair true to repair (write and delete), false to only check
+	 * @return true, if the implementation nodes are valid (or were repaired), false if not
+	 * @throws NodeException
+	 */
+	public boolean check(MeshProject project, VersioningParameters branch, Set<Node> nodes, Branch cmsBranch, boolean repair) throws NodeException {
 		// collect the assigned portal implementations
 		Map<String, PortalImplementation> assigned = new LinkedHashMap<>();
 		for (Node node : nodes) {
 			for (PortalImplementation impl : node.getPortalImplementations()) {
-				assigned.put(getMeshUuid(impl, project.uuid), impl);
+				PortalImplementation resolved = cmsBranch != null ? PortalImplementationBranchHandler.resolve(cmsBranch, impl) : impl;
+				if (resolved != null) {
+					assigned.put(getMeshUuid(impl, project.uuid), resolved);
+				}
 			}
 		}
 
@@ -201,6 +223,24 @@ public class MeshPortalImplementationPublisher {
 			}
 		}
 		return valid;
+	}
+
+	/**
+	 * Check whether at least one of the Portal Implementations assigned to the given nodes is modified or deleted in the CMS branch
+	 * @param cmsBranch CMS branch
+	 * @param nodes nodes
+	 * @return true, if the CMS branch changes an assigned Portal Implementation
+	 * @throws NodeException
+	 */
+	public static boolean hasBranchChanges(Branch cmsBranch, Set<Node> nodes) throws NodeException {
+		for (Node node : nodes) {
+			for (PortalImplementation impl : node.getPortalImplementations()) {
+				if (PortalImplementationBranchHandler.resolve(cmsBranch, impl) != impl) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

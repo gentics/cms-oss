@@ -59,6 +59,7 @@ import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.job.MultiPagePublishJob;
 import com.gentics.contentnode.messaging.MessageSender;
 import com.gentics.contentnode.msg.NodeMessage;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.ContentTag;
 import com.gentics.contentnode.object.File;
@@ -2056,6 +2057,15 @@ public class PageResourceImpl implements PageResource {
 					// the preview was rendered by the portal, so set the cookie for proxying static files to the portal
 					responseBuilder.cookie(new NewCookie.Builder(RenderUtils.PORTAL_PREVIEW_NODE_COOKIE)
 							.value(Integer.toString(RenderUtils.getPortalPreviewNodeId(page))).path("/").httpOnly(true).build());
+					// the branch cookie is set when rendered in a branch and deleted otherwise (so that a branch of an earlier preview is not used)
+					Branch previewBranch = BranchTrx.getCurrentBranch();
+					if (previewBranch != null) {
+						responseBuilder.cookie(new NewCookie.Builder(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE)
+								.value(previewBranch.getGlobalId().toString()).path("/").httpOnly(true).build());
+					} else {
+						responseBuilder.cookie(new NewCookie.Builder(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE).value("").path("/").httpOnly(true)
+								.maxAge(0).build());
+					}
 				}
 				trx.success();
 				return responseBuilder.build();

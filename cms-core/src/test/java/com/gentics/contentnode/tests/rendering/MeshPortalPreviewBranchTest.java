@@ -2,6 +2,7 @@ package com.gentics.contentnode.tests.rendering;
 
 import static com.gentics.contentnode.factory.Trx.operate;
 import static com.gentics.contentnode.factory.Trx.supply;
+import static com.gentics.contentnode.tests.utils.Builder.update;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -191,6 +192,28 @@ public class MeshPortalPreviewBranchTest extends MeshPortalPreviewTestBase {
 
 		NodeResponse defaultNode = preview(null);
 		assertThat(defaultNode.getFields().getStringField("fragcreated")).as("Field of CR fragment assigned in branch without branch").isNull();
+	}
+
+	/**
+	 * Test that the preview URL contains the global ID of the branch as parameter cmsBranch, when rendered in the branch
+	 * @throws NodeException
+	 */
+	@Test
+	public void testPreviewUrlParameter() throws NodeException {
+		update(node, n -> {
+			setMeshPreviewUrl(n, getRestAppContext().getBaseUri() + "preview/query");
+		}).build();
+		String globalId = supply(() -> branch.getGlobalId().toString());
+
+		String query = supply(() -> {
+			try (BranchTrx bTrx = new BranchTrx(branch)) {
+				return RenderUtils.getPreviewTemplate(page, RenderType.EM_ALOHA_READONLY);
+			}
+		});
+		assertThat(query).as("Posted query in branch").isEqualTo("{renderMode=[preview], cmsBranch=[" + globalId + "]}");
+
+		query = supply(() -> RenderUtils.getPreviewTemplate(page, RenderType.EM_ALOHA_READONLY));
+		assertThat(query).as("Posted query without branch").isEqualTo("{renderMode=[preview]}");
 	}
 
 	/**

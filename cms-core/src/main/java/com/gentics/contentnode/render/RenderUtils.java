@@ -16,9 +16,11 @@ import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
 
 import org.apache.http.HttpResponse;
+import org.apache.http.NameValuePair;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.utils.URIBuilder;
+import org.apache.http.client.utils.URLEncodedUtils;
 import org.apache.http.conn.ssl.NoopHostnameVerifier;
 import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
 import org.apache.http.conn.ssl.TrustSelfSignedStrategy;
@@ -27,6 +29,7 @@ import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.ssl.SSLContextBuilder;
 import org.apache.http.util.EntityUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,6 +39,7 @@ import com.gentics.api.lib.exception.UnknownPropertyException;
 import com.gentics.api.lib.resolving.PropertyResolver;
 import com.gentics.api.lib.resolving.Resolvable;
 import com.gentics.contentnode.aloha.AlohaRenderer;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.Function;
 import com.gentics.contentnode.etc.NodePreferences;
@@ -43,6 +47,7 @@ import com.gentics.contentnode.factory.PublishedNodeTrx;
 import com.gentics.contentnode.factory.RenderTypeTrx;
 import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.ContentRepository;
 import com.gentics.contentnode.object.Folder;
@@ -88,6 +93,18 @@ public class RenderUtils {
 	 * The value is the ID of the node, so that requests to static files (/static/...) can be proxied to the portal.
 	 */
 	public final static String PORTAL_PREVIEW_NODE_COOKIE = "gcms_portal_preview_node";
+
+	/**
+	 * Name of the query parameter of the preview URL, which contains the global ID of the CMS branch, when the preview is rendered in a branch
+	 */
+	public final static String CMS_BRANCH_PARAMETER = "cmsBranch";
+
+	/**
+	 * Name of the cookie, which is set when a page preview is rendered by a portal in a branch (together with {@link #PORTAL_PREVIEW_NODE_COOKIE}).
+	 * The value is the global ID of the branch, so that requests to static files can be proxied to the portal with the branch
+	 * (as query parameter {@link #CMS_BRANCH_PARAMETER}). When the preview is rendered by a portal without branch, the cookie is deleted.
+	 */
+	public final static String PORTAL_PREVIEW_BRANCH_COOKIE = "gcms_portal_preview_branch";
 
 	/**
 	 * Get the ID of the node, which is used for rendering the preview of the given page with a portal
@@ -470,6 +487,7 @@ public class RenderUtils {
 
 	/**
 	 * Construct the preview URL including the query parameters.
+	 * When a branch is set in the current transaction (see {@link BranchTrx}), the global ID of the branch is added as parameter {@link #CMS_BRANCH_PARAMETER}.
 	 *
 	 * @param previewUrl The base preview URL
 	 * @param renderMode The render mode
@@ -487,10 +505,38 @@ public class RenderUtils {
 				builder.addParameter("channelUuid", MeshPublisher.getMeshUuid(node));
 			}
 
+			Branch branch = BranchTrx.getCurrentBranch();
+			if (branch != null && branch.getGlobalId() != null) {
+				builder.addParameter(CMS_BRANCH_PARAMETER, branch.getGlobalId().toString());
+			}
+
 			return builder.build();
 		} catch (URISyntaxException e) {
 			throw new NodeException(String.format("Invalid preview URL \"%s\": %s", previewUrl, e.getMessage()), e);
 		}
+	}
+
+	/**
+	 * Get the query string for a request, which is proxied to the portal: parameters {@link #CMS_BRANCH_PARAMETER} contained in the
+	 * given query string are removed and, if a branch is given, the parameter is added with the global ID of the branch.
+	 * So the portal only gets the branch, which was checked by the caller. If the query contains no such parameter and no branch is given,
+	 * the query string is returned unchanged.
+	 * @param rawQuery raw (encoded) query string (may be null)
+	 * @param branchGlobalId global ID of the checked branch (may be null)
+	 * @return query string (encoded, may be null or empty)
+	 */
+	public static String getPreviewBranchQuery(String rawQuery, String branchGlobalId) {
+		List<NameValuePair> params = StringUtils.isEmpty(rawQuery) ? new ArrayList<>() : URLEncodedUtils.parse(rawQuery, StandardCharsets.UTF_8);
+		boolean containsBranch = params.stream().anyMatch(param -> CMS_BRANCH_PARAMETER.equals(param.getName()));
+		if (!containsBranch && branchGlobalId == null) {
+			return rawQuery;
+		}
+		List<NameValuePair> filtered = new ArrayList<>();
+		params.stream().filter(param -> !CMS_BRANCH_PARAMETER.equals(param.getName())).forEach(filtered::add);
+		if (branchGlobalId != null) {
+			filtered.add(new BasicNameValuePair(CMS_BRANCH_PARAMETER, branchGlobalId));
+		}
+		return URLEncodedUtils.format(filtered, StandardCharsets.UTF_8);
 	}
 
 	/**

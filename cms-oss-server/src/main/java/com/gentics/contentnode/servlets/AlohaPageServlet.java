@@ -36,6 +36,7 @@ import com.gentics.contentnode.factory.Wastebin;
 import com.gentics.contentnode.factory.WastebinFilter;
 import com.gentics.contentnode.factory.url.DynamicUrlFactory;
 import com.gentics.contentnode.factory.url.StaticUrlFactory;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.Page;
@@ -340,6 +341,17 @@ public class AlohaPageServlet extends ContentNodeUserServlet {
 					previewNodeCookie.setPath("/");
 					previewNodeCookie.setHttpOnly(true);
 					response.addCookie(previewNodeCookie);
+
+					// the branch cookie is set when rendered in a branch and deleted otherwise (so that a branch of an earlier preview is not used)
+					Branch previewBranch = BranchTrx.getCurrentBranch();
+					Cookie previewBranchCookie = new Cookie(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE,
+							previewBranch != null ? previewBranch.getGlobalId().toString() : "");
+					previewBranchCookie.setPath("/");
+					previewBranchCookie.setHttpOnly(true);
+					if (previewBranch == null) {
+						previewBranchCookie.setMaxAge(0);
+					}
+					response.addCookie(previewBranchCookie);
 				}
 			} catch (NodeException e) {
 				halt("Error while rendering page", response);

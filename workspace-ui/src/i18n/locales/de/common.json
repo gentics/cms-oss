@@ -9,7 +9,13 @@
         },
         "darkMode": "Dunkler Modus",
         "lightMode": "Heller Modus",
-        "logout": "Abmelden"
+        "logout": "Abmelden",
+        "profile": {
+            "label": "Profil",
+            "labelWithName": "Profil von {{name}}",
+            "groups_one": "Gruppe",
+            "groups_other": "Gruppen"
+        }
     },
     "login": {
         "username": "Benutzername",
@@ -27,7 +33,10 @@
     },
     "preview": {
         "title": "Vorschau",
-        "open": "Öffnen",
+        "draft": "Vorschau",
+        "draftTitle": "Vorschau im CMS öffnen",
+        "live": "Live",
+        "liveTitle": "Veröffentlichte Seite öffnen",
         "frameTitle": "Vorschau der Seite im CMS",
         "viewport": "Breite der Vorschau",
         "desktop": "Desktop",
@@ -67,16 +76,20 @@
         },
         "edit": {
             "write": "Selbst schreiben",
-            "label": "Neuer Text",
+            "characters_one": "{{count}} Zeichen",
+            "characters_other": "{{count}} Zeichen",
             "cancel": "Abbrechen",
             "apply": "Übernehmen",
             "unchanged": "Nichts geändert, daher nichts gesendet."
         },
         "image": {
             "swap": "Bild tauschen",
+            "choose": "Bild auswählen",
+            "chooseFile": "Datei auswählen",
             "search": "Bilder suchen",
             "use": "Bild verwenden",
             "upload": "Bild hochladen",
+            "uploadFile": "Datei hochladen",
             "cancel": "Abbrechen",
             "loading": "Bilder werden geladen …",
             "empty": "Keine Bilder gefunden.",
@@ -98,6 +111,20 @@
             "empty": "Keine Seiten gefunden.",
             "failed": "Die Seiten konnten nicht geladen werden."
         },
+        "save": {
+            "saved": "Im CMS gespeichert.",
+            "failed": "Speichern im CMS ist fehlgeschlagen.",
+            "hint": "Verweisen Sie im Chat darauf, um es dort ändern zu lassen.",
+            "refused": {
+                "noEditable": "Diese Stelle lässt sich nicht direkt im CMS speichern.",
+                "formatting": "Sie enthält Formatierungen, Links oder eingebettete Elemente, die reiner Text verlieren würde.",
+                "unsupportedContent": "Sie enthält Elemente oder Formatierungen, die der Editor nicht erhalten kann.",
+                "unclearPart": "Es ist nicht klar, welcher ihrer Teile geschrieben werden soll.",
+                "pageTarget": "Nur ein Link-Tag kann auf eine CMS-Seite zeigen.",
+                "noImagePart": "Ihr Bildteil lässt sich nicht finden.",
+                "notFound": "Das CMS hat diesen Teil nicht mehr."
+            }
+        },
         "settings": {
             "open": "Seiteneinstellungen",
             "title": "Seiteneinstellungen",
@@ -115,6 +142,19 @@
             "created": "Erstellt",
             "edited": "Zuletzt bearbeitet"
         }
+    },
+    "inlineEditor": {
+        "formatting": "Formatierung",
+        "bold": "Fett",
+        "italic": "Kursiv",
+        "underline": "Unterstrichen",
+        "strike": "Durchgestrichen",
+        "subscript": "Tiefgestellt",
+        "superscript": "Hochgestellt",
+        "link": "Link",
+        "url": "URL",
+        "applyLink": "Übernehmen",
+        "removeLink": "Link entfernen"
     },
     "workspace": {
         "resizeLeft": "Breite der linken Spalte",
@@ -137,6 +177,7 @@
         "startFailed": "Die Session konnte nicht gestartet werden"
     },
     "composer": {
+        "sideQuestion": "Nebenfrage",
         "file": "Datei",
         "verbatim": "Verbatim",
         "typeInstead": "Stattdessen tippen",
@@ -164,7 +205,8 @@
                 "file": "Dateien",
                 "project": "Projekt",
                 "template": "Templates",
-                "language": "Sprachen"
+                "language": "Sprachen",
+                "form": "Formulare"
             },
             "clearScope": "Filter entfernen",
             "loading": "Suche läuft",
@@ -189,20 +231,12 @@
         "pageElement": {
             "naming": " – Teil \"{{tagName}}\" ({{constructName}}): ",
             "namingWithoutType": " – Teil \"{{tagName}}\": ",
-            "replaceWith": " – Teil \"{{tagName}}\" ({{constructName}}), ersetze seinen Text durch: ",
-            "replaceWithWithoutType": " – Teil \"{{tagName}}\", ersetze seinen Text durch: ",
             "replaceImageWith": " – Teil \"{{tagName}}\" ({{constructName}}), ersetze sein Bild durch: ",
             "replaceImageWithWithoutType": " – Teil \"{{tagName}}\", ersetze sein Bild durch: ",
             "namingTextBlock": " – Teil \"{{tagName}}\" ({{constructName}}), Block {{position}} von {{count}} ({{kind}} „{{excerpt}}“): ",
             "namingWithoutTypeTextBlock": " – Teil \"{{tagName}}\", Block {{position}} von {{count}} ({{kind}} „{{excerpt}}“): ",
-            "replaceWithTextBlock": " – Teil \"{{tagName}}\" ({{constructName}}), Block {{position}} von {{count}} ({{kind}} „{{excerpt}}“), ersetze seinen Text durch: ",
-            "replaceWithWithoutTypeTextBlock": " – Teil \"{{tagName}}\", Block {{position}} von {{count}} ({{kind}} „{{excerpt}}“), ersetze seinen Text durch: ",
             "namingLink": " – Teil \"{{tagName}}\" ({{constructName}}), Link {{position}} von {{count}} („{{excerpt}}“): ",
-            "namingWithoutTypeLink": " – Teil \"{{tagName}}\", Link {{position}} von {{count}} („{{excerpt}}“): ",
-            "changeLinkLink": " – Teil \"{{tagName}}\" ({{constructName}}), Link {{position}} von {{count}} („{{excerpt}}“), ändere ihn:",
-            "changeLinkWithoutTypeLink": " – Teil \"{{tagName}}\", Link {{position}} von {{count}} („{{excerpt}}“), ändere ihn:",
-            "linkText": "Linktext",
-            "linkTarget": "Ziel"
+            "namingWithoutTypeLink": " – Teil \"{{tagName}}\", Link {{position}} von {{count}} („{{excerpt}}“): "
         },
         "pageSettings": {
             "change": " – ändere seine Seiteneinstellungen:",
@@ -211,6 +245,7 @@
     },
     "chat": {
         "placeholder": "Was soll passieren?",
+        "placeholderWhileRunning": "Warten auf Antwort – nächsten Schritt eingeben",
         "send": "Senden",
         "sendFailed": "Die Nachricht konnte nicht gesendet werden",
         "sender": {
@@ -249,6 +284,11 @@
             "error": "Etwas ist schiefgegangen, der Lauf geht weiter",
             "auth": "Kein Zugriff auf die Verbindung {{connector}}"
         },
+        "constructRequest": {
+            "failed": "Der Baustein konnte nicht beantragt werden.",
+            "noGroup": "Für Bausteinanträge ist keine Gruppe eingerichtet.",
+            "noDraft": "Der Entwurf des Bausteins fehlt, er kann nicht beantragt werden."
+        },
         "interaction": {
             "title": {
                 "ask_user": "Frage",
@@ -270,6 +310,31 @@
             "expired": "Abgelaufen",
             "approve": "Ja",
             "reject": "Nein",
+            "imageUploading": "Bild wird hochgeladen … {{percent}} %",
+            "imageNoNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es keine Bilder zur Auswahl.",
+            "imageNoNodeUpload": "Diese Session arbeitet in keinem CMS-Knoten, daher können Sie nur ein Bild hochladen.",
+            "imageUploadFailed": "Das Bild konnte nicht hochgeladen werden.",
+            "fileUploading": "Datei wird hochgeladen … {{percent}} %",
+            "fileUploadFailed": "Die Datei konnte nicht hochgeladen werden.",
+            "referenceUnsupported": "Das kann hier noch nicht ausgewählt werden.",
+            "reference": {
+                "objects": "CMS-Objekte",
+                "node": "Knoten",
+                "template": "Template",
+                "language": "Sprache",
+                "group": "Gruppe",
+                "user": "Benutzer",
+                "search": "CMS-Objekte suchen",
+                "searchGroup": "Gruppen suchen",
+                "searchUser": "Benutzer suchen",
+                "searchPlaceholder": "Name oder ID",
+                "loading": "Wird geladen …",
+                "empty": "Nichts gefunden.",
+                "failed": "Diese Liste konnte nicht geladen werden.",
+                "noNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es hier nichts zur Auswahl.",
+                "searchAllFolders": "Alle Ordner durchsuchen",
+                "orPick": "Oder selbst auswählen"
+            },
             "answerFailed": "Die Antwort konnte nicht gesendet werden",
             "answerFirst": "Beantworten Sie zuerst die Frage oben",
             "setting": {
@@ -295,7 +360,13 @@
             "required": "Auswahl erforderlich",
             "enterValue": "Wert eingeben…",
             "stillToChoose": "Noch zu wählen: {{names}}",
-            "confirm": "Bestätigen"
+            "confirm": "Bestätigen",
+            "pickForm": "Oder ein anderes Formular wählen",
+            "formSearch": "Formulare suchen",
+            "formLoading": "Formulare werden geladen …",
+            "formNoMatch": "Keine Formulare gefunden.",
+            "formFailed": "Die Formulare konnten nicht geladen werden.",
+            "formNoNode": "Diese Session arbeitet in keinem CMS-Knoten, daher gibt es keine Formulare zur Auswahl."
         },
         "sideRun": "Neben dem laufenden Plan beantwortet"
     },
@@ -306,13 +377,13 @@
         "actions": {
             "release": "Freigeben",
             "publish": "Veröffentlichen",
-            "request_review": "Prüfung anfordern",
+            "request_review": "Veröffentlichung beantragen",
             "discard": "Verwerfen"
         },
         "pending": {
             "release": "Wird freigegeben…",
             "publish": "Wird veröffentlicht…",
-            "request_review": "Prüfung wird angefordert…",
+            "request_review": "Veröffentlichung wird beantragt…",
             "discard": "Wird verworfen…"
         },
         "count": {
@@ -320,8 +391,8 @@
             "pending_other": "{{count}} Seiten zu veröffentlichen",
             "published_one": "{{count}} veröffentlicht",
             "published_other": "{{count}} veröffentlicht",
-            "review_requested_one": "{{count}} in Prüfung",
-            "review_requested_other": "{{count}} in Prüfung",
+            "review_requested_one": "{{count}} beantragt",
+            "review_requested_other": "{{count}} beantragt",
             "failed_one": "{{count}} fehlgeschlagen",
             "failed_other": "{{count}} fehlgeschlagen"
         },
@@ -330,7 +401,7 @@
             "anyway": {
                 "release": "Trotzdem freigeben",
                 "publish": "Trotzdem veröffentlichen",
-                "request_review": "Trotzdem Prüfung anfordern"
+                "request_review": "Trotzdem Veröffentlichung beantragen"
             }
         },
         "transitionFailed": "Der Plan konnte nicht geändert werden",
@@ -354,6 +425,15 @@
             "pages_other": "{{count}} Seiten gehen online.",
             "failed": "Veröffentlichen fehlgeschlagen",
             "cancelled": "Das Veröffentlichen wurde gestoppt."
+        },
+        "passwordLink": {
+            "show": "Passwort-Link anzeigen",
+            "showFor": "Passwort-Link für {{name}}",
+            "title": "Passwort-Link für {{name}}",
+            "loading": "Link wird erstellt…",
+            "expires": "Einmal gültig, bis {{time}}. Erneutes Öffnen erstellt einen neuen Link und macht diesen ungültig.",
+            "copy": "Link kopieren",
+            "copied": "Link kopiert"
         }
     },
     "handOff": {
@@ -455,7 +535,7 @@
                 "done": "Fertig",
                 "released": "Bereit zum Veröffentlichen",
                 "published": "Veröffentlicht",
-                "review_requested": "Wartet auf Prüfung",
+                "review_requested": "Wartet auf Veröffentlichung",
                 "discarded": "Verworfen",
                 "superseded": "Durch einen neueren Plan ersetzt"
             },
@@ -506,7 +586,7 @@
         "noMatch": "Keine Sitzung passt zu „{{query}}“.",
         "untitled": "Sitzung ohne Titel",
         "delete": "„{{title}}“ löschen",
-        "deleted": "„{{title}}“ gelöscht",
+        "deleted": "„<name/>“ gelöscht",
         "undo": "Rückgängig",
         "archiveFailed": "Die Sitzung konnte nicht gelöscht werden",
         "restoreFailed": "Die Sitzung konnte nicht wiederhergestellt werden"
@@ -515,10 +595,11 @@
         "one": "Veröffentlicht",
         "many_one": "{{count}} Seite veröffentlicht",
         "many_other": "{{count}} Seiten veröffentlicht",
-        "inReview": "Zur Prüfung gesendet",
-        "manyInReview_one": "{{count}} Seite zur Prüfung gesendet",
-        "manyInReview_other": "{{count}} Seiten zur Prüfung gesendet",
+        "inReview": "Veröffentlichung beantragt",
+        "manyInReview_one": "Veröffentlichung für {{count}} Seite beantragt",
+        "manyInReview_other": "Veröffentlichung für {{count}} Seiten beantragt",
         "openPage": "Seite öffnen",
+        "openPreview": "Vorschau öffnen",
         "openSession": "Diese Sitzung öffnen",
         "newSession": "Neue Sitzung starten",
         "placeholder": "Was kommt als Nächstes?",
@@ -530,6 +611,7 @@
         "title": "Prüfung",
         "pageTitle": "Prüfen & freigeben",
         "back": "Zurück zum Chat",
+        "openPublished": "„{{name}}“ auf der Website öffnen",
         "open": "Prüfen & freigeben",
         "loading": "Der Plan wird geladen…",
         "noPlan": "Diese Sitzung hat noch keinen Plan zum Prüfen.",
@@ -550,16 +632,16 @@
                 "release_other": "Nicht freigegeben: {{count}} Prüfungen haben Warnungen.",
                 "publish_one": "Nicht veröffentlicht: {{count}} Prüfung hat eine Warnung.",
                 "publish_other": "Nicht veröffentlicht: {{count}} Prüfungen haben Warnungen.",
-                "request_review_one": "Keine Prüfung angefordert: {{count}} Prüfung hat eine Warnung.",
-                "request_review_other": "Keine Prüfung angefordert: {{count}} Prüfungen haben Warnungen."
+                "request_review_one": "Keine Veröffentlichung beantragt: {{count}} Prüfung hat eine Warnung.",
+                "request_review_other": "Keine Veröffentlichung beantragt: {{count}} Prüfungen haben Warnungen."
             },
             "blocking": {
                 "release_one": "Nicht freigegeben: {{count}} blockierende Prüfung muss behoben werden.",
                 "release_other": "Nicht freigegeben: {{count}} blockierende Prüfungen müssen behoben werden.",
                 "publish_one": "Nicht veröffentlicht: {{count}} blockierende Prüfung muss behoben werden.",
                 "publish_other": "Nicht veröffentlicht: {{count}} blockierende Prüfungen müssen behoben werden.",
-                "request_review_one": "Keine Prüfung angefordert: {{count}} blockierende Prüfung muss behoben werden.",
-                "request_review_other": "Keine Prüfung angefordert: {{count}} blockierende Prüfungen müssen behoben werden."
+                "request_review_one": "Keine Veröffentlichung beantragt: {{count}} blockierende Prüfung muss behoben werden.",
+                "request_review_other": "Keine Veröffentlichung beantragt: {{count}} blockierende Prüfungen müssen behoben werden."
             }
         },
         "approvalChain": "Freigabe",
@@ -575,7 +657,7 @@
             "done": "Fertig",
             "released": "Freigegeben",
             "published": "Veröffentlicht",
-            "review_requested": "In Prüfung",
+            "review_requested": "Veröffentlichung beantragt",
             "discarded": "Verworfen",
             "superseded": "Ersetzt"
         },
@@ -594,20 +676,20 @@
         "publication": {
             "pending": "Nicht veröffentlicht",
             "published": "Veröffentlicht",
-            "review_requested": "Prüfung angefordert",
+            "review_requested": "Veröffentlichung beantragt",
             "failed": "Fehlgeschlagen"
         },
         "page": {
             "issues_one": "{{count}} offener Punkt",
             "issues_other": "{{count}} offene Punkte",
             "canPublish": "Sie dürfen diese Seite veröffentlichen.",
-            "needsReview": "Braucht eine Prüfung: Sie dürfen diese Seite nicht veröffentlichen."
+            "needsReview": "Sie dürfen diese Seite nicht veröffentlichen, nur die Veröffentlichung beantragen."
         },
         "actions": {
             "release": "Freigeben",
             "publish": "Veröffentlichen",
             "publishRemaining": "Rest veröffentlichen",
-            "request_review": "Prüfung anfordern",
+            "request_review": "Veröffentlichung beantragen",
             "discard": "Verwerfen"
         },
         "gate": {
@@ -620,15 +702,86 @@
             "restore": "Der Plan wird geschlossen und die Seiten, die er geändert hat, gehen auf ihre Version von vorher zurück.",
             "cancel": "Abbrechen",
             "confirm": "Verwerfen"
-        }
+        },
+        "forms": "Formulare",
+        "unnamedForm": "Formular {{id}}"
     },
-    "todos": {
-        "title": "Offene To-dos",
+    "tasks": {
+        "title": "Offene Aufgaben",
+        "toggle": "Aufgaben",
+        "openCount_zero": "Keine offenen Aufgaben",
+        "openCount_one": "{{count}} offene Aufgabe",
+        "openCount_other": "{{count}} offene Aufgaben",
+        "empty": "Keine offenen Aufgaben.",
+        "otherBrokenLinks_one": "{{count}} weitere Seite mit defekten Links, die Sie bearbeiten dürfen",
+        "otherBrokenLinks_other": "{{count}} weitere Seiten mit defekten Links, die Sie bearbeiten dürfen",
+        "brokenLinkPages_one": "{{count}} Seite mit defekten Links, die Sie bearbeiten dürfen",
+        "brokenLinkPages_other": "{{count}} Seiten mit defekten Links, die Sie bearbeiten dürfen",
         "groups": {
-            "released": "Bereit zum Veröffentlichen",
-            "review_requested": "Wartet auf Prüfung",
-            "waiting_for_input": "Wartet auf Ihre Antwort"
-        }
+            "genaix": "Bereit zum Veröffentlichen",
+            "publishQueue": "Wartet auf Ihre Freigabe",
+            "linkChecker": "Defekte Links",
+            "assigned": "Ihnen zugewiesen",
+            "group": "Offen zum Übernehmen"
+        },
+        "name": {
+            "approvePublish": "{{name}} veröffentlichen",
+            "approveOffline": "{{name}} offline nehmen",
+            "fixBrokenLinks": "Links auf {{name}} reparieren",
+            "genaixReadyToPublish": "{{name}} ist bereit zum Veröffentlichen",
+            "requestConstruct": "Neuer Tagtyp für {{name}}"
+        },
+        "meta": {
+            "requestedBy": "Angefragt von {{name}}",
+            "brokenLinks_one": "{{count}} defekter Link",
+            "brokenLinks_other": "{{count}} defekte Links",
+            "forGroup": "Für {{name}}",
+            "due": "Fällig {{date}}"
+        },
+        "assignee": {
+            "assignedTo": "Zugewiesen an {{name}}"
+        },
+        "actions": {
+            "approve": "Veröffentlichen",
+            "approveOffline": "Offline nehmen",
+            "assignBack": "Übergeben",
+            "compare": "Vergleichen",
+            "open": "Öffnen",
+            "view": "Live ansehen",
+            "fixWithGenaix": "Mit GenAIx beheben",
+            "startSession": "Session starten",
+            "editWithGenaix": "Mit GenAIx bearbeiten",
+            "showDetails": "Details ansehen",
+            "hideDetails": "Details ausblenden",
+            "openLinkChecker": "Im Link-Checker ansehen",
+            "claim": "Mir zuweisen",
+            "unclaim": "Zurückgeben",
+            "complete": "Erledigt"
+        },
+        "instruction": {
+            "fixBrokenLinks": "Repariere die defekten Links auf dieser Seite:\n{{urls}}",
+            "default": "Hilf mir bei dieser Aufgabe."
+        },
+        "assignBack": {
+            "title": "Zur Bearbeitung übergeben",
+            "recipients": "Benutzer",
+            "message": "Nachricht",
+            "cancel": "Abbrechen",
+            "failed": "Die Seite konnte nicht übergeben werden."
+        },
+        "constructRequest": {
+            "title": "Baustein anlegen: {{name}}",
+            "intro": "Lege den Baustein „{{name}}“ ({{keyword}}) im CMS an. Er wurde beantragt, weil der Antragsteller selbst keine Bausteine anlegen darf.",
+            "names": "Namen: {{names}}",
+            "description": "Beschreibung: {{description}}",
+            "nodes": "Nodes: {{ids}}",
+            "parts": "Teile:",
+            "partType": "Typ {{typeId}}",
+            "mandatory": "Pflicht",
+            "default": "Standardwert: {{value}}",
+            "template": "Template:"
+        },
+        "actionFailed": "Die Aufgabe konnte nicht geändert werden."
     },
     "ui": {
         "close": "Schließen",
@@ -676,7 +829,9 @@
             "link": "Als Link",
             "linkText": "Zu den Buttons",
             "quiet": "Leiser Text-Button",
-            "sources": "Quellen"
+            "sources": "Quellen",
+            "disclosure": "Aufklapp-Überschrift",
+            "section": "Wartet auf Ihre Freigabe"
         },
         "checkbox": {
             "title": "Checkbox",
@@ -743,6 +898,15 @@
             "heading": "Feedback zu dieser Stelle",
             "close": "Fertig"
         },
+        "cardLayout": {
+            "title": "Kartenlayout",
+            "open": "Link ändern",
+            "heading": "Link",
+            "cancel": "Abbrechen",
+            "label": "Linktext",
+            "value": "Nutzungsbedingungen",
+            "apply": "Übernehmen"
+        },
         "dialog": {
             "title": "Dialog",
             "open": "Dialog öffnen",
@@ -755,6 +919,9 @@
         "drawer": {
             "title": "Drawer",
             "open": "Drawer öffnen",
+            "openRight": "Von rechts öffnen",
+            "headingRight": "Offene Aufgaben",
+            "bodyRight": "Breiter Drawer von rechts, z. B. für die offenen Aufgaben.",
             "heading": "Sessions",
             "description": "Deine letzten Sessions.",
             "option": "Archivierte zeigen",
@@ -801,9 +968,11 @@
                 "citationsBare": "Ohne Marker und Auszüge",
                 "fileNamed": "Mit Namen",
                 "fileUnnamed": "Ohne Namen",
+                "designRevision": "Mit Seiten und Text (über die Fallback-Regel)",
                 "unknownWithText": "Unbekannter Typ, mit Text",
                 "unknownWithoutText": "Unbekannter Typ, ohne Text (zeigt nichts)",
-                "brokenTable": "Bekannter Typ, der nicht dargestellt werden kann"
+                "brokenTable": "Bekannter Typ, der nicht dargestellt werden kann",
+                "listForms": "Mit einem CMS-Formular und einem externen Formular"
             }
         }
     },
@@ -849,7 +1018,11 @@
             "rate_limited": "Zu viele Anfragen. Bitte versuchen Sie es gleich noch einmal.",
             "service_unavailable": "Der KI-Dienst ist derzeit nicht verfügbar.",
             "plan_not_revisable": "Dieser Plan ist endgültig abgeschlossen und kann nicht mehr geändert werden.",
-            "dependency_order": "Ein Schritt steht vor einem Schritt, von dem er abhängt."
+            "dependency_order": "Ein Schritt steht vor einem Schritt, von dem er abhängt.",
+            "revise_plan_missing": "Es gibt keinen Plan zum Überarbeiten.",
+            "design_target_required": "Ein Design braucht ein Designziel.",
+            "design_target_immutable": "Das Designziel einer Sitzung kann nicht geändert werden.",
+            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere."
         },
         "cms": {
             "AUTHREQUIRED": "Bitte melden Sie sich im CMS an.",
@@ -933,6 +1106,23 @@
         "publish_one": "Objekt zu veröffentlichen",
         "publish_other": "Objekte zu veröffentlichen",
         "construct_one": "Baustein",
-        "construct_other": "Bausteine"
+        "construct_other": "Bausteine",
+        "create_form_one": "Formular",
+        "create_form_other": "Formulare",
+        "update_form_one": "Formular bearbeitet",
+        "update_form_other": "Formulare bearbeitet",
+        "delete_form_one": "Formular gelöscht",
+        "delete_form_other": "Formulare gelöscht",
+        "create_user_one": "Benutzer",
+        "create_user_other": "Benutzer",
+        "update_user_one": "Benutzer bearbeitet",
+        "update_user_other": "Benutzer bearbeitet",
+        "update_group_one": "Gruppe bearbeitet",
+        "update_group_other": "Gruppen bearbeitet",
+        "delete_one": "Objekt gelöscht",
+        "delete_other": "Objekte gelöscht"
+    },
+    "reference": {
+        "external": "Extern"
     }
 }

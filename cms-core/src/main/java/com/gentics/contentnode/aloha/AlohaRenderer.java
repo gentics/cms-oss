@@ -757,7 +757,7 @@ public class AlohaRenderer implements TemplateRenderer {
 						"SELECT cc.id AS category_id ,d.value AS name, c.id, c.keyword, ccd.value AS category_name " + "FROM construct c "
 						+ "LEFT JOIN dicuser d " + "ON ( d.output_id = c.name_id AND d.language_id = ?) " + "LEFT JOIN construct_category cc "
 						+ "ON c.category_id = cc.id " + "LEFT JOIN dicuser ccd " + "ON ccd.output_id = cc.name_id AND ccd.language_id = ? "
-						+ "INNER JOIN construct_node cn " + "ON cn.construct_id = c.id " + "WHERE c.intext = 1 AND cn.node_id = ? " + "GROUP BY c.id "
+						+ "INNER JOIN construct_node cn " + "ON cn.construct_id = c.id " + "WHERE c.intext = 1 AND c.branch_id = 0 AND cn.node_id = ? " + "GROUP BY c.id "
 						+ "ORDER BY cc.sortorder, category_name, name");
 				stmt.setInt(1, Integer.parseInt(t.getLanguage().getId()));
 				stmt.setInt(2, Integer.parseInt(t.getLanguage().getId()));

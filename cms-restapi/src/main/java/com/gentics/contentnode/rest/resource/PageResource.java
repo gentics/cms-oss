@@ -52,6 +52,7 @@ import com.gentics.contentnode.rest.model.response.TemplateUsageListResponse;
 import com.gentics.contentnode.rest.model.response.TotalUsageResponse;
 import com.gentics.contentnode.rest.model.response.page.PageCopyResponse;
 import com.gentics.contentnode.rest.model.response.page.PageFilenameSuggestResponse;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.InFolderParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PageListParameterBean;
@@ -64,7 +65,10 @@ import com.webcohesion.enunciate.metadata.rs.ResponseCode;
 import com.webcohesion.enunciate.metadata.rs.StatusCodes;
 
 /**
- * Resource used for loading, saving and manipulating GCN pages.
+ * Resource used for loading, saving and manipulating GCN pages.<br>
+ * The endpoints for rendering pages (render, renderTag, preview and diff) support the optional query parameter <code>branch</code>,
+ * which selects a branch (by local ID, global ID or name). The page is then rendered with the modifications made in the branch instead of the default versions
+ * (currently for constructs). This requires the permission to view the branch. See {@link BranchResource} for details about branches.
  */
 @Path("/page")
 public interface PageResource {
@@ -227,12 +231,21 @@ public interface PageResource {
 
 	/**
 	 * Render given page in a preview (before actually saving it)
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return preview of the page
 	 * @throws NodeException
 	 */
 	@POST
 	@Path("/preview")
-	PagePreviewResponse preview(PagePreviewRequest request) throws Exception;
+	PagePreviewResponse preview(PagePreviewRequest request, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render given page in a preview in the default branch.
+	 * @see #preview(PagePreviewRequest, BranchParameterBean)
+	 */
+	default PagePreviewResponse preview(PagePreviewRequest request) throws Exception {
+		return preview(request, null);
+	}
 
 	/**
 	 * Inform a list of users that the list of pages have been put back into
@@ -347,6 +360,7 @@ public interface PageResource {
 	 * @param tagmap true to also render the tagmap entries
 	 * @param inherited true to render the inherited content and properties
 	 * @param publish True to render in publish mode
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return response containing the rendered page and other important information
 	 */
 	@POST
@@ -358,7 +372,17 @@ public interface PageResource {
 			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
 			@QueryParam("tagmap") @DefaultValue("false") boolean tagmap,
 			@QueryParam("inherited") @DefaultValue("false") boolean inherited,
-			@QueryParam("publish") @DefaultValue("false") boolean publish, Page page) throws Exception;
+			@QueryParam("publish") @DefaultValue("false") boolean publish,
+			@BeanParam BranchParameterBean branch, Page page) throws Exception;
+
+	/**
+	 * Render a preview of the posted page in the default branch.
+	 * @see #render(Integer, String, boolean, String, LinksType, boolean, boolean, boolean, BranchParameterBean, Page)
+	 */
+	default PageRenderResponse render(Integer nodeId, String template, boolean editMode, String proxyprefix, LinksType linksType, boolean tagmap,
+			boolean inherited, boolean publish, Page page) throws Exception {
+		return render(nodeId, template, editMode, proxyprefix, linksType, tagmap, inherited, publish, null, page);
+	}
 
 	/**
 	 * Render the given page
@@ -374,6 +398,7 @@ public interface PageResource {
 	 * @param inherited true to render the inherited content and properties
 	 * @param publish True to render in publish mode
 	 * @param versionTimestamp optional version timestamp for rendering a version of the page
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return response containing the rendered page and other important information
 	 */
 	@GET
@@ -387,18 +412,38 @@ public interface PageResource {
 			@QueryParam("tagmap") @DefaultValue("false") boolean tagmap,
 			@QueryParam("inherited") @DefaultValue("false") boolean inherited,
 			@QueryParam("publish") @DefaultValue("false") boolean publish,
-			@QueryParam("version") Integer versionTimestamp) throws Exception;
+			@QueryParam("version") Integer versionTimestamp,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render the given page in the default branch.
+	 * @see #render(String, Integer, String, boolean, String, LinksType, boolean, boolean, boolean, Integer, BranchParameterBean)
+	 */
+	default PageRenderResponse render(String id, Integer nodeId, String template, boolean editMode, String proxyprefix, LinksType linksType,
+			boolean tagmap, boolean inherited, boolean publish, Integer versionTimestamp) throws Exception {
+		return render(id, nodeId, template, editMode, proxyprefix, linksType, tagmap, inherited, publish, versionTimestamp, null);
+	}
 
 	/**
 	 * Render the content of the given page in preview mode
 	 * @param id page ID
 	 * @param nodeId optional node ID
 	 * @param versionTimestamp optional version timestamp for rendering a version of the page
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return page content response
 	 */
 	@GET
 	@Path("/render/content/{id}")
-	Response renderContent(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId, @QueryParam("version") Integer versionTimestamp) throws Exception;
+	Response renderContent(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId, @QueryParam("version") Integer versionTimestamp,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render the content of the given page in preview mode in the default branch.
+	 * @see #renderContent(String, Integer, Integer, BranchParameterBean)
+	 */
+	default Response renderContent(String id, Integer nodeId, Integer versionTimestamp) throws Exception {
+		return renderContent(id, nodeId, versionTimestamp, null);
+	}
 
 	/**
 	 * Render the difference between two versions of the page
@@ -408,6 +453,7 @@ public interface PageResource {
 	 * @param newVersion new page version
 	 * @param source true to show the diff in the source code, otherwise the diff is shown in the html
 	 * @param daisyDiff true to use the daisy diff algorithm when rendering html diff (ignored when rendering source diff)
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return page content response
 	 */
 	@GET
@@ -415,7 +461,16 @@ public interface PageResource {
 	Response diffVersions(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
 			@QueryParam("old") @DefaultValue("0") int oldVersion, @QueryParam("new") @DefaultValue("0") int newVersion,
 			@QueryParam("source") @DefaultValue("false") boolean source,
-			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff) throws Exception;
+			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render the difference between two versions of the page in the default branch.
+	 * @see #diffVersions(String, Integer, int, int, boolean, boolean, BranchParameterBean)
+	 */
+	default Response diffVersions(String id, Integer nodeId, int oldVersion, int newVersion, boolean source, boolean daisyDiff) throws Exception {
+		return diffVersions(id, nodeId, oldVersion, newVersion, source, daisyDiff, null);
+	}
 
 	/**
 	 * Render the difference between the page and another page
@@ -424,6 +479,7 @@ public interface PageResource {
 	 * @param otherPageId ID of the other page
 	 * @param source true to show the diff in the source code, otherwise the diff is shown in the html
 	 * @param daisyDiff true to use the daisy diff algorithm when rendering html diff (ignored when rendering source diff)
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return page content response
 	 */
 	@GET
@@ -431,7 +487,16 @@ public interface PageResource {
 	Response diffWithOtherPage(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
 			@QueryParam("otherPageId") @DefaultValue("0") int otherPageId,
 			@QueryParam("source") @DefaultValue("false") boolean source,
-			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff) throws Exception;
+			@QueryParam("daisyDiff") @DefaultValue("false") boolean daisyDiff,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render the difference between the page and another page in the default branch.
+	 * @see #diffWithOtherPage(String, Integer, int, boolean, boolean, BranchParameterBean)
+	 */
+	default Response diffWithOtherPage(String id, Integer nodeId, int otherPageId, boolean source, boolean daisyDiff) throws Exception {
+		return diffWithOtherPage(id, nodeId, otherPageId, source, daisyDiff, null);
+	}
 
 	/**
 	 * Render a tag preview for the posted page
@@ -439,6 +504,7 @@ public interface PageResource {
 	 * @param nodeId node id (if rendering a page for a channel)
 	 * @param proxyprefix proxyprefix
 	 * @param linksType type of links (frontend or backend)
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @param page posted page
 	 * @return response containing the rendered tag and other important information
 	 */
@@ -448,7 +514,16 @@ public interface PageResource {
 			@QueryParam("nodeId") Integer nodeId,
 			@QueryParam("proxyprefix") String proxyprefix,
 			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
+			@BeanParam BranchParameterBean branch,
 			Page page) throws Exception;
+
+	/**
+	 * Render a tag preview for the posted page in the default branch.
+	 * @see #renderTag(String, Integer, String, LinksType, BranchParameterBean, Page)
+	 */
+	default PageRenderResponse renderTag(String tag, Integer nodeId, String proxyprefix, LinksType linksType, Page page) throws Exception {
+		return renderTag(tag, nodeId, proxyprefix, linksType, null, page);
+	}
 
 	/**
 	 * Render a tag of the given page
@@ -457,6 +532,7 @@ public interface PageResource {
 	 * @param nodeId node id (if rendering a page for a channel)
 	 * @param proxyprefix proxyprefix
 	 * @param linksType type of links (frontend or backend)
+	 * @param branch optional branch (local ID, global ID or name). If set, the modifications made in the branch are used for rendering instead of the default versions
 	 * @return response containing the rendered tag and other important information
 	 */
 	@GET
@@ -465,7 +541,16 @@ public interface PageResource {
 			@PathParam("tag") String tag,
 			@QueryParam("nodeId") Integer nodeId,
 			@QueryParam("proxyprefix") String proxyprefix,
-			@QueryParam("links") @DefaultValue("backend") LinksType linksType) throws Exception;
+			@QueryParam("links") @DefaultValue("backend") LinksType linksType,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Render a tag of the given page in the default branch.
+	 * @see #renderTag(String, String, Integer, String, LinksType, BranchParameterBean)
+	 */
+	default PageRenderResponse renderTag(String id, String tag, Integer nodeId, String proxyprefix, LinksType linksType) throws Exception {
+		return renderTag(id, tag, nodeId, proxyprefix, linksType, null);
+	}
 
 	/**
 	 * Get the list of tags (contenttags and templatetags) for this page

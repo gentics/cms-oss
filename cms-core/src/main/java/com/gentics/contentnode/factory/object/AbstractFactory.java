@@ -69,6 +69,7 @@ import com.gentics.contentnode.factory.WastebinFilter;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.log.ActionLogger;
 import com.gentics.contentnode.object.AbstractContentObject;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentFile;
 import com.gentics.contentnode.object.Disinheritable;
 import com.gentics.contentnode.object.DummyObject;
@@ -1296,6 +1297,14 @@ public abstract class AbstractFactory implements BatchObjectFactory {
 	 */
 	public static enum VersionedSQLParam {
 		ID, VERSIONTIMESTAMP
+	}
+
+	/**
+	 * Default implementation for objects, which do not exist in branches: the object itself is returned
+	 */
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		return object;
 	}
 
 	/* (non-Javadoc)

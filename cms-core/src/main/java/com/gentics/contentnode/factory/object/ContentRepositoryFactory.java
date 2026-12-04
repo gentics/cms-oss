@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.Level;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -32,6 +33,9 @@ import com.gentics.api.portalnode.connector.DatasourceType;
 import com.gentics.api.portalnode.connector.DuplicateIdException;
 import com.gentics.api.portalnode.connector.HandleType;
 import com.gentics.api.portalnode.connector.PortalConnectorFactory;
+import com.gentics.contentnode.branch.BranchTrx;
+import com.gentics.contentnode.branch.BranchView;
+import com.gentics.contentnode.branch.CrFragmentBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentMap;
 import com.gentics.contentnode.etc.ContentNodeDate;
@@ -56,6 +60,7 @@ import com.gentics.contentnode.factory.UniquifyHelper.SeparatorType;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.log.ActionLogger;
 import com.gentics.contentnode.object.AbstractContentObject;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentRepository;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.NodeObject;
@@ -201,6 +206,19 @@ public class ContentRepositoryFactory extends AbstractFactory {
 			return (T) new FactoryCrFragmentEntry(id, info, rs.getValues(), getUdate(rs), getGlobalId(rs, "cr_fragement_entry"));
 		}
 		return null;
+	}
+
+	/**
+	 * Substitute the CR fragment with its variant in the branch, see {@link CrFragmentBranchHandler#renderVariant(Branch, CrFragment)}.
+	 * CR fragment entries are not substituted, since they are always loaded through their CR fragment.
+	 */
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof CrFragment) {
+			return (T) CrFragmentBranchHandler.renderVariant(branch, (CrFragment) object);
+		}
+		return object;
 	}
 
 	/**
@@ -512,10 +530,18 @@ public class ContentRepositoryFactory extends AbstractFactory {
 			return t.getObjects(TagmapEntry.class, loadEntryIds(), getObjectInfo().isEditable());
 		}
 
+		/**
+		 * Get the assigned CR fragments, as visible in the current branch: in a branch, the branch fallback replaces CR fragments by their copies and
+		 * omits CR fragments deleted in the branch or created in other branches. Without branch, CR fragments of branches are omitted.
+		 */
 		@Override
 		public Set<CrFragment> getAssignedFragments() throws NodeException {
 			Transaction t = TransactionManager.getCurrentTransaction();
-			return new HashSet<>(t.getObjects(CrFragment.class, loadCrFragmentIds()));
+			List<CrFragment> fragments = new ArrayList<>(t.getObjects(CrFragment.class, loadCrFragmentIds()));
+			if (BranchTrx.getCurrentBranch() == null) {
+				fragments.removeIf(fragment -> fragment.getBranchId() != 0);
+			}
+			return new HashSet<>(fragments);
 		}
 
 		/**
@@ -976,6 +1002,12 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		protected Set<CrFragment> fragments;
 
 		/**
+		 * IDs (as stored in the assignment table) of the assigned fragments, which were visible when {@link #fragments} was loaded.
+		 * Stored assignments not contained here (because the CR fragments are not visible in the current branch) are kept when saving.
+		 */
+		protected Set<Integer> visibleFragmentIds;
+
+		/**
 		 * Create an empty instance
 		 * @param info object info
 		 */
@@ -1011,6 +1043,7 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		public Set<CrFragment> getAssignedFragments() throws NodeException {
 			if (fragments == null) {
 				fragments = new HashSet<>(super.getAssignedFragments());
+				visibleFragmentIds = getAssignmentIds(fragments);
 			}
 			return fragments;
 		}
@@ -1342,8 +1375,14 @@ public class ContentRepositoryFactory extends AbstractFactory {
 			if (fragments != null) {
 				Map<String, Object> data = new HashMap<>();
 				data.put("uuid", "");
+				// copies of CR fragments in a branch are stored as their originals, assignments of CR fragments, which were not visible, are kept
+				Set<Integer> fragmentIds = getAssignmentIds(fragments);
+				Set<Integer> hiddenIds = DBUtils.select("SELECT cr_fragment_id id FROM contentrepository_cr_fragment WHERE contentrepository_id = ?",
+						ps -> ps.setInt(1, getId()), DBUtils.IDS);
+				hiddenIds.removeAll(visibleFragmentIds);
+				fragmentIds.addAll(hiddenIds);
 				isModified |= DBUtils.updateCrossTable("contentrepository_cr_fragment", "contentrepository_id", getId(), "cr_fragment_id",
-						fragments.stream().map(CrFragment::getId).collect(Collectors.toSet()), data);
+						fragmentIds, data);
 			}
 
 			// logcmd
@@ -1976,6 +2015,20 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		@RestModel(update = { "name" })
 		protected ContentRepositoryFragmentModel model;
 
+		@DataField("branch_id")
+		@Updateable
+		protected int branchId;
+
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
+		@DataField("branch_deleted")
+		@Updateable
+		protected boolean branchDeleted;
+
+		@DataField("branch_base_hash")
+		protected String branchBaseHash = "";
+
 		/**
 		 * List of entry IDs
 		 */
@@ -2051,6 +2104,34 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		@Override
 		public ContentRepositoryFragmentModel getModel() {
 			return model;
+		}
+
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
+		}
+
+		@Override
+		public String toString() {
+			if (branchId != 0) {
+				return String.format("%s, branch: %d", super.toString(), branchId);
+			}
+			return super.toString();
 		}
 
 		@Override
@@ -2158,6 +2239,47 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchId(int branchId) {
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the original of an existing CR fragment");
+			}
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) {
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the base hash of an existing CR fragment");
+			}
+			if (branchBaseHash == null) {
+				branchBaseHash = "";
+			}
+			if (!StringUtils.isEqual(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public boolean save() throws InsufficientPrivilegesException, NodeException {
 			return save(null);
 		}
@@ -2168,9 +2290,13 @@ public class ContentRepositoryFactory extends AbstractFactory {
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 
-			// make the name unique
-			setName(UniquifyHelper.makeUnique(model.getName(), ContentRepository.MAX_NAME_LENGTH, "SELECT name FROM cr_fragment WHERE id != ? AND name = ?",
-					SeparatorType.blank, ObjectTransformer.getInt(getId(), -1)));
+			// make the name unique (within the view of the branch, deletion markers keep the name of their original)
+			if (!branchDeleted) {
+				Pair<String, Object[]> viewRestriction = BranchView.getRestriction(C.Tables.CR_FRAGMENT, branchId, ObjectTransformer.getInt(getId(), -1),
+						branchOriginId);
+				setName(UniquifyHelper.makeUnique(model.getName(), ContentRepository.MAX_NAME_LENGTH,
+						"SELECT name FROM cr_fragment WHERE " + viewRestriction.getLeft() + " AND name = ?", SeparatorType.blank, viewRestriction.getRight()));
+			}
 
 			boolean isModified = this.modified;
 			boolean isNew = isEmptyId(getId());
@@ -2179,7 +2305,8 @@ public class ContentRepositoryFactory extends AbstractFactory {
 			if (isModified) {
 				saveFactoryObject(this);
 				this.modified = false;
-				if (isNew) {
+				// copies in branches use the permissions of the original
+				if (isNew && branchOriginId == 0) {
 					UserGroup userGroup = null;
 					if (userGroupId != null) {
 						userGroup = t.getObject(UserGroup.class, userGroupId);
@@ -2249,6 +2376,9 @@ public class ContentRepositoryFactory extends AbstractFactory {
 
 		@DataField("cr_fragment_id")
 		protected int crFragmentId;
+
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
 
 		@RestModel(update = { "tagname", "mapname", "obj_type", "attribute_type", "multivalue", "optimized", "filesystem", "target_type",
 				"foreignlink_attribute", "foreignlink_attribute_rule", "category", "displayfield", "segmentfield", "urlfield", "no_index", "elasticsearch", "micronode_filter", "json_schema_filter" })
@@ -2320,6 +2450,11 @@ public class ContentRepositoryFactory extends AbstractFactory {
 		@Override
 		public int getCrFragmentId() {
 			return crFragmentId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
 		}
 
 		@Override
@@ -2430,6 +2565,12 @@ public class ContentRepositoryFactory extends AbstractFactory {
 
 		@Override
 		public void delete(boolean force) throws InsufficientPrivilegesException, NodeException {
+			if (branchOriginId > 0) {
+				// the entry of a copy in a branch corresponds to an entry of the original, so the deletion is recorded,
+				// which allows to distinguish entries deleted in the branch from entries added to the original later
+				DBUtils.update("INSERT IGNORE INTO " + C.Tables.CR_FRAGMENT_ENTRY_BRANCH_DELETED + " (cr_fragment_id, origin_entry_id) VALUES (?, ?)",
+						crFragmentId, branchOriginId);
+			}
 			deletedFactoryObject(this);
 		}
 	}
@@ -2479,6 +2620,17 @@ public class ContentRepositoryFactory extends AbstractFactory {
 					throw new NodeException("Cannot set fragment id, fragment id already set");
 				}
 				this.crFragmentId = crFragmentId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the original entry of an existing entry");
+			}
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
 				this.modified = true;
 			}
 		}
@@ -2830,6 +2982,16 @@ public class ContentRepositoryFactory extends AbstractFactory {
 	}
 
 	/**
+	 * Get the IDs of the given CR fragments, as they are stored in the assignment table: copies in a branch are stored with the ID of their original
+	 * @param fragments CR fragments
+	 * @return set of IDs
+	 */
+	protected static Set<Integer> getAssignmentIds(Collection<CrFragment> fragments) {
+		return fragments.stream().map(fragment -> fragment.getBranchOriginId() > 0 ? fragment.getBranchOriginId() : fragment.getId())
+				.collect(Collectors.toCollection(HashSet::new));
+	}
+
+	/**
 	 * Set the initial permission for the (just created) cr_fragment for the user of the transaction.
 	 * The permissions will be set for the current/given group, and all parent groups.
 	 *
@@ -2837,7 +2999,7 @@ public class ContentRepositoryFactory extends AbstractFactory {
 	 * @param startUserGroup optional group to set the permissions
 	 * @throws NodeException
 	 */
-	private static void setInitialPermissions(CrFragment fragment, UserGroup startUserGroup) throws NodeException {
+	public static void setInitialPermissions(CrFragment fragment, UserGroup startUserGroup) throws NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
 		for (UserGroup userGroup : getGroups(startUserGroup)) {
 			PermHandler groupPermHandler = t.getGroupPermHandler(userGroup.getId());

@@ -20,14 +20,17 @@ import com.webcohesion.enunciate.metadata.rs.StatusCodes;
 
 /**
  * Resource for proxying requests to the preview target of a Node.
+ * If the request contains the cookie "gcms_portal_preview_branch" (set when the preview of a page was rendered by the portal in a branch),
+ * the global ID of the branch is added to the proxied request as query parameter "cmsBranch". This requires the permission to view the branch.
+ * A query parameter "cmsBranch" contained in the request is never proxied.
  */
 @Produces({ MediaType.APPLICATION_JSON })
 @Consumes({ MediaType.APPLICATION_JSON })
 @Path("/node")
 @StatusCodes({
 	@ResponseCode(code = 401, condition = "No valid sid and session secret cookie were provided."),
-	@ResponseCode(code = 403, condition = "User has insufficient permissions."),
-	@ResponseCode(code = 404, condition = "Node with given ID does not exist."),
+	@ResponseCode(code = 403, condition = "User has insufficient permissions (on the node or on the branch of the preview)."),
+	@ResponseCode(code = 404, condition = "Node with given ID (or the branch of the preview) does not exist."),
 	@ResponseCode(code = 409, condition = "Node with given ID has no valid preview URL configured."),
 	@ResponseCode(code = 502, condition = "Accessing the preview target is not possible.")
 })

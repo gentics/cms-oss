@@ -20,6 +20,7 @@ import com.gentics.contentnode.rest.model.response.ObjectPropertyCategoryListRes
 import com.gentics.contentnode.rest.model.response.ObjectPropertyCategoryLoadResponse;
 import com.gentics.contentnode.rest.model.response.ObjectPropertyListResponse;
 import com.gentics.contentnode.rest.model.response.ObjectPropertyLoadResponse;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.EmbedParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.ObjectPropertyParameterBean;
@@ -29,7 +30,11 @@ import com.webcohesion.enunciate.metadata.rs.ResponseCode;
 import com.webcohesion.enunciate.metadata.rs.StatusCodes;
 
 /**
- * Resource for management of object property definitions
+ * Resource for management of object property definitions.<br>
+ * Most endpoints accept the optional query parameter <code>branch</code> (local ID, global ID or name of a branch). If set, the object property definitions
+ * are handled in the branch: definitions created in the branch are only visible in the branch, modifying a definition of the default branch
+ * copies it into the branch (the copy can be addressed by its own ID or the ID of the original), deleting it marks it as deleted in the branch.
+ * The instances (object tags) are not changed in the branch. Without the parameter, only the definitions of the default branch are handled.
  */
 @Path("/objectproperty")
 @StatusCodes({
@@ -69,6 +74,7 @@ public interface ObjectPropertyResource {
 	 * @param paging paging parameters
 	 * @param typeFilter type filter parameters
 	 * @param embed optionally embed the referenced objects (category, construct)
+	 * @param branch optional branch (local ID, global ID or name). If set, the object property definitions are handled in the branch
 	 * @return response containing a list of object properties
 	 * @throws Exception
 	 */
@@ -77,7 +83,17 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "List of object properties is returned.")
 	})
 	ObjectPropertyListResponse list(@BeanParam SortParameterBean sorting, @BeanParam FilterParameterBean filter,
-			@BeanParam PagingParameterBean paging, @BeanParam ObjectPropertyParameterBean typeFilter, @BeanParam EmbedParameterBean embed) throws Exception;
+			@BeanParam PagingParameterBean paging, @BeanParam ObjectPropertyParameterBean typeFilter, @BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * List the object properties of the default branch
+	 * @see #list(SortParameterBean, FilterParameterBean, PagingParameterBean, ObjectPropertyParameterBean, EmbedParameterBean, BranchParameterBean)
+	 */
+	default ObjectPropertyListResponse list(SortParameterBean sorting, FilterParameterBean filter, PagingParameterBean paging,
+			ObjectPropertyParameterBean typeFilter, EmbedParameterBean embed) throws Exception {
+		return list(sorting, filter, paging, typeFilter, embed, null);
+	}
 
 	/**
 	 * Create a new construct category.
@@ -93,6 +109,7 @@ public interface ObjectPropertyResource {
 	 * </p>
 	 *
 	 * @param objectProperty new object property REST model
+	 * @param branch optional branch (local ID, global ID or name). If set, the object property is created in the branch
 	 * @return response containing the object property
 	 * @throws Exception
 	 * @HTTP 200 The created object property
@@ -103,12 +120,21 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "The object property has been created."),
 		@ResponseCode(code = 400, condition = "The provided object property data is invalid.")
 	})
-	ObjectPropertyLoadResponse create(ObjectProperty objectProperty) throws Exception;
+	ObjectPropertyLoadResponse create(ObjectProperty objectProperty, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Create a new object property in the default branch
+	 * @see #create(ObjectProperty, BranchParameterBean)
+	 */
+	default ObjectPropertyLoadResponse create(ObjectProperty objectProperty) throws Exception {
+		return create(objectProperty, null);
+	}
 
 	/**
 	 * Load the object property by its ID
 	 * @param objectPropertyId object property ID
 	 * @param embed optionally embed the referenced objects (category, construct)
+	 * @param branch optional branch (local ID, global ID or name). If set, the object property definitions are handled in the branch
 	 * @return response containing the updated object property
 	 * @throws Exception
 	 * @HTTP 200 The object property is returned.
@@ -122,12 +148,24 @@ public interface ObjectPropertyResource {
 	})
 	ObjectPropertyLoadResponse get(
 			@PathParam("id") String objectPropertyId,
-			@BeanParam EmbedParameterBean embed
+			@BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branch
 	) throws Exception;
 
 	/**
-	 * Edit the object property by its ID
+	 * Load the object property of the default branch by its ID
+	 * @see #get(String, EmbedParameterBean, BranchParameterBean)
+	 */
+	default ObjectPropertyLoadResponse get(String objectPropertyId, EmbedParameterBean embed) throws Exception {
+		return get(objectPropertyId, embed, null);
+	}
+
+	/**
+	 * Edit the object property by its ID. In the default branch, construct, inheritable and required are propagated to the existing instances (object tags).
+	 * In a branch, the instances are not changed (this is done when the branch is merged).
 	 * @param objectPropertyId object property ID
+	 * @param objectProperty object property data
+	 * @param branch optional branch (local ID, global ID or name). If set, the object property definitions are handled in the branch
 	 * @return response containing the updated object property
 	 * @throws Exception
 	 * @HTTP 200 The updated object property is returned.
@@ -139,11 +177,24 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "The object property has been updated."),
 		@ResponseCode(code = 404, condition = "The object property {id} does not exist.")
 	})
-	ObjectPropertyLoadResponse update(@PathParam("id") String objectPropertyId, ObjectProperty objectProperty) throws Exception;
+	ObjectPropertyLoadResponse update(@PathParam("id") String objectPropertyId, ObjectProperty objectProperty, @BeanParam BranchParameterBean branch)
+			throws Exception;
 
 	/**
-	 * Delete the object property by its ID
+	 * Edit the object property of the default branch
+	 * @see #update(String, ObjectProperty, BranchParameterBean)
+	 */
+	default ObjectPropertyLoadResponse update(String objectPropertyId, ObjectProperty objectProperty) throws Exception {
+		return update(objectPropertyId, objectProperty, null);
+	}
+
+	/**
+	 * Delete the object property by its ID. In the default branch, all instances (object tags) are deleted as well.
+	 * In a branch, the object property is only marked as deleted (the instances are deleted when the branch is merged),
+	 * object properties created in the branch are removed.
 	 * @param objectPropertyId object property ID
+	 * @param foregroundTime time in seconds for the operation to run in the foreground
+	 * @param branch optional branch (local ID, global ID or name). If set, the object property definitions are handled in the branch
 	 * @return general success response
 	 * @throws Exception
 	 * @HTTP 200 The object property is deleted
@@ -155,7 +206,51 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "The object property has been deleted."),
 		@ResponseCode(code = 404, condition = "The object property {id} does not exist.")
 	})
-	GenericResponse delete(@PathParam("id") String objectPropertyId, @QueryParam("foregroundTime") @DefaultValue("-1") int foregroundTime) throws Exception;
+	GenericResponse delete(@PathParam("id") String objectPropertyId, @QueryParam("foregroundTime") @DefaultValue("-1") int foregroundTime,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Delete the object property of the default branch
+	 * @see #delete(String, int, BranchParameterBean)
+	 */
+	default GenericResponse delete(String objectPropertyId, int foregroundTime) throws Exception {
+		return delete(objectPropertyId, foregroundTime, null);
+	}
+
+	/**
+	 * Reset the object property in the branch to its state in the default branch: the copy or deletion marker in the branch is removed,
+	 * an object property created in the branch is deleted.
+	 * @param objectPropertyId ID (local or global) of the object property of the default branch or of the object property in the branch
+	 * @param branch branch (required)
+	 * @return general success response
+	 * @throws Exception
+	 */
+	@POST
+	@Path("/{id}/reset")
+	@StatusCodes({
+		@ResponseCode(code = 200, condition = "The object property was reset."),
+		@ResponseCode(code = 400, condition = "No branch was given."),
+		@ResponseCode(code = 404, condition = "The object property {id} or the branch does not exist.")
+	})
+	GenericResponse reset(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Keep the modified object property in the branch, so that merging the branch does not report a conflict for it:
+	 * when the original was modified in the default branch, its current state becomes the new base of the copy (merging will overwrite the modifications
+	 * made in the default branch). When the original was deleted in the default branch, the copy becomes an object property created in the branch.
+	 * @param objectPropertyId ID (local or global) of the object property of the default branch or of the copy in the branch
+	 * @param branch branch (required)
+	 * @return response containing the object property in the branch
+	 * @throws Exception
+	 */
+	@POST
+	@Path("/{id}/keep")
+	@StatusCodes({
+		@ResponseCode(code = 200, condition = "The object property was kept."),
+		@ResponseCode(code = 400, condition = "No branch was given, or the object property was not modified or was deleted in the branch."),
+		@ResponseCode(code = 404, condition = "The object property {id} or the branch does not exist.")
+	})
+	ObjectPropertyLoadResponse keep(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branch) throws Exception;
 
 	/**
 	 * Create a new object property category
@@ -250,6 +345,8 @@ public interface ObjectPropertyResource {
 	/**
 	 * Link a set of object property definitions to the selected nodes
 	 * @param request POST body with source + target IDs
+	 * @param branch optional branch (local ID, global ID or name). If set, only object property definitions created in the branch can be linked
+	 * (the links become effective in the default branch when the branch is merged)
 	 * @return general success response
 	 * @throws Exception
 	 * @HTTP 200 The link succeeded for all the requested entities.
@@ -259,13 +356,23 @@ public interface ObjectPropertyResource {
 	@Path("/link/nodes")
 	@StatusCodes({
 		@ResponseCode(code = 200, condition = "The unlink succeeded for all the requested entities."),
+		@ResponseCode(code = 400, condition = "A branch is given and an object property definition was not created in the branch."),
 		@ResponseCode(code = 404, condition = "The distinct node or object property definition does not exist.")
 	})
-	GenericResponse link(BulkLinkUpdateRequest request) throws Exception;
+	GenericResponse link(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Link object property definitions of the default branch to nodes
+	 * @see #link(BulkLinkUpdateRequest, BranchParameterBean)
+	 */
+	default GenericResponse link(BulkLinkUpdateRequest request) throws Exception {
+		return link(request, null);
+	}
 
 	/**
 	 * Unlink a set of object property definitions from the selected nodes
 	 * @param request POST body with source + target IDs
+	 * @param branch optional branch (local ID, global ID or name). If set, only object property definitions created in the branch can be unlinked
 	 * @return general success response
 	 * @throws Exception
 	 * @HTTP 200 The unlink succeeded for all the requested entities.
@@ -275,14 +382,24 @@ public interface ObjectPropertyResource {
 	@Path("/unlink/nodes")
 	@StatusCodes({
 		@ResponseCode(code = 200, condition = "The unlink succeeded for all the requested entities."),
+		@ResponseCode(code = 400, condition = "A branch is given and an object property definition was not created in the branch."),
 		@ResponseCode(code = 404, condition = "The distinct node or object property definition does not exist.")
 	})
-	GenericResponse unlink(BulkLinkUpdateRequest request) throws Exception;
+	GenericResponse unlink(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Unlink object property definitions of the default branch from nodes
+	 * @see #unlink(BulkLinkUpdateRequest, BranchParameterBean)
+	 */
+	default GenericResponse unlink(BulkLinkUpdateRequest request) throws Exception {
+		return unlink(request, null);
+	}
 
 	/**
 	 * Return a list of constructs, utilizing the given Object Property
 	 *
 	 * @param objectPropertyId
+	 * @param branch optional branch (local ID, global ID or name). In a branch, the constructs of the instances of the original are returned for a copy
 	 * @return
 	 * @throws Exception
 	 */
@@ -292,12 +409,21 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "The list of constructs for object property {id} is returned."),
 		@ResponseCode(code = 404, condition = "The object property {id} does not exist.")
 	})
-	ConstructListResponse listObjectPropertyConstructs(@PathParam("id") String objectPropertyId) throws Exception;
+	ConstructListResponse listObjectPropertyConstructs(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Return a list of constructs, utilizing the given Object Property of the default branch
+	 * @see #listObjectPropertyConstructs(String, BranchParameterBean)
+	 */
+	default ConstructListResponse listObjectPropertyConstructs(String objectPropertyId) throws Exception {
+		return listObjectPropertyConstructs(objectPropertyId, null);
+	}
 
 	/**
 	 * Return a list of nodes, linked to the the given Object Property
 	 *
 	 * @param objectPropertyId
+	 * @param branch optional branch (local ID, global ID or name). A copy in the branch has the nodes of its original
 	 * @return
 	 * @throws Exception
 	 */
@@ -307,5 +433,13 @@ public interface ObjectPropertyResource {
 		@ResponseCode(code = 200, condition = "The list of nodes for object property {id}, permitted for the reading for the current user, is returned."),
 		@ResponseCode(code = 404, condition = "The object property {id} does not exist.")
 	})
-	NodeList listObjectPropertyNodes(@PathParam("id") String objectPropertyId) throws Exception;
+	NodeList listObjectPropertyNodes(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Return a list of nodes, linked to the the given Object Property of the default branch
+	 * @see #listObjectPropertyNodes(String, BranchParameterBean)
+	 */
+	default NodeList listObjectPropertyNodes(String objectPropertyId) throws Exception {
+		return listObjectPropertyNodes(objectPropertyId, null);
+	}
 }

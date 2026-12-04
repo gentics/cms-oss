@@ -268,6 +268,76 @@ public abstract class Datasource extends AbstractContentObject implements Synchr
 	}
 
 	/**
+	 * Get the ID of the branch, this datasource belongs to. 0 for datasources of the default branch.
+	 * @return branch ID
+	 */
+	public abstract int getBranchId();
+
+	/**
+	 * Set the branch ID
+	 * @param branchId branch ID
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchId(int branchId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the ID of the datasource in the default branch, which is overridden by this datasource (in a branch).
+	 * 0 for datasources of the default branch and for datasources, which were created in a branch.
+	 * @return ID of the original datasource
+	 */
+	public abstract int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original datasource
+	 * @param branchOriginId ID of the original
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Check whether this datasource (in a branch) marks the original datasource as deleted in the branch
+	 * @return true for deletion markers
+	 */
+	public abstract boolean isBranchDeleted();
+
+	/**
+	 * Set the deletion marker flag
+	 * @param branchDeleted flag
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the hash of the original datasource at the time, it was copied into the branch. This is used to detect conflicts when merging.
+	 * @return hash
+	 */
+	public abstract String getBranchBaseHash();
+
+	/**
+	 * Set the hash of the original datasource
+	 * @param branchBaseHash hash
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the ID of the object, which holds the permissions for this datasource.
+	 * Copies in branches use the permissions of the original datasource.
+	 * @return ID for checking permissions (null for new objects)
+	 */
+	public Integer getPermissionId() {
+		return getBranchOriginId() > 0 ? Integer.valueOf(getBranchOriginId()) : getId();
+	}
+
+	/**
 	 * Enumeration for types of datasources
 	 */
 	public static enum SourceType {

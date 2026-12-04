@@ -21,6 +21,7 @@ import com.gentics.api.contentnode.migration.MigrationException;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.events.TransactionalTriggerEvent;
 import com.gentics.contentnode.factory.NodeFactory;
@@ -385,7 +386,7 @@ public class TagTypeMigrationJob extends AbstractMigrationJob {
 						stmt.setInt(1, construct.getId());
 					}
 				};
-				DBUtils.executeStatement("SELECT id FROM objtag WHERE obj_id = 0 AND construct_id = ?", ids);
+				DBUtils.executeStatement("SELECT id FROM objtag WHERE obj_id = 0 AND construct_id = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", ids);
 
 				List<ObjectTagDefinition> objTagDefs = t.getObjects(ObjectTagDefinition.class, ids.getValues());
 				for (ObjectTagDefinition def : objTagDefs) {

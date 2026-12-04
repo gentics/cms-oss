@@ -9,6 +9,8 @@ import java.util.Set;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.BranchTrx;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.exception.RestMappedException;
@@ -16,6 +18,7 @@ import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ContentRepository;
 import com.gentics.contentnode.object.Datasource;
 import com.gentics.contentnode.object.DatasourceEntry;
@@ -50,6 +53,7 @@ import com.gentics.contentnode.rest.model.response.ResponseCode;
 import com.gentics.contentnode.rest.model.response.ResponseInfo;
 import com.gentics.contentnode.rest.model.response.TagmapEntryResponse;
 import com.gentics.contentnode.rest.resource.ContentRepositoryResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PagingParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PermsParameterBean;
@@ -332,8 +336,8 @@ public class ContentRepositoryResourceImpl implements ContentRepositoryResource 
 	@GET
 	@Path("/{id}/cr_fragments")
 	public ContentRepositoryFragmentListResponse listCrFragments(@PathParam("id") String id, @BeanParam FilterParameterBean filter, @BeanParam SortParameterBean sorting,
-			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms) throws NodeException {
-		try (Trx trx = ContentNodeHelper.trx()) {
+			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branchParam, ObjectPermission.view))) {
 			ContentRepository cr = MiscUtils.load(ContentRepository.class, id);
 			trx.success();
 			return ListBuilder.from(cr.getAssignedFragments(), CrFragment::getModel)
@@ -348,8 +352,9 @@ public class ContentRepositoryResourceImpl implements ContentRepositoryResource 
 	@Override
 	@GET
 	@Path("/{id}/cr_fragments/{crFragmentId}")
-	public ContentRepositoryFragmentResponse getCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception {
-		try (Trx trx = ContentNodeHelper.trx()) {
+	public ContentRepositoryFragmentResponse getCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId,
+			@BeanParam BranchParameterBean branchParam) throws Exception {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branchParam, ObjectPermission.view))) {
 			ContentRepository cr = MiscUtils.load(ContentRepository.class, id);
 			CrFragment crFragment = getCrFragment(cr, crFragmentId);
 			trx.success();
@@ -360,10 +365,11 @@ public class ContentRepositoryResourceImpl implements ContentRepositoryResource 
 	@Override
 	@PUT
 	@Path("/{id}/cr_fragments/{crFragmentId}")
-	public Response addCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception {
-		try (Trx trx = ContentNodeHelper.trx()) {
+	public Response addCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId, @BeanParam BranchParameterBean branchParam)
+			throws Exception {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branchParam, ObjectPermission.edit))) {
 			ContentRepository cr = MiscUtils.load(ContentRepository.class, id, ObjectPermission.edit);
-			CrFragment crFragment = MiscUtils.load(CrFragment.class, crFragmentId);
+			CrFragment crFragment = loadForAssignment(crFragmentId, BranchTrx.getCurrentBranch());
 
 			// check for duplicates
 			if (cr.getAssignedFragments().contains(crFragment)) {
@@ -381,10 +387,11 @@ public class ContentRepositoryResourceImpl implements ContentRepositoryResource 
 	@Override
 	@DELETE
 	@Path("/{id}/cr_fragments/{crFragmentId}")
-	public Response removeCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception {
-		try (Trx trx = ContentNodeHelper.trx()) {
+	public Response removeCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId, @BeanParam BranchParameterBean branchParam)
+			throws Exception {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx bTrx = new BranchTrx(BranchView.getBranch(branchParam, ObjectPermission.edit))) {
 			ContentRepository cr = MiscUtils.load(ContentRepository.class, id, ObjectPermission.edit);
-			CrFragment crFragment = MiscUtils.load(CrFragment.class, crFragmentId);
+			CrFragment crFragment = loadForAssignment(crFragmentId, BranchTrx.getCurrentBranch());
 
 			cr = trx.getTransaction().getObject(cr, true);
 			cr.getAssignedFragments().remove(crFragment);
@@ -663,8 +670,45 @@ public class ContentRepositoryResourceImpl implements ContentRepositoryResource 
 	protected CrFragment getCrFragment(ContentRepository cr, String crFragmentId) throws NodeException {
 		CrFragment crFragment = cr.getAssignedFragments().stream().filter(fr -> {
 			return crFragmentId.equals(ObjectTransformer.getString(fr.getId(), null))
-					|| crFragmentId.equals(ObjectTransformer.getString(fr.getGlobalId(), null));
+					|| crFragmentId.equals(ObjectTransformer.getString(fr.getGlobalId(), null))
+					|| (fr.getBranchOriginId() > 0 && crFragmentId.equals(Integer.toString(fr.getBranchOriginId())));
 		}).findFirst().orElseThrow(() -> new EntityNotFoundException(I18NHelper.get("cr_fragment.notfound", crFragmentId)));
 		return MiscUtils.load(CrFragment.class, crFragment.getId().toString());
+	}
+
+	/**
+	 * Load the CR fragment for assigning it to or removing it from a ContentRepository.
+	 * Without branch, only CR fragments of the default branch can be used (assignments of the default branch are not branched),
+	 * in a branch only CR fragments created in the branch can be used (the assignment becomes effective in the default branch with the merge)
+	 * @param crFragmentId CR fragment ID
+	 * @param branch optional branch
+	 * @return CR fragment
+	 * @throws NodeException if the CR fragment does not exist or cannot be used
+	 */
+	protected CrFragment loadForAssignment(String crFragmentId, Branch branch) throws NodeException {
+		if (branch == null) {
+			CrFragment crFragment = MiscUtils.load(CrFragment.class, crFragmentId);
+			if (crFragment.getBranchId() != 0) {
+				throw new EntityNotFoundException(I18NHelper.get("cr_fragment.notfound", crFragmentId));
+			}
+			return crFragment;
+		}
+
+		CrFragment crFragment;
+		try (BranchTrx noBranch = new BranchTrx(null)) {
+			crFragment = MiscUtils.load(CrFragment.class, crFragmentId);
+		}
+		if (crFragment.getBranchId() != branch.getId() || crFragment.getBranchOriginId() != 0 || crFragment.isBranchDeleted()) {
+			throw BranchView.badRequest("cr_fragment.assign.branch", crFragment.getName());
+		}
+		return crFragment;
+	}
+
+	// overload for the default branch, which declares NodeException (instead of Exception, like the default in the interface)
+
+	@Override
+	public ContentRepositoryFragmentListResponse listCrFragments(String id, FilterParameterBean filter, SortParameterBean sorting,
+			PagingParameterBean paging, PermsParameterBean perms) throws NodeException {
+		return listCrFragments(id, filter, sorting, paging, perms, null);
 	}
 }

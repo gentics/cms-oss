@@ -253,6 +253,22 @@ public abstract class DatasourceEntry extends AbstractContentObject implements S
 	}
 
 	/**
+	 * Get the ID of the entry of the original datasource, which corresponds to this entry of a datasource copy in a branch.
+	 * 0 for entries of datasources of the default branch and for entries created in a branch.
+	 * @return ID of the original entry
+	 */
+	public abstract int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original entry (only for new entries)
+	 * @param branchOriginId ID of the original entry
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
 	 * get properies by keyname
 	 */
 	public Object get(String key) {

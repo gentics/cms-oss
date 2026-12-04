@@ -450,6 +450,37 @@ public class CNDictionary extends Properties {
 	}
 
 	/**
+	 * Variant of {@link #makeUnique(int, int, String, String, String)}, which only considers the records of the given table, which match the given restriction
+	 * @param outputId output id
+	 * @param languageId language id
+	 * @param value initial value
+	 * @param table table
+	 * @param column column
+	 * @param restriction SQL restriction (WHERE clause without "WHERE") for the records of the table
+	 * @param restrictionParams parameters for the restriction
+	 * @return unique name
+	 * @throws NodeException
+	 */
+	public static String makeUnique(int outputId, int languageId, String value, String table, String column, String restriction,
+			Object... restrictionParams) throws NodeException {
+		if (value == null) {
+			value = "";
+		}
+		if (!StringUtils.isEmpty(value)) {
+			value = value.trim();
+		}
+		String sql = new StringBuilder("SELECT value FROM dicuser WHERE language_id = ? AND output_id != ? AND output_id IN (SELECT ").append(column)
+				.append(" FROM ").append(table).append(" WHERE ").append(restriction).append(") AND value = ?").toString();
+
+		Object[] params = new Object[2 + restrictionParams.length];
+		params[0] = languageId;
+		params[1] = outputId;
+		System.arraycopy(restrictionParams, 0, params, 2, restrictionParams.length);
+
+		return UniquifyHelper.makeUnique(value, 0, sql, SeparatorType.blank, params);
+	}
+
+	/**
 	 * Prefill the dictionary of the current transaction with translations for values stored in the given table/column
 	 * @param table table name
 	 * @param column column name

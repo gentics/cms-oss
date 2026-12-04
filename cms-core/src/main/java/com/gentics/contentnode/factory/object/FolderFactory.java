@@ -39,6 +39,7 @@ import org.apache.logging.log4j.Level;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.Consumer;
 import com.gentics.contentnode.etc.ContentNodeDate;
@@ -522,11 +523,11 @@ public class FolderFactory extends AbstractFactory {
 		public Map<String, ObjectTag> getObjectTags() throws NodeException {
 			// use level2 cache
 			Transaction t = TransactionManager.getCurrentTransaction();
-			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, OBJECTTAGS);
+			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS));
 
 			if (objectTags == null) {
 				objectTags = loadObjectTags();
-				t.putIntoLevel2Cache(this, OBJECTTAGS, objectTags);
+				t.putIntoLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS), objectTags);
 			}
 			return objectTags;
 		}
@@ -667,7 +668,7 @@ public class FolderFactory extends AbstractFactory {
 
 			for (ObjectTag tag : tags) {
 				ObjectTagDefinition def = tag.getDefinition();
-				if (def != null && !def.isVisibleIn(owningNode)) {
+				if ((def != null && !def.isVisibleIn(owningNode)) || ObjectTagDefinitionBranchHandler.isDeletedInBranch(tag)) {
 					continue;
 				}
 
@@ -888,7 +889,7 @@ public class FolderFactory extends AbstractFactory {
 					StringBuffer sql = new StringBuffer("SELECT template.id, template.channelset_id, template.channel_id FROM template_folder ");
 
 					sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
-					sql.append("WHERE template_folder.folder_id = ? AND template.channelset_id = 0");
+					sql.append("WHERE template_folder.folder_id = ? AND template.channelset_id = 0 AND template.branch_id = 0");
 
 					// do a search
 					if (isStringSearch) {
@@ -983,7 +984,7 @@ public class FolderFactory extends AbstractFactory {
 					sql = new StringBuffer("SELECT c.id, c.channelset_id, c.channel_id FROM template_folder ");
 					sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
 					sql.append("LEFT JOIN template c ON template.channelset_id = c.channelset_id AND template.channelset_id != 0 ");
-					sql.append("WHERE template_folder.folder_id = ? AND c.id IS NOT NULL");
+					sql.append("WHERE template_folder.folder_id = ? AND c.id IS NOT NULL AND template.branch_id = 0");
 
 					// do a search
 					if (isStringSearch) {
@@ -1076,7 +1077,7 @@ public class FolderFactory extends AbstractFactory {
 						StringBuffer sql = new StringBuffer("SELECT template.id FROM template_folder ");
 
 						sql.append("LEFT JOIN template ON template_folder.template_id = template.id ");
-						sql.append("WHERE template_folder.folder_id = ?");
+						sql.append("WHERE template_folder.folder_id = ? AND template.branch_id = 0");
 
 						// do the search
 						if (isStringSearch) {
@@ -1160,7 +1161,9 @@ public class FolderFactory extends AbstractFactory {
 						rs = stmt.executeQuery();
 					} else {
 						// just get the linked templates
-						stmt = t.prepareStatement("SELECT template_id id FROM template_folder WHERE folder_id = ?");
+						// templates created in branches are linked to the folder only in their branch
+						stmt = t.prepareStatement(
+								"SELECT template_folder.template_id id FROM template_folder JOIN template ON template_folder.template_id = template.id WHERE template_folder.folder_id = ? AND template.branch_id = 0");
 						stmt.setObject(1, getMaster().getId());
 
 						rs = stmt.executeQuery();
@@ -5697,7 +5700,8 @@ public class FolderFactory extends AbstractFactory {
 				Object id = getId();
 
 				// TODO multichannelling support
-				pst = t.prepareStatement("SELECT construct_id FROM construct_node WHERE node_id = ?");
+				// constructs in branches are not returned here
+				pst = t.prepareStatement("SELECT construct_id FROM construct_node WHERE node_id = ? AND construct_id NOT IN (SELECT id FROM construct WHERE branch_id != 0)");
 				pst.setObject(1, id);
 				res = pst.executeQuery();
 
@@ -5730,7 +5734,7 @@ public class FolderFactory extends AbstractFactory {
 			try {
 				Object id = getId();
 
-				pst = t.prepareStatement("SELECT p.objtag_id FROM objprop_node n JOIN objprop p ON n.objprop_id = p.id WHERE n.node_id = ?");
+				pst = t.prepareStatement("SELECT p.objtag_id FROM objprop_node n JOIN objprop p ON n.objprop_id = p.id WHERE n.node_id = ? AND p.branch_id = 0");
 				pst.setObject(1, id);
 				res = pst.executeQuery();
 
@@ -6015,7 +6019,10 @@ public class FolderFactory extends AbstractFactory {
 				return getMaster().getTemplates();
 			}
 			if (templateIds == null) {
-				templateIds = DBUtils.select("SELECT template_id id FROM template_node WHERE node_id = ?", ps -> ps.setInt(1, getId()), DBUtils.IDS);
+				// templates created in branches are assigned to the node only in their branch
+				templateIds = DBUtils.select(
+						"SELECT template_node.template_id id FROM template_node JOIN template ON template_node.template_id = template.id WHERE template_node.node_id = ? AND template.branch_id = 0",
+						ps -> ps.setInt(1, getId()), DBUtils.IDS);
 			}
 
 			return new HashSet<>(TransactionManager.getCurrentTransaction().getObjects(Template.class, templateIds));

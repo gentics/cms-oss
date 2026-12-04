@@ -30,6 +30,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.BranchView;
+import com.gentics.contentnode.branch.TemplateBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.etc.Feature;
@@ -46,6 +48,7 @@ import com.gentics.contentnode.factory.WastebinFilter;
 import com.gentics.contentnode.factory.object.TemplateFactory;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.job.TemplateSaveJob;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
@@ -54,6 +57,7 @@ import com.gentics.contentnode.object.Template;
 import com.gentics.contentnode.object.TemplateTag;
 import com.gentics.contentnode.perm.PermHandler;
 import com.gentics.contentnode.perm.PermHandler.ObjectPermission;
+import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.contentnode.rest.filters.Authenticated;
 import com.gentics.contentnode.rest.model.Reference;
@@ -80,6 +84,7 @@ import com.gentics.contentnode.rest.model.response.TagStatusResponse;
 import com.gentics.contentnode.rest.model.response.TemplateInNodeResponse;
 import com.gentics.contentnode.rest.model.response.TemplateLoadResponse;
 import com.gentics.contentnode.rest.resource.TemplateResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.EmbedParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PagingParameterBean;
@@ -255,8 +260,10 @@ public class TemplateResourceImpl implements TemplateResource {
 			@BeanParam SortParameterBean sortingParams,
 			@BeanParam PagingParameterBean pagingParams,
 			@BeanParam PermsParameterBean perms,
-			@BeanParam ReducedListParameterBean listParams) throws NodeException {
+			@BeanParam ReducedListParameterBean listParams,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
 			Set<Node> nodes;
 
 			if (nodeIds == null || nodeIds.isEmpty()) {
@@ -280,6 +287,9 @@ public class TemplateResourceImpl implements TemplateResource {
 			for (Node node : nodes) {
 				try (ChannelTrx cTrx = new ChannelTrx(node)) {
 					List<Template> templates = new ArrayList<>(node.getTemplates());
+					if (branch != null) {
+						templates = getTemplatesInBranch(branch, node, templates);
+					}
 					PermissionFilter.get(ObjectPermission.view).filter(templates);
 
 					for (Template template : templates) {
@@ -320,12 +330,13 @@ public class TemplateResourceImpl implements TemplateResource {
 
 	@Override
 	@POST
-	public TemplateLoadResponse create(TemplateCreateRequest request) throws NodeException {
+	public TemplateLoadResponse create(TemplateCreateRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		if (request == null) {
 			throw new RestMappedException().setMessageType(Type.CRITICAL).setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.BAD_REQUEST);
 		}
 
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			checkFields(() -> Pair.of("template", request.getTemplate()));
 
 			// either template.folderId or folderIds have to be set
@@ -334,7 +345,11 @@ public class TemplateResourceImpl implements TemplateResource {
 			}
 
 			if (request.getNodeId() != null) {
-				getNode(Integer.toString(request.getNodeId()), ObjectPermission.view);
+				Node node = getNode(Integer.toString(request.getNodeId()), ObjectPermission.view);
+				if (branch != null && node.isChannel()) {
+					// only master templates can be created in a branch
+					throw BranchView.badRequest("template.branch.localized", Integer.toString(request.getNodeId()));
+				}
 			}
 
 			try (ChannelTrx cTrx = new ChannelTrx(request.getNodeId())) {
@@ -357,7 +372,14 @@ public class TemplateResourceImpl implements TemplateResource {
 
 				// make sure to remove any ID, which was sent
 				request.getTemplate().setId(null);
+				if (branch != null) {
+					useOriginalConstructs(request.getTemplate());
+				}
 				Template template = ModelBuilder.getTemplate(request.getTemplate());
+				if (branch != null) {
+					// the template (and its folder links) exist only in the branch until it is merged
+					template.setBranchId(branch.getId());
+				}
 
 				if (!StringUtils.isEmpty(template.getName())) {
 					// get names of templates linked to the folders (for making the template name unique)
@@ -397,8 +419,8 @@ public class TemplateResourceImpl implements TemplateResource {
 	@GET
 	@Path("/{id}")
 	public TemplateLoadResponse get(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId,
-			@QueryParam("update") @DefaultValue("false") boolean update, @QueryParam("construct") @DefaultValue("false") boolean construct)
-			throws NodeException {
+			@QueryParam("update") @DefaultValue("false") boolean update, @QueryParam("construct") @DefaultValue("false") boolean construct,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(nodeId)) {
 			String responseMessage = null;
 
@@ -406,10 +428,14 @@ public class TemplateResourceImpl implements TemplateResource {
 			Template template = null;
 
 			if (update) {
-				template = getTemplate(id, ObjectPermission.view, ObjectPermission.edit);
+				Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+				template = loadTemplate(id, branch, ObjectPermission.view, ObjectPermission.edit);
+				if (branch != null) {
+					template = TemplateBranchHandler.getForModification(branch, assertMaster(template, id));
+				}
 				template = trx.getTransaction().getObject(template, true);
 			} else {
-				template = getTemplate(id, ObjectPermission.view);
+				template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
 			}
 
 			// transform the template into a REST object
@@ -436,23 +462,31 @@ public class TemplateResourceImpl implements TemplateResource {
 	@Override
 	@POST
 	@Path("/{id}")
-	public GenericResponse update(@PathParam("id") String id, TemplateSaveRequest request) throws NodeException {
+	public GenericResponse update(@PathParam("id") String id, TemplateSaveRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			// get the template, and check for view and edit permission
-			Template template = getTemplate(id, ObjectPermission.view, ObjectPermission.edit);
+			Template template = loadTemplate(id, branch, ObjectPermission.view, ObjectPermission.edit);
+			if (branch != null) {
+				// in a branch, the template is modified in a copy, pages are not changed (this is done when the branch is merged)
+				template = TemplateBranchHandler.getForModification(branch, assertMaster(template, id));
+			}
 
 			com.gentics.contentnode.rest.model.Template restTemplate = request.getTemplate();
 			if (restTemplate == null) {
 				restTemplate = new com.gentics.contentnode.rest.model.Template();
 			}
 			restTemplate.setId(ObjectTransformer.getInteger(template.getId(), null));
+			if (branch != null) {
+				useOriginalConstructs(restTemplate);
+			}
 
 			// try to get an editable copy of the template
 			// this will check whether the template is locked by another user
 			trx.getTransaction().getObject(template, true);
 
-			TemplateSaveJob job = new TemplateSaveJob(restTemplate, request.getDelete(), request.isUnlock(), request.isSyncPages(), request.getSync(),
-					request.isForceSync());
+			TemplateSaveJob job = new TemplateSaveJob(restTemplate, request.getDelete(), request.isUnlock(), branch == null && request.isSyncPages(),
+					request.getSync(), request.isForceSync());
 			GenericResponse response = job.execute();
 			trx.success();
 			return response;
@@ -462,10 +496,10 @@ public class TemplateResourceImpl implements TemplateResource {
 	@Override
 	@POST
 	@Path("/{id}/unlock")
-	public TemplateLoadResponse unlock(@PathParam("id") String id) throws NodeException {
+	public TemplateLoadResponse unlock(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String message;
-			Template template = MiscUtils.load(Template.class, id);
+			Template template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
 			if (template.isLockedByCurrentUser()) {
 				template.unlock();
 				message = "Successfully unlocked template";
@@ -484,10 +518,17 @@ public class TemplateResourceImpl implements TemplateResource {
 	@Override
 	@DELETE
 	@Path("/{id}")
-	public Response delete(@PathParam("id") String id) throws NodeException {
+	public Response delete(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			// get the template, and check for view and delete permission
-			Template template = getTemplate(id, ObjectPermission.view, ObjectPermission.delete);
+			Template template = loadTemplate(id, branch, ObjectPermission.view, ObjectPermission.delete);
+
+			if (branch != null) {
+				TemplateBranchHandler.delete(branch, assertMaster(template, id));
+				trx.success();
+				return Response.noContent().build();
+			}
 
 			try (WastebinFilter wb = Wastebin.INCLUDE.set()) {
 				if (!template.getPages().isEmpty()) {
@@ -504,13 +545,45 @@ public class TemplateResourceImpl implements TemplateResource {
 	}
 
 	@Override
+	@POST
+	@Path("/{id}/reset")
+	public GenericResponse reset(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("template.branch.required");
+			}
+			TemplateBranchHandler.reset(branch, id);
+			trx.success();
+			return new GenericResponse(null, ResponseInfo.ok("Successfully reset template"));
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/keep")
+	public TemplateLoadResponse keep(@PathParam("id") String id, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("template.branch.required");
+			}
+			Template kept = TemplateBranchHandler.keep(branch, id);
+			TemplateLoadResponse response = new TemplateLoadResponse(null, ResponseInfo.ok("Successfully kept template"),
+					ModelBuilder.getTemplate(kept, Arrays.asList(Reference.TEMPLATE_SOURCE, Reference.TEMPLATE_TAGS, Reference.OBJECT_TAGS)));
+			trx.success();
+			return response;
+		}
+	}
+
+	@Override
 	@GET
 	@Path("/{id}/folders")
 	public PagedFolderListResponse folders(@PathParam("id") String id, @BeanParam SortParameterBean sort, @BeanParam FilterParameterBean filter,
-			@BeanParam PagingParameterBean paging) throws NodeException {
+			@BeanParam PagingParameterBean paging, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			// get the template, and check for view permission
-			Template template = getTemplate(id, ObjectPermission.view);
+			// get the template, and check for view permission (folders of a copy in a branch are the folders of the original)
+			Template template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
 
 			List<Folder> folders = new ArrayList<>(template.getFolders());
 			PermissionFilter.get(ObjectPermission.view).filter(folders);
@@ -532,10 +605,17 @@ public class TemplateResourceImpl implements TemplateResource {
 	@GET
 	@Path("/{id}/nodes")
 	public NodeList nodes(@PathParam("id") String id, @BeanParam SortParameterBean sort, @BeanParam FilterParameterBean filter,
-			@BeanParam PagingParameterBean paging) throws NodeException {
+			@BeanParam PagingParameterBean paging, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			// get the template, and check for view permission
-			Template template = getTemplate(id, ObjectPermission.view);
+			Template template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
+			if (template.getBranchOriginId() > 0) {
+				// node assignments (and localized variants) are not branched, a copy has those of its original
+				Template origin = trx.getTransaction().getObject(Template.class, template.getBranchOriginId());
+				if (origin != null) {
+					template = origin;
+				}
+			}
 			boolean multichannelling = NodeConfigRuntimeConfiguration.isFeature(Feature.MULTICHANNELLING);
 
 			Set<Node> assignedNodes = template.getAssignedNodes();
@@ -583,10 +663,11 @@ public class TemplateResourceImpl implements TemplateResource {
 			@QueryParam("maxItems") @DefaultValue("-1") Integer maxItems,
 			final @QueryParam("sortby") @DefaultValue("name") TagSortAttribute sortBy,
 			final @QueryParam("sortorder") @DefaultValue("asc") SortOrder sortOrder,
-			@QueryParam("search") String search
+			@QueryParam("search") String search,
+			@BeanParam BranchParameterBean branchParam
 			) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Template template = getTemplate(id, ObjectPermission.view);
+			Template template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
 			List<Tag> tags = new Vector<Tag>(template.getTags().values());
 
 			// search tags
@@ -652,10 +733,11 @@ public class TemplateResourceImpl implements TemplateResource {
 			@BeanParam FilterParameterBean filter,
 			@BeanParam SortParameterBean sorting,
 			@BeanParam PagingParameterBean paging,
-			@BeanParam EmbedParameterBean embed
+			@BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branchParam
 	) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Template template = getTemplate(id, ObjectPermission.view);
+			Template template = loadTemplate(id, BranchView.getBranch(branchParam, ObjectPermission.view), ObjectPermission.view);
 			List<Tag> nodeTags = new ArrayList<>(template.getTags().values());
 
 			TagList response = ListBuilder.from(nodeTags, (nodeTag) ->
@@ -674,24 +756,25 @@ public class TemplateResourceImpl implements TemplateResource {
 	@Override
 	@GET
 	@Path("/load/{id}")
-	public TemplateLoadResponse load(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId) throws NodeException {
-		return get(id, nodeId, false, false);
+	public TemplateLoadResponse load(@PathParam("id") String id, @QueryParam("nodeId") Integer nodeId, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return get(id, nodeId, false, false, branchParam);
 	}
 
 	@Override
 	@POST
 	@Path("/link/{id}")
-	public GenericResponse link(@PathParam("id") String id, LinkRequest request) throws NodeException {
-		return link(transformToMultiRequest(id, request));
+	public GenericResponse link(@PathParam("id") String id, LinkRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return link(transformToMultiRequest(id, request), branchParam);
 	}
 
 	@Override
 	@POST
 	@Path("/link")
-	public GenericResponse link(MultiLinkRequest request) throws NodeException {
+	public GenericResponse link(MultiLinkRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId())) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 
-			linkTemplatesToFolders(getTemplates(request), getFolders(request));
+			linkTemplatesToFolders(getTemplates(request, branch), getFolders(request));
 			trx.success();
 			return new GenericResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully linked templates"));
 		}
@@ -700,16 +783,17 @@ public class TemplateResourceImpl implements TemplateResource {
 	@Override
 	@POST
 	@Path("/unlink/{id}")
-	public GenericResponse unlink(@PathParam("id") String id, LinkRequest request) throws NodeException {
-		return unlink(transformToMultiRequest(id, request));
+	public GenericResponse unlink(@PathParam("id") String id, LinkRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return unlink(transformToMultiRequest(id, request), branchParam);
 	}
 
 	@Override
 	@POST
 	@Path("/unlink")
-	public GenericResponse unlink(MultiLinkRequest request) throws NodeException {
+	public GenericResponse unlink(MultiLinkRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); ChannelTrx cTrx = new ChannelTrx(request.getNodeId())) {
-			List<Message> messages = unlinkTemplatesFromFolders(getTemplates(request), getFolders(request), request.isDelete());
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			List<Message> messages = unlinkTemplatesFromFolders(getTemplates(request, branch), getFolders(request), request.isDelete());
 			trx.success();
 			GenericResponse response = new GenericResponse(null, new ResponseInfo(ResponseCode.OK, "Successfully unlinked templates"));
 			response.setMessages(messages);
@@ -840,10 +924,11 @@ public class TemplateResourceImpl implements TemplateResource {
 	 *
 	 * @param request
 	 *			request object
+	 * @param branch optional branch. In a branch, only templates created in the branch can be linked or unlinked
 	 * @return list of templates
 	 * @throws NodeException
 	 */
-	protected List<Template> getTemplates(MultiLinkRequest request) throws NodeException {
+	protected List<Template> getTemplates(MultiLinkRequest request, Branch branch) throws NodeException {
 		if (ObjectTransformer.isEmpty(request.getTemplateIds())) {
 			return Collections.emptyList();
 		}
@@ -853,7 +938,17 @@ public class TemplateResourceImpl implements TemplateResource {
 
 		List<Template> masterTemplates = new ArrayList<Template>(templates.size());
 		for (Template template : templates) {
-			masterTemplates.add(template.getMaster());
+			Template master = template.getMaster();
+			if (branch == null) {
+				// templates of branches cannot be linked in the default branch
+				if (master.getBranchId() != 0) {
+					throw new EntityNotFoundException(I18NHelper.get("template.notfound", Integer.toString(template.getId())));
+				}
+			} else if (master.getBranchId() != branch.getId() || master.getBranchOriginId() != 0 || master.isBranchDeleted()) {
+				// folder links of templates of the default branch are not branched
+				throw BranchView.badRequest("template.assign.branch", master.getName());
+			}
+			masterTemplates.add(master);
 		}
 
 		for (Template template : masterTemplates) {
@@ -962,6 +1057,176 @@ public class TemplateResourceImpl implements TemplateResource {
 		multiRequest.setTemplateIds(new HashSet<String>(Arrays.asList(id)));
 
 		return multiRequest;
+	}
+
+	/**
+	 * Load the template with given ID, as visible in the given branch (see {@link TemplateBranchHandler#resolve(Branch, Template)}), and check the given permissions.
+	 * Without branch, templates of branches are not found.
+	 * @param id local or global ID
+	 * @param branch optional branch
+	 * @param perms permissions to check
+	 * @return template
+	 * @throws NodeException if the template does not exist (in the branch) or a permission is not granted
+	 */
+	protected Template loadTemplate(String id, Branch branch, ObjectPermission... perms) throws NodeException {
+		if (branch == null) {
+			return getTemplate(id, perms);
+		}
+		Template template = TemplateBranchHandler.resolve(branch, TransactionManager.getCurrentTransaction().getObject(Template.class, id));
+		if (template == null) {
+			throw new EntityNotFoundException(I18NHelper.get("template.notfound", id));
+		}
+		for (ObjectPermission perm : perms) {
+			if (!perm.checkObject(template)) {
+				throw new InsufficientPrivilegesException(I18NHelper.get("template.nopermission", id), template, perm.getPermType());
+			}
+		}
+		return template;
+	}
+
+	/**
+	 * Assert that the given template is a master template, because localized templates cannot be modified in a branch
+	 * @param template template
+	 * @param id requested ID
+	 * @return the template
+	 * @throws NodeException if the template is a localized template
+	 */
+	protected Template assertMaster(Template template, String id) throws NodeException {
+		if (!template.isMaster()) {
+			throw BranchView.badRequest("template.branch.localized", id);
+		}
+		return template;
+	}
+
+	/**
+	 * Get the templates of the given node, as visible in the given branch: templates of the default branch are replaced with their copies in the branch,
+	 * templates deleted in the branch are omitted, templates created in the branch and assigned to the node are added
+	 * @param branch branch
+	 * @param node node
+	 * @param templates templates of the default branch assigned to the node
+	 * @return list of templates
+	 * @throws NodeException
+	 */
+	protected List<Template> getTemplatesInBranch(Branch branch, Node node, List<Template> templates) throws NodeException {
+		List<Template> inBranch = new ArrayList<>();
+		for (Template template : templates) {
+			Template resolved = TemplateBranchHandler.resolve(branch, template);
+			if (resolved != null) {
+				inBranch.add(resolved);
+			}
+		}
+		inBranch.addAll(TransactionManager.getCurrentTransaction().getObjects(Template.class,
+				TemplateBranchHandler.getCreatedIds(branch, node.getMaster().getId())));
+		return inBranch;
+	}
+
+	/**
+	 * Replace references to copies of constructs (made in a branch) in the template tags and object tags of the given REST model with references
+	 * to the original constructs. Copies of constructs are removed when the branch is merged, while tags of templates in the branch must keep a
+	 * valid construct. While rendering in the branch, the copy of the construct is used instead of the original anyway.
+	 * @param restTemplate REST model of the template
+	 * @throws NodeException
+	 */
+	protected void useOriginalConstructs(com.gentics.contentnode.rest.model.Template restTemplate) throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+		List<com.gentics.contentnode.rest.model.Tag> tags = new ArrayList<>();
+		if (restTemplate.getTemplateTags() != null) {
+			tags.addAll(restTemplate.getTemplateTags().values());
+		}
+		if (restTemplate.getObjectTags() != null) {
+			tags.addAll(restTemplate.getObjectTags().values());
+		}
+		for (com.gentics.contentnode.rest.model.Tag tag : tags) {
+			if (tag == null || tag.getConstructId() == null) {
+				continue;
+			}
+			Construct construct = t.getObject(Construct.class, tag.getConstructId());
+			if (construct != null && construct.getBranchOriginId() > 0) {
+				tag.setConstructId(construct.getBranchOriginId());
+			}
+		}
+	}
+
+	// overloads for the default branch, which declare NodeException (instead of Exception, like the defaults in the interface)
+
+	@Override
+	public TemplateInNodeResponse list(List<String> nodeIds, FilterParameterBean filterParams, SortParameterBean sortingParams,
+			PagingParameterBean pagingParams, PermsParameterBean perms, ReducedListParameterBean listParams) throws NodeException {
+		return list(nodeIds, filterParams, sortingParams, pagingParams, perms, listParams, null);
+	}
+
+	@Override
+	public TemplateLoadResponse create(TemplateCreateRequest request) throws NodeException {
+		return create(request, null);
+	}
+
+	@Override
+	public TemplateLoadResponse get(String id, Integer nodeId, boolean update, boolean construct) throws NodeException {
+		return get(id, nodeId, update, construct, null);
+	}
+
+	@Override
+	public GenericResponse update(String id, TemplateSaveRequest request) throws NodeException {
+		return update(id, request, null);
+	}
+
+	@Override
+	public TemplateLoadResponse unlock(String id) throws NodeException {
+		return unlock(id, null);
+	}
+
+	@Override
+	public Response delete(String id) throws NodeException {
+		return delete(id, null);
+	}
+
+	@Override
+	public PagedFolderListResponse folders(String id, SortParameterBean sort, FilterParameterBean filter, PagingParameterBean paging) throws NodeException {
+		return folders(id, sort, filter, paging, null);
+	}
+
+	@Override
+	public NodeList nodes(String id, SortParameterBean sort, FilterParameterBean filter, PagingParameterBean paging) throws NodeException {
+		return nodes(id, sort, filter, paging, null);
+	}
+
+	@Override
+	@Deprecated
+	public TagListResponse getTags(String id, Integer skipCount, Integer maxItems, TagSortAttribute sortBy, SortOrder sortOrder, String search)
+			throws NodeException {
+		return getTags(id, skipCount, maxItems, sortBy, sortOrder, search, null);
+	}
+
+	@Override
+	public TagList listTags(String id, FilterParameterBean filter, SortParameterBean sorting, PagingParameterBean paging, EmbedParameterBean embed)
+			throws NodeException {
+		return listTags(id, filter, sorting, paging, embed, null);
+	}
+
+	@Override
+	@Deprecated
+	public TemplateLoadResponse load(String id, Integer nodeId) throws NodeException {
+		return load(id, nodeId, null);
+	}
+
+	@Override
+	public GenericResponse link(String id, LinkRequest request) throws NodeException {
+		return link(id, request, null);
+	}
+
+	@Override
+	public GenericResponse link(MultiLinkRequest request) throws NodeException {
+		return link(request, null);
+	}
+
+	@Override
+	public GenericResponse unlink(String id, LinkRequest request) throws NodeException {
+		return unlink(id, request, null);
+	}
+
+	@Override
+	public GenericResponse unlink(MultiLinkRequest request) throws NodeException {
+		return unlink(request, null);
 	}
 
 	protected Object getTemplateFieldOfParameter(Pair<Node, Template> nt, String key) throws NodeException {

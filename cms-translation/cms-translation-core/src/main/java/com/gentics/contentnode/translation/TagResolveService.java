@@ -67,7 +67,7 @@ public class TagResolveService {
 	private static int getConstructIdForLinks(Node node) throws NodeException {
 		final var linkKeyword = AlohaRenderer.getMagicLinkConstructKeyword(node);
 
-		return DBUtils.select("SELECT id FROM construct WHERE keyword = ?",
+		return DBUtils.select("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0",
 				pst -> pst.setString(1, linkKeyword), DBUtils.firstInt("id"));
 	}
 

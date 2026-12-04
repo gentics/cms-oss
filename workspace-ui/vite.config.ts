@@ -96,17 +96,24 @@ function devCmsStub(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
     // Only GENAIX_* and CMS_* variables, read here on the dev server. They have no VITE_ prefix, so
-    // they never reach the browser bundle. The GenAIx defaults are the local GenAIx mock
-    // (`npm run mock:genaix`) and its fixture credentials; see `.env.example`.
+    // they never reach the browser bundle. None has a default; see `.env.example`.
     const env = loadEnv(mode, import.meta.dirname, ['GENAIX_', 'CMS_']);
-    const genaixApiUrl = env.GENAIX_API_URL || 'http://localhost:8123/api/v1';
-    const genaixApiToken = env.GENAIX_API_TOKEN || 'sk_gnx_mock';
-    const genaixSubject = env.GENAIX_SUBJECT || 'sub_workspace_dev';
+    const genaixApiUrl = env.GENAIX_API_URL;
+    const genaixApiToken = env.GENAIX_API_TOKEN;
+    const genaixSubject = env.GENAIX_SUBJECT;
     const cmsProxyTarget = env.CMS_PROXY_TARGET;
     // Proxied mode: /rest/proxy/genaix goes to the custom proxy of the CMS at CMS_PROXY_TARGET, which
     // adds the installation token and the identity assertion, as in production. Needed for a GenAIx
     // installation with a CMS key, which refuses direct mode (09-integration-guide.md, section 3).
     const genaixViaCms = !!cmsProxyTarget && env.GENAIX_VIA_CMS === 'true';
+    // Direct mode only with a GenAIx URL; without one there is no /rest/proxy/genaix, so the dev
+    // server (and Playwright, which starts it) still runs without GenAIx.
+    const genaixDirect = !genaixViaCms && !!genaixApiUrl;
+    if (genaixDirect && (!genaixApiToken || !genaixSubject)) {
+        // Fail at startup rather than send `Bearer undefined` on every request.
+        const missing = [!genaixApiToken && 'GENAIX_API_TOKEN', !genaixSubject && 'GENAIX_SUBJECT'].filter(Boolean);
+        throw new Error(`GENAIX_API_URL is set, but not ${missing.join(' and ')} (see .env.example).`);
+    }
 
     return {
         // Relative asset URLs in the build, so the CMS can serve `dist/` under any path (for example
@@ -136,8 +143,9 @@ export default defineConfig(({ mode }) => {
                 // browser's credentials and identity, and set the installation token and
                 // X-GCMS-Subject server-side. X-GenAIx-Installation is cleared, since it would switch
                 // the request into proxied mode. Listed before /rest, so it wins over the CMS forward below.
-                // With GENAIX_VIA_CMS it is left out, and the /rest forward sends it to the CMS proxy.
-                ...(genaixViaCms
+                // With GENAIX_VIA_CMS it is left out, and the /rest forward sends it to the CMS proxy;
+                // without GENAIX_API_URL as well.
+                ...(!genaixDirect
                     ? {}
                     : {
                         '/rest/proxy/genaix/': {

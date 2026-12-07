@@ -1,6 +1,7 @@
 import { FormState, UIState } from '../types/interfaces';
 import { StatesToUpdateEnum } from '../constants/enums/StateToUpdateEnum';
 import * as validationUtils from '../utils/ValidationUtils';
+import { cancelUpdateOnChange } from './FormEventsUtils';
 import { RestService } from '../services/RestService';
 import { 
   preHandleNextFormFlowPageChange, 
@@ -86,12 +87,19 @@ export const changeNextPage = async (
       return;
     }
 
+    // a pending (debounced) updateOnChange validation would run in parallel to the page validation
+    cancelUpdateOnChange();
+
     formState.data.hasValidationErrors = false;
 
     uiState.loading = true;
     updateState(StatesToUpdateEnum.ALL);
 
     const afterValidation = (valid?: boolean) => {
+      // a page validation that finishes while a submit is running must not navigate
+      if ((global as any).submitRunning === true) {
+        return;
+      }
       if (!valid) {
         uiState.loading = false;
         updateState(StatesToUpdateEnum.ALL);

@@ -1024,6 +1024,11 @@ export const endANRequest = (
   updateState: (statea: StatesToUpdateEnum) => void,
   callBack?: () => void,
 ) => {
+  // while a submit is running, only the submit itself releases the overlay (see submitForm)
+  if ((global as any).submitRunning === true) {
+    if (callBack) callBack();
+    return;
+  }
   (global as any).anRequestRunning = false;
   overlayUtils.hideOverlay(uiState, updateState);
   if (callBack) callBack();

@@ -982,7 +982,10 @@ export const handleValidation = (
         ? errorMessages.length > 0
         : hasErrorsUpToCurrentPage;
 
-    uiState.loading = false;
+    // a validation that finishes while a submit is running must not unlock the form
+    if ((global as any).submitRunning !== true) {
+      uiState.loading = false;
+    }
     updateState(StatesToUpdateEnum.ALL);
   }
 };

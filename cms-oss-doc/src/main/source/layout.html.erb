@@ -15,16 +15,6 @@
 <link rel="stylesheet" type="text/css" href="stylesheets/overrides.style.css" />
 <link rel="stylesheet" type="text/css" href="stylesheets/overrides.print.css" media="print" />
 
-<script>
-  (function() {
-    var cx = 'a1d5a807052b54dd7';
-    var gcse = document.createElement('script'); gcse.type = 'text/javascript'; gcse.async = true;
-    gcse.src = (document.location.protocol == 'https:' ? 'https:' : 'http:') +
-        '//www.google.com/cse/cse.js?cx=' + cx;
-    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(gcse, s);
-  })();
-</script>
-
 </head>
 <body class="guide">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -43,7 +33,6 @@
           <span class="brand-headline"><%= Guides.meta["title"].sub('Gentics ', '') %></span>
         </div>
         <div class="header-actions">
-          <div class="header-search"><gcse:searchbox></gcse:searchbox></div>
           <button class="mobile-menu-toggle" aria-label="Open navigation" aria-expanded="false" aria-controls="main-nav">
             <span class="hamburger-icon" aria-hidden="true">
               <span></span>
@@ -273,7 +262,6 @@
 
       <main id="main-content">
         <section class="main-section" aria-label="main-content">
-          <div class="search-results"><gcse:searchresults></gcse:searchresults></div>
           <div class="page-intro">
           <% if header_section = yield(:header_section).presence %>
             <%= header_section %>

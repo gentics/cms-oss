@@ -210,44 +210,6 @@ header .container {
 	transform: translateY(-7px) rotate(-45deg);
 }
 
-/* Google custom search box in the header */
-.header-search {
-	width: 360px;
-}
-
-.header-search .gsc-control-cse {
-	padding: 0;
-	border: none;
-	background: transparent;
-}
-
-.header-search form.gsc-search-box {
-	margin: 0;
-}
-
-.header-search table,
-.header-search table td,
-.header-search table th {
-	border: 0;
-	margin: 0;
-	padding: 0;
-}
-
-.header-search .gsc-input-box {
-	border: 1px solid var(--border);
-	border-radius: 8px;
-}
-
-/* Google's "clear results" button is not needed in the header */
-.header-search .gsc-clear-button {
-	display: none !important;
-}
-
-/* Search results are rendered at the top of the content area; no extra space while empty */
-.search-results .gsc-control-cse {
-	padding: 0;
-}
-
 /* ============================================
    HERO (page title band)
    ============================================ */
@@ -1016,12 +978,6 @@ footer {
 	}
 }
 
-@media (max-width: 1024px) {
-	.header-search {
-		width: 260px;
-	}
-}
-
 @media (max-width: 768px) {
 	.container {
 		padding: 0 16px;
@@ -1036,10 +992,6 @@ footer {
 	}
 
 	.brand-headline {
-		display: none;
-	}
-
-	.header-search {
 		display: none;
 	}
 

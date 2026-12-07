@@ -8,6 +8,7 @@
 
 gtx-contents-list-item {
     align-items: flex-start;
+    flex-wrap: nowrap;
     border-bottom: 1px dotted $gtx-color-very-light-gray;
     width: 100%;
     gap: 0.5rem;
@@ -37,10 +38,6 @@ gtx-contents-list-item {
         ::ng-deep .language-icon > div::after {
             background-color: #ebf6fb !important;
         }
-    }
-
-    .display-fields {
-        padding-top: 0.2rem;
     }
 
     .show-on-hover {
@@ -75,18 +72,25 @@ gtx-contents-list-item {
     // a new line below the primary content when they don't fit next to it.
     .item-content {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: flex-start;
-        column-gap: 0.5rem;
         flex: 1 1 auto;
-        min-width: 0;
+        overflow: hidden;
+        gap: 0.5rem 0;
+
+        @media screen and (max-width: $small-screen) {
+            flex-wrap: wrap;
+        }
     }
 
     // The primary content takes the width it needs and all the remaining space,
     // the display fields only get what is left over (see `.display-fields`).
     .item-primary {
-        flex: 1 1 auto;
+        flex: 1 1 100%;
+        display: flex;
+        flex-direction: column;
         max-width: 100%;
+        min-width: 150px;
     }
 
     .item-name {
@@ -153,14 +157,10 @@ gtx-contents-list-item {
     }
 
     .display-fields {
-        max-width: 50vw;
-        max-width: fit-content;
-        // Basis 0: the line only breaks when not even the narrowest (fully wrapped) fields fit
-        // next to the item primary. The high grow factor makes the fields take the spare space
-        // up to their natural width before `.item-primary` gets the rest.
-        flex: 1000 1 0;
-        padding-top: 7px;
-        padding-bottom: 7px;
+        max-width: 100%;
+        flex: 1 1 100%;
+        padding-top: 0px;
+        padding-bottom: 0px;
     }
 
     @media screen and (-ms-high-contrast: active), (-ms-high-contrast: none) {

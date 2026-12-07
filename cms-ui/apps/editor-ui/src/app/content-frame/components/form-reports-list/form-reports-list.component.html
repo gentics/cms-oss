@@ -127,7 +127,7 @@
             >{{ value ? 'check' : 'close' }}</icon>
         }
         @case (ValueType.BINARY) {
-            <a class="form-value type-binary" [href]="value.link" target="_blank">{{ value.fileName }}</a>
+            <a class="form-value type-binary" [href]="value.link" (click)="handleLinkClick($event)">{{ value.fileName }}</a>
         }
     }
 </ng-template>

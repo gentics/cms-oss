@@ -42,12 +42,6 @@ $item-list-min-height: 63px;
     flex-direction: row;
     gap: 0.5rem;
     align-items: center;
-
-    language-context-selector {
-        @media screen and (max-width: $small-screen) {
-            max-width: 100px;
-        }
-    }
 }
 
 gtx-file-picker {

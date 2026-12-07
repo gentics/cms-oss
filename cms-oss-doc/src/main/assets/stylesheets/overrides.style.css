@@ -401,7 +401,7 @@ span.nav-link {
 	transition: max-height 0.3s ease;
 }
 
-/* Infoportal uses 500px; the guides nested inside "Components Documentation" need any height */
+/* Infoportal uses 500px; the guide sections of "Gentics CMS" need any height */
 .nav-item.is-expanded > .nav-submenu {
 	max-height: none;
 }

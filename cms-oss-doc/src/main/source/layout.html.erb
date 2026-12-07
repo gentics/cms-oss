@@ -65,99 +65,184 @@
   <aside class="side-nav" id="main-nav">
     <div class="side-nav-overlay"></div>
     <nav class="side-nav-content" aria-label="Main-Navigation">
-      <%# Menu of the Gentics Infoportal (https://www.gentics.com/cmp8/components/components), with the
-          guides of this documentation as submenu of "Components Documentation" %>
+      <%# Menu of the Gentics guides (https://www.gentics.com/guides/latest/andp/), with this documentation as
+          first and Gentics Mesh as second top-level item %>
       <ul class="nav-list">
-        <li class="nav-item expandable is-expanded">
-          <button type="button" class="nav-link"><span class="nav-text">Gentics Content Management Platform 8.x</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+        <li class="nav-item is-expanded">
+          <a class="nav-link" href="index.html">Gentics CMS</a>
           <ul class="nav-submenu">
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/overview/overview">Overview</a></li>
-            <li class="nav-item is-expanded">
-              <a class="nav-link" href="https://www.gentics.com/cmp8/components/components">Components Documentation</a>
-              <ul class="nav-submenu">
-                <li class="nav-item expandable is-expanded">
-                  <button type="button" class="nav-link"><span class="nav-text">Gentics CMS</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
-                  <ul class="nav-submenu">
+            <% all_guides.each do |section, guides| %>
+              <li class="nav-item expandable">
+                <button type="button" class="nav-link"><span class="nav-text"><%= section %></span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+                <ul class="nav-submenu">
+                  <% guides.each do |guide| %>
                     <li class="nav-item">
-                      <a class="nav-link" href="index.html">Overview</a>
+                      <% if guide["ext-url"] %>
+                        <a class="nav-link" href="<%= guide["ext-url"] %>"><%= guide["title"] %></a>
+                      <% elsif guide_exists?(guide) %>
+                        <a class="nav-link" href="<%= guide["url"] %>.html"><%= guide["title"] %></a>
+                      <% else %>
+                        <span class="nav-link"><%= guide["title"] %></span>
+                      <% end %>
                     </li>
-                    <% all_guides.each do |section, guides| %>
-                      <li class="nav-item expandable">
-                        <button type="button" class="nav-link"><span class="nav-text"><%= section %></span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
-                        <ul class="nav-submenu">
-                          <% guides.each do |guide| %>
-                            <li class="nav-item">
-                              <% if guide["ext-url"] %>
-                                <a class="nav-link" href="<%= guide["ext-url"] %>"><%= guide["title"] %></a>
-                              <% elsif guide_exists?(guide) %>
-                                <a class="nav-link" href="<%= guide["url"] %>.html"><%= guide["title"] %></a>
-                              <% else %>
-                                <span class="nav-link"><%= guide["title"] %></span>
-                              <% end %>
-                            </li>
-                          <% end %>
-                        </ul>
-                      </li>
-                    <% end %>
+                  <% end %>
+                </ul>
+              </li>
+            <% end %>
+          </ul>
+        </li>
+        <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/mesh/docs/">Gentics Mesh</a></li>
+        <li class="nav-item">
+          <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/index.html">Acta Nova Dialog Portal</a>
+          <ul class="nav-submenu">
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/index.html">Overview</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/what-is-andp.html">What is the Acta Nova Dialog Portal?</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/architecture.html">Architecture</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/concepts.html">Concepts and glossary</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/dialog-lifecycle.html">Lifecycle of a dialog</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/integration.html">Back-office / front-office integration</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/components.html">Front-office components</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/overview/documentation-map.html">Documentation map</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/configuration/index.html">Configuration</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/configuration/forms-config.html">Configuration for Forms</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/configuration/plugin-config.html">Configuration for Portal</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/customizing/index.html">Customizing</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/customizing/microapp-custom-styling.html">Custom Styling</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/customizing/andp-custom-element-options.html">FormGrid</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/customizing/microappsdk.html">MicroAppSDK</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/howto/index.html">HowTo</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/howto/translations.html">Translations</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/index.html">Mesh Plugin Configuration</a>
+              <ul class="nav-submenu">
+                <li class="nav-item">
+                  <a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/app/index.html">Native App</a>
+                  <ul class="nav-submenu">
+                    <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/app/keycloack-biometrics-config.html">App Biometric &amp; Keycloak Config</a></li>
                   </ul>
                 </li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/clean-up-handler-endpoints.html">Clean-Up Handler</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/plugin-config.html">Configuration &amp; Settings of the Acta Nova Mesh Plugin</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/dynamic-rolls.html">Dynamic Roles</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/email-configuration.html">Email Configuration</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/mesh-plugin-configuration/file-upload-configuration.html">File Upload Configuration</a></li>
               </ul>
             </li>
-            <li class="nav-item expandable">
-              <button type="button" class="nav-link"><span class="nav-text">Operations</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
-              <ul class="nav-submenu">
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/docker/overview">Docker</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/kubernetes/overview">Kubernetes</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp8/operations/linux/overview">Linux</a></li>
-              </ul>
-            </li>
-            <li class="nav-item"><a class="nav-link" href="https://manual.gentics.com">Manual</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/cmp/changelog">Changelog</a></li>
           </ul>
         </li>
-        <li class="nav-item expandable">
-          <button type="button" class="nav-link"><span class="nav-text">Acta Nova Dialog Portal</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+        <li class="nav-item">
+          <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/index.html">Gentics Portal | java</a>
           <ul class="nav-submenu">
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/andp/changelog/">Changelog</a></li>
-            <li class="nav-item expandable">
-              <button type="button" class="nav-link"><span class="nav-text">Information</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/index.html">Development</a>
               <ul class="nav-submenu">
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/business-partner-services/business-partner-services">Business Partner Services</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/case-worker-portal/case-worker-portal">Case Worker Portal</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/features/features">Features</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/mt/multi-tenancy">GDPSC Multi Tenancy</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/messages/messages">Messages</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/native-apps/native-apps">Native Apps</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/information/out-of-the-box-design/out-of-the-box-design">Out-of-the-box Design</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/api-endpoints.html">API endpoints</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/caching.html">Caching</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/configuration.html">Configuration</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/custom-implementations.html">Custom implementations</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/helpers.html">Handlebars helpers</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/handlebars-templates.html">Handlebars templates</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/mesh-client.html">Mesh REST Client</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/development/nice-urls.html">Nice URLs</a></li>
               </ul>
             </li>
-            <li class="nav-item expandable">
-              <button type="button" class="nav-link"><span class="nav-text">Versions</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/index.html">Features</a>
               <ul class="nav-submenu">
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/versions/lifecycle/lifecycle">Lifecycle</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/versions/roadmap/roadmap">Roadmap</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/authentication.html">Authentication</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/custom-redirects.html">Custom redirects</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/data-provider.html">Data provider</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/delivering-content.html">Delivering content</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/error-handling.html">Error handling</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/form-generator.html">Form Generator</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/gentics-image-store.html">Gentics Image Store</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/mesh-plugins.html">Mesh plugins</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/monitoring.html">Monitoring</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/openapi.html">OpenAPI</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/search.html">Search handler</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/features/sitemaps.html">Sitemaps</a></li>
               </ul>
             </li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/andp/sbom/8.6/dependency-report.html">Dependency Report</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/andp/">Documentation</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/acta-nova-dialog-portal/cockpit/sachbearbeiter-cockpit">Sachbearbeiter Cockpit</a></li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/setup/index.html">Setup</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/setup/new-project.html">New project</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/setup/startup.html">Portal startup</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/setup/requirements-toolconfiguration.html">Requirements / tool configuration</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-java/setup/run-the-demo.html">Run the demo</a></li>
+              </ul>
+            </li>
           </ul>
         </li>
-        <li class="nav-item expandable">
-          <button type="button" class="nav-link"><span class="nav-text">Standalone Products</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+        <li class="nav-item">
+          <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/index.html">Gentics Portal | php</a>
           <ul class="nav-submenu">
-            <li class="nav-item"><a class="nav-link" href="https://www.alohaeditor.org/">Aloha Editor</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/mesh/docs/">Gentics Mesh</a></li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/setup/index.html">Setup</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/setup/requirements-toolconfiguration.html">Requirements / tool configuration</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/setup/new-cmp-project.html">New CMP Project</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/index.html">Features</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/authentication.html">Authentication</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/custom-redirects.html">Custom redirects</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/error-handling.html">Error handling</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/form-generator.html">Form Generator</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/helpers.html">Helpers</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/likes-and-comments.html">Likes &amp; comments</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/graphql.html">Mesh Requests</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/openapi.html">OpenAPI</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/search.html">Search</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/features/sitemaps.html">Sitemaps</a></li>
+              </ul>
+            </li>
+            <li class="nav-item">
+              <a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/index.html">Development</a>
+              <ul class="nav-submenu">
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/caching.html">Caching</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/localization.html">Localization</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/nice-urls.html">Nice URLs</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/remote-debugging.html">Remote debugging</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/routes.html">Routes</a></li>
+                <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/portal-php/development/views.html">Views</a></li>
+              </ul>
+            </li>
           </ul>
         </li>
-        <li class="nav-item expandable">
-          <button type="button" class="nav-link"><span class="nav-text">Previous Products</span><span class="nav-caret" aria-hidden="true">&#8250;</span></button>
+        <li class="nav-item">
+          <a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/index.html">Mesh Commercial Plugins</a>
           <ul class="nav-submenu">
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/.Node/changelog/">Gentics .Node</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://github.com/gtxcontentconnector/contentconnector/wiki">Gentics Content.Connector</a></li>
-            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/mesh/docs-history/2.1/docs/">Gentics Mesh 2.x</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/comment-plugin/index.html">Mesh Comment Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/export-plugin/index.html">Mesh Export Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/favorite-plugin/index.html">Mesh Favorite Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/forms-plugin/index.html">Mesh Forms Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/gcms-plugin/index.html">Mesh GCMS Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/keycloak-plugin/index.html">Mesh Keycloak Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/like-plugin/index.html">Mesh Like Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/mustread-plugin/index.html">Mesh Mustread Plugin</a></li>
+            <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/plugins/search-plugin/index.html">Mesh Search Plugin</a></li>
           </ul>
         </li>
+        <li class="nav-item"><a class="nav-link" href="https://www.gentics.com/guides/latest/api-docs/index.html">Open API Specifications</a></li>
       </ul>
     </nav>
   </aside>
@@ -169,24 +254,18 @@
           <li class="breadcrumb-item">
             <a href="https://www.gentics.com/infoportal" class="breadcrumb-link">Infoportal</a>
           </li>
-          <%# Path of the side navigation: Gentics Content Management Platform 8.x > Components Documentation > Gentics CMS %>
-          <li class="breadcrumb-item">
-            <span>Gentics Content Management Platform 8.x</span>
-          </li>
-          <li class="breadcrumb-item">
-            <a href="https://www.gentics.com/cmp8/components/components" class="breadcrumb-link">Components Documentation</a>
-          </li>
+          <%# Path of the side navigation: Gentics CMS > section > guide %>
+          <% if yield(:page_title).length != 0 %>
           <li class="breadcrumb-item">
             <a href="index.html" class="breadcrumb-link">Gentics CMS</a>
           </li>
-          <% if yield(:page_title).length != 0 %>
           <%# The section of the current guide is inserted here by the side navigation script %>
           <li class="breadcrumb-item" id="breadcrumb-page">
             <a href="" class="breadcrumb-link"><%= page_title %></a>
           </li>
           <% else %>
           <li class="breadcrumb-item active" aria-current="page">
-            <span class="breadcrumb-current">Overview</span>
+            <span class="breadcrumb-current">Gentics CMS</span>
           </li>
           <% end %>
         </ol>
@@ -320,8 +399,8 @@
       });
 
       // Links with data-nav-section (start page "Contents") open that guide section in the side nav
-      var docsOverviewLink = nav.querySelector('a.nav-link[href="index.html"]');
-      var docsMenu = docsOverviewLink ? docsOverviewLink.parentNode.parentNode : null;
+      var docsLink = nav.querySelector('a.nav-link[href="index.html"]');
+      var docsMenu = docsLink ? docsLink.parentNode.querySelector('.nav-submenu') : null;
       var sectionLinks = document.querySelectorAll('a.nav-section-link[data-nav-section]');
       for (var s = 0; s < sectionLinks.length; s++) {
         sectionLinks[s].addEventListener('click', function(event) {

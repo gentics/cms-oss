@@ -838,7 +838,7 @@ export const saveForm = async (
   };
 
   if (!apiResponse.success) {
-    if (uiState.loading != false) {
+    if (uiState.loading != false && (global as any).submitRunning !== true) {
       uiState.loading = false;
       updateState(StatesToUpdateEnum.ALL);
     }
@@ -1133,8 +1133,14 @@ export const handleSubmitForm = async (
     return;
   }
 
+  // ignore further submit clicks while a submit is still being processed
+  if ((global as any).submitRunning === true) {
+    return;
+  }
+
   const afterValidation = async (valid?: boolean) => {
     if (!valid) {
+      endSubmitRunning(uiState, updateState);
       uiState.loading = false;
       updateState(StatesToUpdateEnum.UIState);
       setTimeout(function () {
@@ -1176,23 +1182,50 @@ export const handleSubmitForm = async (
       return;
     }
 
+    // a pending (debounced) updateOnChange validation must not run in parallel to the submit
+    cancelUpdateOnChange();
     formState.data.hasValidationErrors = false;
 
     uiState.loading = true;
     updateState(StatesToUpdateEnum.ALL);
 
-    
-    await validationUtils.loadValidationWithHooks(
-      restService,
-      formState,
-      uiState,
-      updateState,
-      afterValidation,
-      undefined,
-      isMock,
-    );
+    // set the lock only right before the async work: nothing awaited since the check above,
+    // and code that throws before this point cannot leave the lock set
+    (global as any).submitRunning = true;
+    try {
+      await validationUtils.loadValidationWithHooks(
+        restService,
+        formState,
+        uiState,
+        updateState,
+        afterValidation,
+        undefined,
+        isMock,
+      );
+    } catch (e) {
+      endSubmitRunning(uiState, updateState);
+      throw e;
+    }
   } else {
+    cancelUpdateOnChange();
+    (global as any).submitRunning = true;
     afterValidation(true);
+  }
+};
+
+/**
+ * Ends the submit lock. A loading overlay that was kept open for the submit is released;
+ * any other overlay (e.g. an error overlay) stays visible.
+ */
+const endSubmitRunning = (
+  uiState: UIState,
+  updateState: (state: StatesToUpdateEnum) => void,
+) => {
+  (global as any).submitRunning = false;
+  if (uiState.overlayState?.overlayType === OverlayTypeEnum.FULL_SCREEN_LOADING) {
+    utils.endANRequest(uiState, updateState);
+  } else {
+    (global as any).anRequestRunning = false;
   }
 };
 
@@ -1203,7 +1236,7 @@ export const submitForm = async (
   restService: RestService,
   afterSuccSubmit?: () => void,
 ) => {
-  const dataToSend: FormData = utils.prepareDataForSave(formState, true);
+  let dataToSend: FormData;
   const handleSuccess = (res: ApiResponse) => {
     CaptchaService.reset();
     formState.submitted = true;
@@ -1296,27 +1329,33 @@ export const submitForm = async (
       return;
     }
   };
-  await hookUtils.preSubmitForm(
-    formState.formid,
-    dataToSend,
-    formState,
-    uiState,
-    updateState,
-    restService,
-  );
-  utils.startANRequest(() =>
-    overlayUtils.setOverlay(
-      uiState,
+  let apiResponse: ApiResponse;
+  try {
+    dataToSend = utils.prepareDataForSave(formState, true);
+    await hookUtils.preSubmitForm(
+      formState.formid,
+      dataToSend,
       formState,
-      OverlayTypeEnum.FULL_SCREEN_LOADING,
+      uiState,
       updateState,
-      { loadingText: IOverlayFullScreenTextEnum.Submit },
-    ),
-  );
-  const apiResponse: ApiResponse = await restService.submitRequest(
-    dataToSend,
-    formState,
-  );
+      restService,
+    );
+    utils.startANRequest(() =>
+      overlayUtils.setOverlay(
+        uiState,
+        formState,
+        OverlayTypeEnum.FULL_SCREEN_LOADING,
+        updateState,
+        { loadingText: IOverlayFullScreenTextEnum.Submit },
+      ),
+    );
+    apiResponse = await restService.submitRequest(
+      dataToSend,
+      formState,
+    );
+  } finally {
+    (global as any).submitRunning = false;
+  }
   utils.endANRequest(uiState, updateState);
   if (!apiResponse.success) {
     handleError(apiResponse);

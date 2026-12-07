@@ -188,6 +188,13 @@ public interface NodePreferences {
 	void setPropertyMap(String name, Map<String, String> map) throws NodeException;
 
 	/**
+	 * Set the given object (e.g. a List or Map) as property
+	 * @param name name of the property (may be a path)
+	 * @param value property value
+	 */
+	void setPropertyObject(String name, Object value);
+
+	/**
 	 * Get the property with this name as object, depending on the original
 	 * type. This supports Strings (for single properties), Lists (for
 	 * properties that are arrays) and Maps (for associative arrays) and

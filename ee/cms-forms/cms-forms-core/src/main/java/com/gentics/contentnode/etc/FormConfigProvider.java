@@ -1,6 +1,7 @@
 package com.gentics.contentnode.etc;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import com.gentics.contentnode.rest.model.formtype.FormGenTranslations;
 import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationModel;
 import com.gentics.contentnode.rest.model.response.Message;
 import com.gentics.contentnode.rest.model.response.Message.Type;
+import com.gentics.contentnode.rest.resource.impl.FormResourceImpl;
 import com.gentics.contentnode.runtime.NodeConfigRuntimeConfiguration;
 import com.gentics.lib.log.NodeLogger;
 
@@ -52,6 +54,16 @@ public final class FormConfigProvider implements ConfigurationService {
 	 * Key ("formtype") of the stored global translations
 	 */
 	public static final String TRANSLATIONS_GLOBAL_KEY = "---";
+
+	/**
+	 * Configuration name of the custom tools
+	 */
+	public static final String CUSTOM_TOOLS_CONFIG_NAME = "custom_tools";
+
+	/**
+	 * ID of the automatically registered custom tool for form translations
+	 */
+	public static final int TRANSLATIONS_CUSTOM_TOOL_ID = 90501;
 
 	/**
 	 * Object Mapper
@@ -289,6 +301,10 @@ public final class FormConfigProvider implements ConfigurationService {
 			formGenTranslations = new FormGenTranslations();
 		}
 
+		// must be done after the form type configuration was read, because the availability of the feature depends on it
+		// TEMPORARY (nofix check, do not merge): fix disabled to verify that the tests fail without it
+		// ensureTranslationsCustomTool(preferences);
+
 		return messages;
 	}
 
@@ -388,5 +404,46 @@ public final class FormConfigProvider implements ConfigurationService {
 			logger.error("Error while checking formtype consistency", e);
 		}
 		return messages;
+	}
+
+	/**
+	 * Make sure that the custom tool for form translations is registered, if the feature {@link Feature#FORMS} is activated and licensed.
+	 * If a custom tool with key {@link FormResourceImpl#TRANSLATIONS_CUSTOM_TOOL_KEY} is already configured, the configuration is not changed.
+	 * @param preferences preferences
+	 */
+	protected void ensureTranslationsCustomTool(NodePreferences preferences) {
+		if (!preferences.isFeature(Feature.FORMS) || !Feature.FORMS.isAvailable()) {
+			return;
+		}
+
+		Object configuredTools = preferences.getPropertyObject(CUSTOM_TOOLS_CONFIG_NAME);
+		List<Object> customTools = new ArrayList<>();
+		if (configuredTools instanceof Collection) {
+			customTools.addAll((Collection<?>) configuredTools);
+		}
+
+		boolean alreadyConfigured = customTools.stream().filter(tool -> tool instanceof Map)
+				.map(tool -> ((Map<?, ?>) tool).get("key"))
+				.anyMatch(key -> key != null && StringUtils.equalsIgnoreCase(key.toString(), FormResourceImpl.TRANSLATIONS_CUSTOM_TOOL_KEY));
+		if (alreadyConfigured) {
+			return;
+		}
+
+		Map<String, Object> name = new HashMap<>();
+		name.put("de", "Formular-Übersetzungen");
+		name.put("en", "Form Translations");
+
+		Map<String, Object> translationsTool = new HashMap<>();
+		translationsTool.put("id", TRANSLATIONS_CUSTOM_TOOL_ID);
+		translationsTool.put("key", FormResourceImpl.TRANSLATIONS_CUSTOM_TOOL_KEY);
+		translationsTool.put("toolUrl", "/tools/form-translations/?sid=${SID}");
+		translationsTool.put("newtab", false);
+		translationsTool.put("iconUrl", "language");
+		translationsTool.put("name", name);
+
+		customTools.add(translationsTool);
+		preferences.setPropertyObject(CUSTOM_TOOLS_CONFIG_NAME, customTools);
+		logger.info(String.format("Registered custom tool '%s' (id %d) for feature %s",
+				FormResourceImpl.TRANSLATIONS_CUSTOM_TOOL_KEY, TRANSLATIONS_CUSTOM_TOOL_ID, Feature.FORMS.getName()));
 	}
 }

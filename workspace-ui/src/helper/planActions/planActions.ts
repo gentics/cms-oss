@@ -1,4 +1,4 @@
-import type { CmsObjectRef, Plan, PlanStatus, Publication, TransitionRequest, Workflow } from '@/services/apiService/genaix/types';
+import type { CmsObjectRef, MessageCreateBody, Plan, PlanStatus, Publication, TransitionRequest, Workflow } from '@/services/apiService/genaix/types';
 
 export type PlanAction = TransitionRequest['action'];
 
@@ -29,6 +29,19 @@ const WRITTEN: ReadonlySet<CmsObjectRef['operation']> = new Set(['created', 'upd
 /** The pages a plan wrote (`PlanState.cms_objects`): created, changed or published by it. */
 export function writtenPagesOf(cmsObjects: CmsObjectRef[]): CmsObjectRef[] {
     return cmsObjects.filter(({ type, operation }) => type === 'page' && WRITTEN.has(operation));
+}
+
+/**
+ * The publications of a plan's pages. Since rc.6 `publish` also covers the forms a plan created or changed, each with
+ * a publication of its own that goes online before the pages (03-genaix-api.md §4.2, "Forms"); those are not pages.
+ */
+export function pagePublicationsOf(publications: Publication[]): Publication[] {
+    return publications.filter(({ cms_ref: ref }) => ref.type === 'page');
+}
+
+/** The publications of the forms a plan created or changed (rc.6): published with the plan, before its pages. */
+export function formPublicationsOf(publications: Publication[]): Publication[] {
+    return publications.filter(({ cms_ref: ref }) => ref.type === 'form');
 }
 
 /** Whether the plan's status allows a gated transition, which is made on the review page. */
@@ -78,4 +91,13 @@ export function planPresence(plan: Plan, workflows: Workflow[] | undefined, publ
  */
 export function isFirstDraft(plan: Plan): boolean {
     return plan.status === 'drafting' && (plan.items ?? []).length === 0;
+}
+
+// The statuses a follow-up revises the plan in. `accepted` and `drafting` without an active run are left
+// by a failed or cancelled run: a plain message retries it (03-genaix-api.md §4).
+const REVISABLE: ReadonlySet<PlanStatus> = new Set<PlanStatus>(['proposed', 'done', 'released', 'published', 'review_requested']);
+
+/** The options that make the next message revise `plan` (rc.5), unless a run of it is active; else none. */
+export function reviseOptions(plan: Plan | undefined, isPlanRunActive: boolean): MessageCreateBody['options'] {
+    return plan && !isPlanRunActive && REVISABLE.has(plan.status) ? { mode: 'revise', plan_id: plan.id } : undefined;
 }

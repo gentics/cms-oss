@@ -152,20 +152,22 @@ export function ElementRenderer(props: IFormComponentBaseAttributes) {
       }else{
         value = obj?.formGridOptions?.value;
       }
+      // aggregates expect a list; without a value (e.g. empty data.properties on unmet preconditions) the component crashes
+      if (ElemTyp === ANAggregateElement && value == null) {
+        value = [];
+      }
 
       if ((schemaElem == null && !obj.formGridOptions?.type )|| !isVisible ) {
         return null;
       }
 
+      // aggregates/containers are rendered by their own component, which handles the summary mode itself
       if (
-        props.summary === SummaryOptions.ReadOnly ||
-        props.summary === SummaryOptions.SummaryText
+        (props.summary === SummaryOptions.ReadOnly ||
+          props.summary === SummaryOptions.SummaryText) &&
+        ElemTyp !== ANAggregateElement &&
+        ElemTyp !== CmsContainerElement
       ) {
-        if (ElemTyp === ANAggregateElement || ElemTyp === CmsContainerElement) {
-          //Aggregates/containers are not handled directly by ReadOnly/Summary Element, instead we use normal Aggregate/Container Component to initialize sub elements - old comment
-          return null;
-        }
-
         value = ElemTyp.getSummaryValue(
           formState,
           jsonpath,

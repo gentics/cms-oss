@@ -47,6 +47,22 @@ describe('PartRenderer', () => {
         expect(screen.getByText('Hero, text columns, form embed.')).toBeInTheDocument();
     });
 
+    it('shows a form as a form token, and says when it is an external one', () => {
+        const { container } = renderPart({
+            type: 'selectable_list',
+            label: 'Forms',
+            multi: false,
+            items: [
+                { id: '4410', label: 'Contact', ref: { type: 'form', id: '4410', node_id: 3, label: 'Contact form' } },
+                { id: '4412', label: 'Newsletter', ref: { type: 'form', id: '4412', node_id: 3, label: 'Newsletter sign-up', external: true } },
+            ],
+        });
+
+        expect(container.querySelectorAll('.lucide-clipboard-list')).toHaveLength(2);
+        expect(screen.getByTitle('Contact form')).toBeInTheDocument();
+        expect(screen.getByTitle('Newsletter sign-up · External')).toHaveTextContent('Newsletter sign-upExternal');
+    });
+
     it('renders a properties list as label and value, a reference as its token, and null as a dash', () => {
         renderPart({
             type: 'properties_list',
@@ -208,6 +224,12 @@ describe('PartRenderer', () => {
         renderPart({ type: 'file_ref', file_id: 'f-1', name: 'page-draft-9142.json' });
 
         expect(screen.getByRole('link', { name: /page-draft-9142\.json/ })).toHaveAttribute('href', '/rest/proxy/genaix/sessions/s-1/files/f-1/content');
+    });
+
+    it('shows a design revision by the UnknownPart rule, as its text (Design Studio not built yet)', () => {
+        renderPart({ type: 'design_revision', revision_id: 'r0004-7f3a', package: 'design-pkg', path: 'revisions/r0004-7f3a', status: 'verified', text: 'Revision r0004-7f3a, verified.' });
+
+        expect(screen.getByText('Revision r0004-7f3a, verified.')).toBeInTheDocument();
     });
 
     describe('a part type outside the registry (contract `UnknownPart`)', () => {

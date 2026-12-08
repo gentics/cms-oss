@@ -58,6 +58,21 @@
   }
 }
 
+/* The open-on-the-website button sits in the row's top right corner, beside its link. */
+.item {
+  position: relative;
+}
+
+.withOpen {
+  padding-right: 38px;
+}
+
+.open {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
 .name {
   overflow: hidden;
   font-weight: 500;
@@ -95,6 +110,19 @@
 
 .issues {
   color: var(--warning);
+}
+
+/* A form the plan publishes: a row without a link, so no hover (it opens nothing). */
+.static:hover {
+  background: none;
+}
+
+/* Why a form's publication failed. */
+.error {
+  display: block;
+  padding: 0 8px 4px;
+  color: var(--error);
+  font-size: var(--font-size-xs);
 }
 
 @media (max-width: 1180px) {

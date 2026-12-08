@@ -126,6 +126,22 @@ export async function logoutFromCms(): Promise<void> {
     await httpRequest<unknown>('/rest/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
 }
 
+/**
+ * The UI language of the CMS session, e.g. `de`: `GET /rest/i18n/get`. A new session starts with the
+ * language the user chose last in the CMS's own UI. An answer with a `responseInfo.responseCode` other
+ * than `OK`, or without a language, is thrown as an `HttpError`.
+ */
+export async function getCmsUiLanguage(): Promise<string> {
+    const url = '/rest/i18n/get';
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; code?: string }>(url, CMS_GET);
+
+    if (response.responseInfo?.responseCode !== 'OK' || !response.code) {
+        throw new HttpError(url, 200, response);
+    }
+
+    return response.code;
+}
+
 /** The Keycloak settings the CMS offers its UIs (`GET /rest/keycloak`, the `cms-keycloak` module). */
 export interface CmsKeycloakConfig {
     'auth-server-url': string;
@@ -182,20 +198,24 @@ export interface CmsNode {
     folderId: number;
     type?: 'node' | 'channel';
     inheritedFromName?: string;
+    /** The node's website, with its protocol, e.g. `https://www.example.com` (the CMS adds `http(s)://` to the host name). */
+    host?: string;
 }
 
 /** The CMS object types the composer's @-menu searches. */
-export const CMS_ITEM_TYPES = ['page', 'folder', 'image'] as const;
+export const CMS_ITEM_TYPES = ['page', 'folder', 'image', 'form'] as const;
 
 export type CmsItemType = typeof CMS_ITEM_TYPES[number];
 
-/** A page, folder or image listed by `searchCmsItems`, as far as the composer needs it. */
+/** A page, folder, image or form listed by `searchCmsItems`, as far as the composer needs it. */
 export interface CmsItem {
     id: number;
     name: string;
     type: CmsItemType;
     /** The folder path, e.g. `/Campaigns/`; not every type carries it. */
     path?: string;
+    /** A form's type, which says whether it is external (`listCmsExternalFormTypes`). */
+    formType?: string;
 }
 
 /** The nodes the current CMS user can see: `GET /rest/node`. */
@@ -224,6 +244,7 @@ const ELASTIC_WILDCARD_FIELDS: Record<CmsItemType, readonly string[]> = {
     page: ['niceUrl', 'filename', 'name.raw'],
     folder: ['name.raw'],
     image: ['filename', 'name.raw'],
+    form: ['name.raw'],
 };
 
 // The Elasticsearch query of the editor UI's search: `query` in name (weighted twice), path,
@@ -276,6 +297,10 @@ export async function searchCmsItems(
     query: string,
     { elastic = false, recursive = false, folderId = node.folderId, signal }: { elastic?: boolean; recursive?: boolean; folderId?: number; signal?: AbortSignal } = {},
 ): Promise<CmsItem[]> {
+    if (type === 'form') {
+        return searchCmsForms(node, query, { elastic, recursive, folderId, signal });
+    }
+
     if (elastic && query !== '') {
         try {
             return await elasticSearchCmsItems(node, type, query, signal);
@@ -309,6 +334,65 @@ export async function searchCmsItems(
     const { items } = await httpRequest<{ items?: CmsItem[] }>(`/rest/folder/getItems/${folderId}?${params}`, { ...CMS_GET, signal });
 
     return items ?? [];
+}
+
+/**
+ * The forms of `node`, as `searchCmsItems` lists the other types: `GET /rest/form` in `folderId` (the root folder by
+ * default; `recursive` for a query or on request), its query in `q`, or Elasticsearch where it is on. A `FormModel`
+ * carries no `type`, so every hit gets `form`. A node without the Forms feature answers `405`
+ * (`FeatureRequiredException`), which means it has no forms rather than that the search failed.
+ */
+async function searchCmsForms(
+    node: CmsNode,
+    query: string,
+    { elastic, recursive, folderId, signal }: { elastic: boolean; recursive: boolean; folderId: number; signal?: AbortSignal },
+): Promise<CmsItem[]> {
+    const asForms = (items: CmsItem[]) => items.map((item): CmsItem => ({ ...item, type: 'form' }));
+
+    if (elastic && query !== '') {
+        try {
+            return asForms(await elasticSearchCmsItems(node, 'form', query, signal));
+        } catch (error) {
+            if (signal?.aborted) {
+                throw error;
+            }
+
+            console.warn('Elasticsearch search failed, searching without it.', error);
+        }
+    }
+
+    const params = new URLSearchParams({ folderId: String(folderId), pageSize: String(CMS_SEARCH_MAX_ITEMS) });
+
+    if (query !== '') {
+        params.set('q', query);
+    }
+
+    if (query !== '' || recursive) {
+        params.set('recursive', 'true');
+    }
+
+    try {
+        const { items } = await httpRequest<{ items?: CmsItem[] }>(`/rest/form?${params}`, { ...CMS_GET, signal });
+
+        return asForms(items ?? []);
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 405) {
+            return [];
+        }
+
+        throw error;
+    }
+}
+
+/**
+ * The form types of the node `nodeId` that are external (`GET /rest/form/types?external=true`): a form of one of them
+ * was made in the CMS by an external system (`FormTypeConfigurationModel.external`, as the CMS MCP reads it).
+ */
+export async function listCmsExternalFormTypes(nodeId: number, signal?: AbortSignal): Promise<Set<string>> {
+    const params = new URLSearchParams({ nodeId: String(nodeId), external: 'true' });
+    const { items } = await httpRequest<{ items?: { type?: string }[] }>(`/rest/form/types?${params}`, { ...CMS_GET, signal });
+
+    return new Set((items ?? []).flatMap(({ type }) => (type ? [type] : [])));
 }
 
 /**
@@ -375,6 +459,8 @@ export interface CmsPage {
     language?: string;
     cdate: number;
     edate: number;
+    /** Where the page lies on the node's website, e.g. `/Content.Node/news/page.html`; filled whatever the CMS's features. */
+    publishPath?: string;
 }
 
 /** The page `id`, in `nodeId` if given: `GET /rest/page/load/{id}`, read only (no `update`, so it is not locked). */
@@ -383,6 +469,66 @@ export async function loadCmsPage(id: number, nodeId?: number, signal?: AbortSig
     const { page } = await httpRequest<{ page: CmsPage }>(`/rest/page/load/${id}${params}`, { ...CMS_GET, signal });
 
     return page;
+}
+
+/**
+ * A part's value of a tag, as `GET /rest/page/load` lists it, as far as a direct edit needs it. `id` is the
+ * id of the stored value, the one an editable in the preview carries (`GENTICS_EDITABLE_<id>`); `type` is
+ * e.g. `STRING`, `RICHTEXT`, `PAGE` or `IMAGE`.
+ */
+export interface CmsProperty {
+    id?: number;
+    type: string;
+    stringValue?: string;
+    pageId?: number;
+    imageId?: number;
+    nodeId?: number;
+}
+
+/** A tag of a page with its parts' values (`properties`, by part keyword). */
+export interface CmsTag {
+    id: number;
+    name: string;
+    constructId?: number;
+    active?: boolean;
+    properties?: Record<string, CmsProperty>;
+}
+
+// Throws a CMS answer whose `responseInfo.responseCode` is not `OK` as an `HttpError`, which `errorMessageKey`
+// names by that code (`errors.cms.LOCKED`, …).
+function checkCmsResponse(url: string, response: { responseInfo?: { responseCode?: string } }) {
+    if (response.responseInfo?.responseCode !== 'OK') {
+        throw new HttpError(url, 200, response);
+    }
+}
+
+/** The tags of the page `id`, by name, in `nodeId` if given: `GET /rest/page/load/{id}`, read only. */
+export async function loadCmsPageTags(id: number, nodeId?: number, signal?: AbortSignal): Promise<Record<string, CmsTag>> {
+    const params = nodeId === undefined ? '' : `?${new URLSearchParams({ nodeId: String(nodeId) })}`;
+    const url = `/rest/page/load/${id}${params}`;
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; page?: { tags?: Record<string, CmsTag> } }>(url, { ...CMS_GET, signal });
+
+    checkCmsResponse(url, response);
+
+    return response.page?.tags ?? {};
+}
+
+/**
+ * Saves one tag of the page `id`: `POST /rest/page/save/{id}` with only that tag and `unlock: true`. The CMS
+ * locks the page for the save itself and needs the `edit` permission; it changes only the tags sent, and in
+ * them only the parts sent. A tag without `active` would be switched on, so `tag` carries the one it was
+ * loaded with. The CMS keeps a new version of the page.
+ */
+export async function saveCmsPageTag(id: number, tag: CmsTag): Promise<void> {
+    const url = `/rest/page/save/${id}`;
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string } }>(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page: { tags: { [tag.name]: tag } }, unlock: true }),
+    });
+
+    checkCmsResponse(url, response);
 }
 
 /**

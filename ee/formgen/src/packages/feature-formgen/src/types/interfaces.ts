@@ -314,6 +314,9 @@ export interface UIState {
     } | null;
     isDialogFormOpen?: boolean;
     scrollReference?: string;
+    // pending file uploads of the main form, kept by reference (the JSON snapshot loses File objects).
+    // Normally only filled with formSettings.disableSave: otherwise every upload is saved right away and fileUploads is emptied.
+    mainFileUploads?: FormState['fileUploads'];
   };
   overlayState: OverlayState;
   loadingText?: string;
@@ -359,11 +362,35 @@ export interface FormState {
   // Optional redirect target shown as a button on the SuccessScreen.
   // Keyed by language code (e.g. { "de": "http://..." }).
   successUrl?: { [language: string]: string };
+  // Allowed `returnUrl` query parameter of the page (web only); after submit the user is redirected there,
+  // it takes precedence over successUrl.
+  returnUrl?: string;
   formgenSettings?: FormgenSettings;
+  // Form-level settings from the load response (formSettings).
+  formSettings?: FormSettings;
+  // IDs of deleted aggregate rows: ActaNova only learns about them with the submit, so they are
+  // sent with refreshForm to keep them out of the refreshed aggregate.
+  deletedAggregateRowIds?: string[];
 }
 
 export interface FormgenSettings {
   maxFileSizeToPreviewMB?: number;
+  [key: string]: any;
+}
+
+/**
+ * Form-level settings delivered by the load response as `formSettings`.
+ * @property disableSave Only `true` disables intermediate saving: no autosave, no save button in the leave dialog,
+ *   the detail info button shows the leave dialog instead of saving,
+ *   and uploaded files are kept in fileUploads and only sent with the submit.
+ * @property returnUrlEnabled Only `true` allows the `returnUrl` query parameter (redirect after submit).
+ * @property returnUrlOrigins Origins allowed for `returnUrl`: protocol, host and optional port
+ *   (e.g. `https://app.example.com`), compared case-insensitive. Entries without protocol never match.
+ */
+export interface FormSettings {
+  disableSave?: boolean;
+  returnUrlEnabled?: boolean;
+  returnUrlOrigins?: string[];
   [key: string]: any;
 }
 
@@ -638,6 +665,8 @@ export interface ISchemaFieldProperties {
   searchReferenceValueMinLength?: number;
   updateOnChange?: boolean;
   precision?: number;
+  /** Number properties: show the thousands separator. Sent by Acta Nova from DialogPortal 13 on; missing means true. */
+  useThousandsSeparator?: boolean;
   name?: string;
   validation?: IValidation;
   mandatory?: boolean;

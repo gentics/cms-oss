@@ -1,0 +1,1 @@
+The MCP server now works with branches: the tools for constructs, templates, datasources and the page preview take an optional branch, and new tools create, change and link templates, read and write the files of portal implementations and assign them to nodes, read a branch with a fingerprint of its changes, merge it, and keep or reset single objects of a merge conflict.

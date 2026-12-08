@@ -13,6 +13,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ConstructInfo;
 import com.gentics.contentnode.mcp.model.ListResult;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ListArgs;
 import com.gentics.contentnode.mcp.util.ListResponses;
 import com.gentics.contentnode.mcp.util.RestPermissions;
@@ -64,6 +65,8 @@ public class ListConstructsTool extends AbstractMcpTool {
 		properties.put(ARG_CHANGEABLE, schema("boolean", "Only constructs the acting user may change (true) or may "
 				+ "not change (false)."));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("list_constructs").title("List constructs")
 				.description("Lists the constructs (tag types) available, filtered by node or by the page they could "
 						+ "be inserted into. ALWAYS call this before creating a construct, to check that the keyword "
@@ -91,7 +94,7 @@ public class ListConstructsTool extends AbstractMcpTool {
 		ConstructResource resource = RestPermissions.guard(ConstructResource.class, new ConstructResourceImpl());
 		List<Construct> constructs = ListResponses.items(resource.list(new FilterParameterBean().setQuery(args.query()),
 				new SortParameterBean().setSort("keyword"), new PagingParameterBean(), constructFilter,
-				new PermsParameterBean(), new EmbedParameterBean().withEmbed("category")));
+				new PermsParameterBean(), new EmbedParameterBean().withEmbed("category"), Branches.param(arguments)));
 		return result(constructs, args);
 	}
 

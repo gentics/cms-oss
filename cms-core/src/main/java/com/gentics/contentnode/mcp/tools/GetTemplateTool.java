@@ -18,6 +18,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.model.TagInfo;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ListResponses;
 import com.gentics.contentnode.mcp.util.RestPermissions;
 import com.gentics.contentnode.rest.model.Folder;
@@ -89,6 +90,8 @@ public class GetTemplateTool extends AbstractMcpTool {
 				"Include the raw template markup. Large; only request it when you must inspect the markup.", "default",
 				false));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("get_template").title("Get template")
 				.description("Loads a template and the tags it defines, including which of those tags a page may fill "
 						+ "(editableInPage) and which are mandatory. Call this before building page content: it tells "
@@ -107,11 +110,11 @@ public class GetTemplateTool extends AbstractMcpTool {
 		boolean includeSource = booleanArg(arguments, ARG_INCLUDE_SOURCE, false);
 
 		TemplateResource templateResource = RestPermissions.guard(TemplateResource.class, new TemplateResourceImpl());
-		TemplateLoadResponse response = templateResource.get(Integer.toString(id), nodeId, false, true);
+		TemplateLoadResponse response = templateResource.get(Integer.toString(id), nodeId, false, true, Branches.param(arguments));
 		requireOk(response, "The template %d could not be loaded".formatted(id));
 		Template template = response.getTemplate();
 		List<Folder> folders = ListResponses.items(templateResource.folders(Integer.toString(id),
-				new SortParameterBean(), new FilterParameterBean(), new PagingParameterBean()));
+				new SortParameterBean(), new FilterParameterBean(), new PagingParameterBean(), Branches.param(arguments)));
 
 		Map<Integer, String> keywords = template.getTemplateTags() != null
 				? TagInfo.constructKeywords(template.getTemplateTags().values())

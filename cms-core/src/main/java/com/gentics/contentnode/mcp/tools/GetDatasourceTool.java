@@ -16,6 +16,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.tools.ListDatasourcesTool.DatasourceInfo;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ListResponses;
 import com.gentics.contentnode.mcp.util.RestPermissions;
 import com.gentics.contentnode.mcp.util.Slice;
@@ -93,6 +94,8 @@ public class GetDatasourceTool extends AbstractMcpTool {
 		outputProperties.put("constructRefs", schema("array", "Constructs using the datasource.", "items",
 				ObjectRef.jsonSchema(null)));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("get_datasource").title("Get datasource")
 				.description("Loads one datasource with its entries, so you can see the option keys and values a "
 						+ "select part built on it will offer. Use it to check that a datasource actually contains the "
@@ -113,11 +116,11 @@ public class GetDatasourceTool extends AbstractMcpTool {
 
 		DatasourceResource resource = RestPermissions.guard(DatasourceResource.class, new DatasourceResourceImpl());
 		String datasourceId = Integer.toString(id);
-		DatasourceLoadResponse response = resource.get(datasourceId);
+		DatasourceLoadResponse response = resource.get(datasourceId, Branches.param(arguments));
 		requireOk(response, "Datasource %d could not be loaded".formatted(id));
-		List<DatasourceEntryModel> entries = ListResponses.items(resource.listEntries(datasourceId));
+		List<DatasourceEntryModel> entries = ListResponses.items(resource.listEntries(datasourceId, Branches.param(arguments)));
 		List<Construct> constructs = ListResponses.items(resource.constructs(datasourceId, new SortParameterBean(),
-				new FilterParameterBean(), new PagingParameterBean(), new EmbedParameterBean()));
+				new FilterParameterBean(), new PagingParameterBean(), new EmbedParameterBean(), Branches.param(arguments)));
 
 		return result(DatasourceInfo.of(response.getDatasource(), null), entries, constructs, includeEntries,
 				Slice.of(from, size, entries.size()));

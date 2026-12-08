@@ -24,6 +24,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ConstructInfo;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ChangedFields;
 import com.gentics.contentnode.mcp.util.Constructs;
 import com.gentics.contentnode.mcp.util.PartSpecs;
@@ -176,6 +177,8 @@ public class UpdateConstructTool extends AbstractMcpTool {
 				"Optional client-supplied key for correlating retries. Logged only, calls are not de-duplicated.",
 				"maxLength", Writes.MAX_IDEMPOTENCY_KEY_LENGTH));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name(NAME).title("Update construct")
 				.description("Changes an existing construct. The CMS replaces the whole part list on update, so this "
 						+ "tool reads the construct first and merges your changes over it: supply only what you want "
@@ -198,7 +201,7 @@ public class UpdateConstructTool extends AbstractMcpTool {
 		Writes.logIdempotencyKey(NAME, id, arguments);
 
 		ConstructResource resource = RestPermissions.guard(ConstructResource.class, new ConstructResourceImpl());
-		ConstructLoadResponse loaded = resource.get(Integer.toString(id), new EmbedParameterBean());
+		ConstructLoadResponse loaded = resource.get(Integer.toString(id), new EmbedParameterBean(), Branches.param(arguments));
 		requireOk(loaded, "Construct %d could not be loaded".formatted(id));
 		Construct before = loaded.getConstruct();
 		ChangedFields.Snapshot<ConstructInfo> snapshot = CHANGED_FIELDS.snapshot(ConstructInfo.of(before));
@@ -222,11 +225,11 @@ public class UpdateConstructTool extends AbstractMcpTool {
 		Merge merge = merge(before.getParts(), request.source(), request.parts());
 		Construct changes = request.changes();
 		changes.setParts(merge.parts());
-		requireOk(resource.update(Integer.toString(id), changes, request.nodeIds()),
+		requireOk(resource.update(Integer.toString(id), changes, request.nodeIds(), Branches.param(arguments)),
 				"Construct %d was not updated".formatted(id));
 
 		ConstructLoadResponse reloaded = resource.get(Integer.toString(id),
-				new EmbedParameterBean().withEmbed("category"));
+				new EmbedParameterBean().withEmbed("category"), Branches.param(arguments));
 		requireOk(reloaded, "Construct %d could not be loaded".formatted(id));
 		ConstructInfo after = ConstructInfo.of(reloaded.getConstruct());
 		List<String> changedFields = new ArrayList<>(snapshot.diff(after));

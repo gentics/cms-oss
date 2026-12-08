@@ -831,3 +831,4 @@
 2026-08-06	CH-1750	NOP	SQL	INSERT INTO type (id, name, description, auto, javaclass) VALUES (45, 'Groovy', 'Execute Groovy Scripts', 0, 'com.gentics.contentnode.object.parttype.groovy.GroovyPartType'); ## Add new part type for executing Groovy scripts
 2026-10-30	CH-1753	PK	SQL	DELETE FROM perm WHERE o_type = 142; ## Remove the permissions of the removed license management (permission type licensing)
 2026-11-06  CH-1752 NOP SQL INSERT INTO nodesetup (name, intvalue) VALUES ('job:fixmigratedadminemailtemplate', 10000); ## add job to migrate forms
+2026-12-06	CH-1777	PK	SQL	UPDATE perm SET perm = CONCAT(SUBSTR(perm, 1, 2), '11', SUBSTR(perm, 5)) WHERE usergroup_id = 2 AND o_type = 12000; ## Grant permissions to read and modify private files of devtool packages (bits 2 and 3) to node super admin

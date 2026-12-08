@@ -138,6 +138,8 @@ export enum GcmsPermission {
     VIEW_FORM = 'viewform',
     FORM_REPORTS = 'formreport',
     MODIFY_CONTENT = 'modifycontent',
+    READ_PRIVATE_FILES = 'readprivatefiles',
+    UPDATE_PRIVATE_FILES = 'updateprivatefiles',
 }
 
 export const INVERSE_GCMS_PERMISSIONS = Object.entries(GcmsPermission)

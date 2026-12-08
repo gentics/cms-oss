@@ -272,7 +272,17 @@ public enum PermType {
 	/**
 	 * Permission to modify the content for a content container
 	 */
-	modifycontent(11)
+	modifycontent(11),
+
+	/**
+	 * Permission to list and load the files-private files of devtool packages
+	 */
+	readprivatefiles(2),
+
+	/**
+	 * Permission to upload and delete the files-private files of devtool packages
+	 */
+	updateprivatefiles(3)
 	;
 	private int bit;
 

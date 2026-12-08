@@ -725,6 +725,14 @@ export const ICON_DEFINITIONS: Record<GtxIcon, IconDefinition> = {
         matIconPrimary: 'calendar_today',
         matIconSecondary: 'loop',
     },
+    [PERM_PREFIX + GcmsPermission.READ_PRIVATE_FILES]: {
+        matIconPrimary: 'lock',
+        matIconSecondary: 'remove_red_eye',
+    },
+    [PERM_PREFIX + GcmsPermission.UPDATE_PRIVATE_FILES]: {
+        matIconPrimary: 'lock',
+        matIconSecondary: 'loop',
+    },
 
     unspecified: {
         matIconPrimary: 'crop_square',

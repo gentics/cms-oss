@@ -47,6 +47,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * If the request also contains the cookie {@link RenderUtils#PORTAL_PREVIEW_BRANCH_COOKIE} (set when the preview is rendered in a branch),
  * the global ID of the branch is added to the proxied request as parameter {@link RenderUtils#CMS_BRANCH_PARAMETER}, if the user is allowed to view the branch.
  * A parameter {@link RenderUtils#CMS_BRANCH_PARAMETER} contained in the request is never proxied.
+ * Since the same URL returns the file of the branch or of the default branch (depending on the branch cookie), conditional request headers are not proxied
+ * and the proxied response is sent with "Cache-Control: no-store" (instead of the caching headers of the portal), so that the browser never uses a cached file
+ * of the other branch.
  * Otherwise, the response is
  * <ul>
  * <li>"401 Unauthorized", if the cookie is set, but the request does not contain a valid session</li>
@@ -66,13 +69,13 @@ public class PortalStaticFileServlet extends HttpServlet {
 	 * Lowercase names of request headers, which will not be forwarded to the portal
 	 */
 	protected final static List<String> IGNORED_REQUEST_HEADERS = List.of("host", "cookie", "content-length", "connection", "keep-alive",
-			"transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization");
+			"transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "if-modified-since", "if-none-match");
 
 	/**
 	 * Lowercase names of response headers, which will not be forwarded from the portal
 	 */
 	protected final static List<String> IGNORED_RESPONSE_HEADERS = List.of("set-cookie", "content-length", "connection", "keep-alive",
-			"transfer-encoding", "upgrade", "trailer");
+			"transfer-encoding", "upgrade", "trailer", "cache-control", "expires");
 
 	/**
 	 * Information about the portal, requests are proxied to
@@ -158,6 +161,8 @@ public class PortalStaticFileServlet extends HttpServlet {
 				}
 				response.addHeader(header.getName(), header.getValue());
 			}
+			// the same URL returns different files with and without branch, so the browser must not store the response
+			response.setHeader("Cache-Control", "no-store");
 
 			HttpEntity entity = portalResponse.getEntity();
 			if (entity != null) {

@@ -311,6 +311,9 @@ When the preview is rendered by a portal in a branch (@/rest/page/render/content
 by a portal without branch, the cookie is deleted. Requests to static files (@/static/...@) and requests through @/rest/node/{id}/preview/proxy/...@
 are then proxied to the portal with the query parameter @cmsBranch@ containing the global ID of the branch. This requires the permission to view the branch
 (otherwise the response is "403 Forbidden"; for an unknown branch "404 Not Found"). A parameter @cmsBranch@ contained in the request itself is never proxied.
+Since the same URL returns the file of the branch or of the default branch, these responses are sent with @Cache-Control: no-store@ (instead of the
+caching headers of the portal) and conditional request headers (@If-Modified-Since@, @If-None-Match@) are not proxied, so that the browser never uses a cached
+file of the other branch.
 Portals do not evaluate the parameter yet.
 
 h3. Deleting

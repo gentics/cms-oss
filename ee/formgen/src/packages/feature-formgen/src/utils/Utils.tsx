@@ -800,6 +800,19 @@ export function getBooleanStoredValue(formgridOptions?: IFormGridOptions): strin
   return formgridOptions.storedValue;
 }
 
+/**
+ * Returns the display value of an expert search result cell.
+ * Acta Nova may send JSON booleans although the column is declared as "string",
+ * and React renders true/false as nothing, so booleans become form_Yes / form_No.
+ *
+ * @param {any} cell - The raw cell value from reportResult.content.
+ * @param {(key: string) => string} t - Translation function for localized text.
+ * @returns {any} The localized Yes/No text for booleans, otherwise the cell unchanged.
+ */
+export function formatCellValue(cell: any, t: (key: string) => string): any {
+  return typeof cell === 'boolean' ? t(cell ? 'form_Yes' : 'form_No') : cell;
+}
+
 export function removeValue(formState: FormState, jsonpath: string) {
   const elementState = getElementByJsonPath(formState.data, jsonpath);
   if (elementState != null) {

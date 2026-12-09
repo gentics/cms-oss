@@ -68,13 +68,12 @@ public class AlohaFeaturePluginsConfigurationTest {
 
 	private final static String[] DEFAULT_PLUGINS = new String[] { "gcn/gcn", "common/ui", "common/block",
 			"common/format", "common/autoparagraph", "common/highlighteditables", "common/list", "common/link",
-			"common/table", "common/paste", "common/contenthandler", "common/commands", "common/dom-to-xhtml",
-			"gcn/spellcheck" };
+			"common/table", "common/paste", "common/contenthandler", "common/commands", "common/dom-to-xhtml" };
 
 	private final static String[] DEFAULT_PLUGINS_LINK_CHECKER = new String[] { "gcn/gcn", "gcn/gcnlinkchecker",
 			"common/ui", "common/block", "common/format", "common/autoparagraph", "common/highlighteditables",
 			"common/list", "common/link", "common/table", "common/paste", "common/contenthandler", "common/commands",
-			"common/dom-to-xhtml", "gcn/spellcheck" };
+			"common/dom-to-xhtml" };
 
 	private final static String[] GLOBAL_PLUGINS = new String[] { "gcn/gcn", "project/specific", "extra/ribbon" };
 

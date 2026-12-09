@@ -111,6 +111,7 @@ const RendererScreen: React.FC<{
   detailUrl?: string;
   hasDetail?: boolean;
   pluginName: PluginNameEnum;
+  channelName?: string;
   isFormgridPreview?: boolean;
   previewFormData?: PreviewFormData;
   previewInformation?: PreviewInformation;
@@ -248,7 +249,7 @@ const RendererScreen: React.FC<{
     initialFullCulture = utils.getCorrectANCulture(props.language, props.features!);
   }
 
-  let restService = new RestService(props.endpoint, props.pluginName, props.apiToken, initialFullCulture, props.language);
+  let restService = new RestService(props.endpoint, props.pluginName, props.apiToken, initialFullCulture, props.language, props.channelName);
 
   // Verwende den ComponentType-Typ für FlowPage, um sicherzustellen, dass TypeScript den Typ korrekt erkennt
   const [flowPageReactClass, setFlowPageReactClass] = useState<string>('');
@@ -910,6 +911,10 @@ const RendererScreen: React.FC<{
       formState.successUrl = responseBody.successUrl;
       formState.formgenSettings = responseBody.formgenSettings;
       formState.formSettings = responseBody.formSettings;
+      if (Platform.OS === 'web') {
+        // only a returnUrl in the URL of this page counts, it is not stored anywhere else
+        formState.returnUrl = utils.getAllowedReturnUrl(window.location.search, formState.formSettings);
+      }
       uiState.lastPage = responseBody.uiSchema.pages.length;
       const missingFlowResponse2 = applyFormFlow(responseBody);
       if (missingFlowResponse2) return missingFlowResponse2;
@@ -1008,6 +1013,10 @@ const RendererScreen: React.FC<{
         formState.successUrl = responseBody!.successUrl;
         formState.captchaConfig = mapCaptchaConfig(responseBody!.captchaConfig);
         formState.formgenSettings = responseBody?.formgenSettings;
+        formState.formSettings = responseBody?.formSettings;
+        if (Platform.OS === 'web') {
+          formState.returnUrl = utils.getAllowedReturnUrl(window.location.search, formState.formSettings);
+        }
       }
     }
     if (formState?.form?.pages) {

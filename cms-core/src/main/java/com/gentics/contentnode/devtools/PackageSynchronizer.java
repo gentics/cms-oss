@@ -100,6 +100,13 @@ public abstract class PackageSynchronizer {
 	public final static String FILES_INTERNAL_DIR = "files-internal";
 
 	/**
+	 * Name of the subdirectory containing private files, which can be managed via REST API.
+	 * As opposed to {@link #FILES_DIR} and {@link #FILES_INTERNAL_DIR}, private files are not served statically,
+	 * but are only accessible via REST API (with permission checks)
+	 */
+	public final static String FILES_PRIVATE_DIR = "files-private";
+
+	/**
 	 * Name of the subdirectory containing the localized copies of localizable objects
 	 */
 	public final static String CHANNELS_DIR = "channels";

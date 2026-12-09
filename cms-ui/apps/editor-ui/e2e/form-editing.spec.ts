@@ -7,8 +7,10 @@ import {
 } from '@gentics/cms-models';
 import { cloneWithSymbols } from '@gentics/common';
 import {
+    clickModalAction,
     EntityImporter,
     EXT_FORM_ONE,
+    FORM_FOUR,
     FORM_ONE,
     FORM_THREE,
     FormImportData,
@@ -25,11 +27,13 @@ import {
     matchRequest,
     navigateToApp,
     NODE_MINIMAL,
+    pickSelectValue,
     TestSize,
     UserImportData,
 } from '@gentics/e2e-utils';
 import { expect, Locator, Page, test } from '@playwright/test';
 import {
+    activateEditable,
     editorAction,
     fgAddBlock,
     fgAddControl,
@@ -40,10 +44,13 @@ import {
     fgMoveElement,
     fgMoveElementToPage,
     fgSelectElementTab,
+    findAlohaComponent,
     findItem,
     findList,
     itemAction,
     selectNode,
+    selectTextIn,
+    setupHelperWindowFunctions,
 } from './helpers';
 
 test.describe('Form Editing', () => {
@@ -262,6 +269,74 @@ test.describe('Form Editing', () => {
                     [LANGUAGE_EN]: VALUE_TEXT,
                 },
             }]);
+        });
+    });
+
+    test('should be able to clear the selected email template of the user email element', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20463',
+        }],
+    }, async ({ page }) => {
+        const EDITING_FORM = IMPORTER.get(FORM_ONE);
+        const MAIL_TEMPLATE = 'useremail';
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        await test.step('Open Editor', async () => {
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await itemAction(item, 'edit');
+        });
+
+        const grid = page.locator('content-frame gtx-form-grid');
+        let mailTemplateSelect: Locator;
+
+        await test.step('Select the email template', async () => {
+            const el = await fgAddControl(grid, 'usermail');
+
+            await expect(el).toBeVisible();
+            await el.click();
+            await expect(el).toContainClass('is-selected');
+
+            const editSidebar = fgFindEditSidebar(grid);
+            await expect(editSidebar).toBeVisible();
+
+            const definitionTab = await fgSelectElementTab(editSidebar, 'definition');
+            mailTemplateSelect = definitionTab.locator('gtx-select[data-control="mailtemplate"]');
+
+            await pickSelectValue(mailTemplateSelect, MAIL_TEMPLATE);
+        });
+
+        await test.step('Save and validate the selected email template', async () => {
+            const req = await saveForm(page);
+            const props = Object.values(req.data.schema?.properties || {});
+            expect(props).toHaveLength(1);
+            expect((props[0].formGridOptions as Record<string, unknown>).mailtemplate).toEqual(MAIL_TEMPLATE);
+        });
+
+        await test.step('Clear the email template', async () => {
+            const clearButton = mailTemplateSelect.locator('[data-action="clear"]');
+            await expect(clearButton).toBeVisible();
+            await clearButton.click();
+        });
+
+        await test.step('Save and validate the cleared email template', async () => {
+            const req = await saveForm(page);
+            const props = Object.values(req.data.schema?.properties || {});
+            expect(props).toHaveLength(1);
+            expect((props[0].formGridOptions as Record<string, unknown>).mailtemplate).toBeNull();
         });
     });
 
@@ -521,6 +596,74 @@ test.describe('Form Editing', () => {
         });
     });
 
+    test('should not double encode links in rich-content text', async ({ page }) => {
+        const EDITING_FORM = IMPORTER.get(FORM_ONE);
+        const TEXT_CONTENT = 'Visit ';
+        const LINK_TEXT = 'our website';
+        const LINK_URL = 'https://example.com/path?foo=bar&baz=1';
+        const EXPECTED_TEMPLATE = '{{LINK|URL:https&col;//example.com/path?foo&equals;bar&amp;baz&equals;1|our website}}';
+
+        await setupHelperWindowFunctions(page);
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        await test.step('Open Editor', async () => {
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await itemAction(item, 'edit');
+        });
+
+        const grid = page.locator('content-frame gtx-form-grid');
+        const editSidebar = fgFindEditSidebar(grid);
+        let textEditor: Locator;
+        let editable: Locator;
+
+        await test.step('Add text block', async () => {
+            const el = await fgAddBlock(grid, 'text', { position: 0 });
+            await expect(el).toBeVisible();
+            await el.locator('.element-container .element-title').click();
+            await expect(el).toContainClass('is-selected');
+            await expect(editSidebar).toBeVisible();
+
+            const translationTab = await fgSelectElementTab(editSidebar, 'translations');
+            textEditor = translationTab.locator('gtx-aloha-text-editor[data-control="text"]');
+            editable = textEditor.locator('iframe.aloha-frame').contentFrame().locator('#main');
+        });
+
+        await test.step('Create external link', async () => {
+            await activateEditable(editable);
+            await editable.fill(TEXT_CONTENT + LINK_TEXT);
+            expect(await selectTextIn(editable, LINK_TEXT)).toBe(true);
+
+            await findAlohaComponent(page, { slot: 'insertLink', type: 'toggle-split-button' }, textEditor).click();
+
+            const modal = page.locator('gtx-dynamic-form-modal');
+            await modal.locator('.form-wrapper [data-slot="url"] .target-input input').fill(LINK_URL);
+            await clickModalAction(modal, 'confirm');
+
+            await expect(editable.locator('a')).toHaveAttribute('href', LINK_URL);
+            await expect(editable.locator('a')).toHaveText(LINK_TEXT);
+        });
+
+        await test.step('Save and validate', async () => {
+            const req = await saveForm(page);
+            const textEl = req.data['ui-schema']?.pages?.[0]?.elements?.[0];
+            const savedText: string = textEl?.formGridOptions?.text?.[LANGUAGE_EN];
+
+            expect(savedText).toEqual(`${TEXT_CONTENT}${EXPECTED_TEMPLATE}`);
+        });
+    });
+
     test.describe('Aggregate Schema Handling', () => {
         const FULL_PERMISSIONS = (): ImportPermissions[] => [
             {
@@ -719,6 +862,272 @@ test.describe('Form Editing', () => {
                     .evaluateAll((els) => els.map((el) => el.getAttribute('data-element-id')));
                 expect(ids).toEqual(['input1', 'agg1', 'agg2']);
             });
+        });
+    });
+
+    test.describe('Non-Aggregate Containers', () => {
+        const FORM_CONTAINER: FormImportData = {
+            [IMPORT_TYPE]: ITEM_TYPE_FORM,
+            [IMPORT_ID]: `form_${NAMESPACE}_container`,
+
+            nodeId: NODE_MINIMAL[IMPORT_ID],
+            folderId: NODE_MINIMAL[IMPORT_ID],
+
+            languages: [LANGUAGE_EN],
+
+            name: 'Form Container',
+            description: 'Form with a group on the root level',
+            formType: FORM_TYPE_GENERIC,
+            data: {
+                schema: {
+                    key: '',
+                    version: '',
+                    properties: {
+                        email: { type: 'string' },
+                        name: { type: 'string' },
+                    },
+                },
+                'ui-schema': {
+                    key: '',
+                    version: '',
+                    pages: [{
+                        pagename: { en: 'Example' },
+                        elements: [
+                            {
+                                id: 'group1',
+                                label: { en: 'Group 1' },
+                                type: 'container',
+                                uiSchemaPage: 0,
+                                formGridOptions: { type: 'group' },
+                                elements: [{
+                                    id: 'email',
+                                    label: { en: 'Email' },
+                                    type: 'property',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'string' },
+                                }],
+                            },
+                            {
+                                id: 'name',
+                                label: { en: 'Name' },
+                                type: 'property',
+                                uiSchemaPage: 0,
+                                formGridOptions: { type: 'string' },
+                            },
+                        ],
+                    }],
+                },
+            },
+        };
+
+        async function openFormEditor(page: Page): Promise<Locator> {
+            await IMPORTER.importData([FORM_CONTAINER]);
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, IMPORTER.get(FORM_CONTAINER).id);
+                await itemAction(item, 'edit');
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+            await expect(fgFindElement(grid, 'group1')).toBeVisible();
+            return grid;
+        }
+
+        test('should display controls inside a non-aggregate container', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20471',
+            }],
+        }, async ({ page }) => {
+            const grid = await openFormEditor(page);
+
+            await test.step('The nested control is displayed', async () => {
+                await expect(fgFindDropContainer(grid, 'group1').locator('> .form-item')).toHaveCount(1);
+                const el = fgFindElement(grid, 'email', 'group1');
+                await expect(el).toBeVisible();
+                await expect(el).toHaveAttribute('data-is-control', 'true');
+            });
+
+            await test.step('The nested control can be selected for editing', async () => {
+                const el = fgFindElement(grid, 'email', 'group1');
+                await el.locator('.element-container .element-title').click();
+                await expect(el).toContainClass('is-selected');
+                await expect(fgFindEditSidebar(grid)).toBeVisible();
+            });
+        });
+
+        test('should move controls into and out of a non-aggregate container', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20471',
+            }],
+        }, async ({ page }) => {
+            const grid = await openFormEditor(page);
+            const rootItems = fgFindDropContainer(grid).locator('> .form-item');
+            const groupItems = fgFindDropContainer(grid, 'group1').locator('> .form-item');
+
+            await test.step('Move the root control into the group', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'name'), { containerId: 'group1' });
+
+                await expect(groupItems).toHaveCount(2);
+                await expect(fgFindElement(grid, 'name', 'group1')).toBeVisible();
+                await expect(rootItems).toHaveCount(1);
+                await expect(fgFindElement(grid, 'name')).toHaveCount(0);
+            });
+
+            await test.step('Move the nested control out of the group', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'email', 'group1'), { position: 0 });
+
+                await expect(rootItems).toHaveCount(2);
+                await expect(fgFindElement(grid, 'email')).toBeVisible();
+                await expect(groupItems).toHaveCount(1);
+                await expect(fgFindElement(grid, 'email', 'group1')).toHaveCount(0);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const req = await saveForm(page);
+
+                // Non-aggregate containers do not nest the schema
+                const rootProps = req.data.schema?.properties || {};
+                expect(Object.keys(rootProps).sort()).toEqual(['email', 'name']);
+
+                const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+                expect(elements.map((el) => el.id)).toEqual(['email', 'group1']);
+                expect(elements.find((el) => el.id === 'group1')?.elements?.map((el) => el.id)).toEqual(['name']);
+            });
+        });
+
+        test('should display a control moved into a newly added group', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20471',
+            }],
+        }, async ({ page }) => {
+            const grid = await openFormEditor(page);
+            let newId: string;
+
+            await test.step('Add a group to the root container', async () => {
+                const el = await fgAddBlock(grid, 'group', { position: 0 });
+                await expect(el).toHaveCount(1);
+                newId = await el.getAttribute('data-element-id');
+            });
+
+            await test.step('Move the root control into the new group', async () => {
+                await fgMoveElement(grid, fgFindElement(grid, 'name'), { containerId: newId });
+
+                await expect(fgFindDropContainer(grid, newId).locator('> .form-item')).toHaveCount(1);
+                await expect(fgFindElement(grid, 'name', newId)).toBeVisible();
+                await expect(fgFindElement(grid, 'name')).toHaveCount(0);
+            });
+        });
+    });
+
+    test('should display unknown elements and resolve actions to the correct element', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20365',
+        }],
+    }, async ({ page }) => {
+        await test.step('Import form with unknown element', async () => {
+            await IMPORTER.importData([FORM_FOUR]);
+        });
+
+        const EDITING_FORM = IMPORTER.get(FORM_FOUR);
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        await test.step('Open Editor', async () => {
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await itemAction(item, 'edit');
+        });
+
+        const grid = page.locator('content-frame gtx-form-grid');
+        const root = fgFindDropContainer(grid);
+
+        await test.step('Should display the unknown element as placeholder', async () => {
+            await expect(root.locator('> .form-item')).toHaveCount(4);
+
+            const unknown = root.locator('> .form-item.unknown-element');
+            await expect(unknown).toHaveCount(1);
+            await expect(unknown.locator('.unknown-element-hint')).toBeVisible();
+            await expect(unknown.locator('.visibility-button')).toHaveCount(0);
+        });
+
+        await test.step('Should resize the dragged element and not another one', async () => {
+            const elB = fgFindElement(grid, 'inputB');
+            const elC = fgFindElement(grid, 'inputC');
+            await expect(elB).toContainClass('small-6');
+            await expect(elC).toContainClass('small-6');
+
+            await elC.hover();
+            const handleBox = await elC.locator('> .grid-resize-handle').boundingBox();
+            const rootBox = await root.boundingBox();
+            const colWidth = rootBox.width / 12;
+            const startX = handleBox.x + (handleBox.width / 2);
+            const y = handleBox.y + (handleBox.height / 2);
+
+            await page.mouse.move(startX, y);
+            await page.mouse.down();
+            await page.mouse.move(startX - (colWidth * 3), y, { steps: 10 });
+            await page.mouse.up();
+
+            await expect(elC).toContainClass('small-3');
+            await expect(elB).toContainClass('small-6');
+        });
+
+        await test.step('Should delete the clicked element and not another one', async () => {
+            const elC = fgFindElement(grid, 'inputC');
+            await elC.hover();
+            await elC.locator('.delete-button').click();
+            await clickModalAction(page.locator('gtx-modal-dialog'), 'confirm');
+
+            await expect(root.locator('> .form-item')).toHaveCount(3);
+            await expect(fgFindElement(grid, 'inputC')).toHaveCount(0);
+            await expect(fgFindElement(grid, 'inputA')).toHaveCount(1);
+            await expect(fgFindElement(grid, 'inputB')).toHaveCount(1);
+            await expect(root.locator('> .form-item.unknown-element')).toHaveCount(1);
+        });
+
+        await test.step('Save and Validate', async () => {
+            const saveReq = page.waitForResponse(matchRequest('PUT', '/rest/form/*'));
+            await editorAction(page, 'save');
+            const res = await saveReq;
+            const req: FormSaveRequest = res.request().postDataJSON();
+
+            const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+            expect(elements.map((el) => el.id)).toEqual(['inputA', undefined, 'inputB']);
+            // The unknown element has to be kept as-is
+            expect(elements[1]?.formGridOptions?.type).toBe('unknownblock');
+            expect(Number(elements[2]?.formGridOptions?.numberOfColumns)).toBe(6);
+
+            const props = req.data.schema?.properties || {};
+            expect(Object.keys(props).sort()).toEqual(['inputA', 'inputB']);
         });
     });
 

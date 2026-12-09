@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -490,13 +491,27 @@ public class ProxyResource {
 	}
 
 	/**
-	 * Remove the session secret cookie (which contains the CMS credentials of the client) from the given Cookie header value
+	 * Pattern for a session secret cookie, which follows another cookie (separated by ";" or by "," when multiple Cookie headers were joined)
+	 */
+	protected final static Pattern FOLLOWING_SESSION_SECRET_COOKIE = Pattern
+			.compile("\\s*[;,]\\s*" + Pattern.quote(SessionToken.SESSION_SECRET_COOKIE_NAME) + "\\s*=[^;,]*");
+
+	/**
+	 * Pattern for a session secret cookie at the start of the header value (including the following separator)
+	 */
+	protected final static Pattern LEADING_SESSION_SECRET_COOKIE = Pattern
+			.compile("^\\s*" + Pattern.quote(SessionToken.SESSION_SECRET_COOKIE_NAME) + "\\s*=[^;,]*\\s*[;,]?\\s*");
+
+	/**
+	 * Remove the session secret cookie (which contains the CMS credentials of the client) from the given Cookie header value.
+	 * The secret cookie is recognized after ";" and after "," (multiple Cookie headers may have been joined into one with a comma).
+	 * All other parts of the header value are kept unchanged.
 	 * @param cookieHeader value of a Cookie header, e.g. "name1=value1; name2=value2"
 	 * @return value without the session secret cookie (may be empty)
 	 */
 	protected static String removeSessionSecretCookie(String cookieHeader) {
-		return Arrays.stream(StringUtils.split(cookieHeader, ';')).map(String::trim).filter(StringUtils::isNotEmpty)
-				.filter(cookie -> !SessionToken.SESSION_SECRET_COOKIE_NAME.equals(StringUtils.substringBefore(cookie, "=").trim()))
-				.collect(Collectors.joining("; "));
+		// first remove all non-leading occurrences, then a leading one
+		String withoutFollowing = FOLLOWING_SESSION_SECRET_COOKIE.matcher(cookieHeader).replaceAll("");
+		return LEADING_SESSION_SECRET_COOKIE.matcher(withoutFollowing).replaceFirst("");
 	}
 }

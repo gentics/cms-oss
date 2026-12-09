@@ -193,8 +193,9 @@ public interface PackageResource {
 
 	/**
 	 * List files and directories contained in the given directory of the package's given files storage.
+	 * Listing the files of "files-private" requires the permission "readprivatefiles".
 	 * @param name Package name
-	 * @param mode files storage, either "files" or "files-internal"
+	 * @param mode files storage, either "files", "files-internal" or "files-private" (which is not served statically)
 	 * @param path directory path, relative to the files storage root (defaults to the root)
 	 * @return list of files and directories
 	 * @throws Exception
@@ -204,14 +205,16 @@ public interface PackageResource {
 	@StatusCodes({
 		@ResponseCode(code = 200, condition = "List of files is returned."),
 		@ResponseCode(code = 400, condition = "The given path is invalid."),
+		@ResponseCode(code = 403, condition = "The files storage {mode} is \"files-private\" and the permission \"readprivatefiles\" is missing."),
 		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist, or the given path does not exist or is not a directory.")
 	})
 	PackageFileListResponse listFiles(@PathParam("name") String name, @PathParam("mode") String mode, @QueryParam("path") @DefaultValue("") String path) throws Exception;
 
 	/**
 	 * Load the content of the file at the given path in the package's given files storage.
+	 * Loading a file of "files-private" requires the permission "readprivatefiles".
 	 * @param name Package name
-	 * @param mode files storage, either "files" or "files-internal"
+	 * @param mode files storage, either "files", "files-internal" or "files-private" (which is not served statically)
 	 * @param path file path, relative to the files storage root
 	 * @return the file content
 	 * @throws Exception
@@ -221,6 +224,7 @@ public interface PackageResource {
 	@StatusCodes({
 		@ResponseCode(code = 200, condition = "The file content is returned."),
 		@ResponseCode(code = 400, condition = "The given path is invalid."),
+		@ResponseCode(code = 403, condition = "The files storage {mode} is \"files-private\" and the permission \"readprivatefiles\" is missing."),
 		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist, or the file at the given path does not exist or is a directory.")
 	})
 	Response getFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path) throws Exception;
@@ -231,8 +235,9 @@ public interface PackageResource {
 	 * of the body part's content disposition. The name of the body part is ignored.
 	 * Files are uploaded into the files storage root by posting to the path with a trailing slash
 	 * (e.g. <code>/devtools/packages/{name}/files/</code>).
+	 * Uploading files to "files-private" requires the permission "updateprivatefiles".
 	 * @param name Package name
-	 * @param mode files storage, either "files" or "files-internal"
+	 * @param mode files storage, either "files", "files-internal" or "files-private" (which is not served statically)
 	 * @param path directory path, relative to the files storage root, into which the uploaded files are stored (created if it does not exist)
 	 * @param multiPart multipart request containing the files
 	 * @return response
@@ -245,14 +250,16 @@ public interface PackageResource {
 		@ResponseCode(code = 201, condition = "The files were created or updated."),
 		@ResponseCode(code = 400, condition = "The given path is invalid or is a file, no file data was sent, a body part has no filename, "
 				+ "or a filename contains a path, is used more than once or is an existing directory."),
+		@ResponseCode(code = 403, condition = "The files storage {mode} is \"files-private\" and the permission \"updateprivatefiles\" is missing."),
 		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist.")
 	})
 	Response saveFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path, MultiPart multiPart) throws Exception;
 
 	/**
 	 * Delete the file at the given path in the package's given files storage.
+	 * Deleting a file of "files-private" requires the permission "updateprivatefiles".
 	 * @param name Package name
-	 * @param mode files storage, either "files" or "files-internal"
+	 * @param mode files storage, either "files", "files-internal" or "files-private" (which is not served statically)
 	 * @param path file path, relative to the files storage root
 	 * @return response
 	 * @throws Exception
@@ -262,6 +269,7 @@ public interface PackageResource {
 	@StatusCodes({
 		@ResponseCode(code = 204, condition = "The file was deleted."),
 		@ResponseCode(code = 400, condition = "The given path is invalid."),
+		@ResponseCode(code = 403, condition = "The files storage {mode} is \"files-private\" and the permission \"updateprivatefiles\" is missing."),
 		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist, or the file at the given path does not exist or is a directory.")
 	})
 	Response deleteFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path) throws Exception;

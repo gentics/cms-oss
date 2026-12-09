@@ -1,0 +1,5 @@
+Formgen: Some dependencies have been updated:
+* cross-spawn: 7.1.2
+* websocket-driver: 0.8.3
+* websocket-extensions: 0.3.0
+* ws: 7.5.14, 8.23.1

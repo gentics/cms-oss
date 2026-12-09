@@ -27,6 +27,7 @@ import {
   reCaptchaMode,
   ICmsCondition,
   IFormFlowClass,
+  FormSettings,
 } from '../types/interfaces';
 import JsonPath from 'jsonpath';
 import { StatesToUpdateEnum } from '../constants/enums/StateToUpdateEnum';
@@ -1132,4 +1133,47 @@ export function mapCaptchaConfig(
     baseUrl: raw.baseUrl,
     language: raw.language,
   };
+}
+
+/**
+ * Get the `returnUrl` query parameter, if the form allows it.
+ * It is only returned when `formSettings.returnUrlEnabled` is `true`, the URL uses http or https
+ * and its origin (protocol, host and port) equals one of `formSettings.returnUrlOrigins`
+ * (e.g. `https://app.example.com` or `https://app.example.com:8443`, case-insensitive, a path of the entry is ignored).
+ * Entries without protocol never match.
+ *
+ * @param search query string of the page (e.g. `window.location.search`)
+ * @param formSettings form settings of the load response
+ * @returns the allowed return URL or `undefined`
+ */
+export function getAllowedReturnUrl(
+  search: string,
+  formSettings?: FormSettings,
+): string | undefined {
+  const returnUrl = new URLSearchParams(search).get('returnUrl');
+  if (!returnUrl || formSettings?.returnUrlEnabled !== true) {
+    return undefined;
+  }
+  let url: URL;
+  try {
+    url = new URL(returnUrl);
+  } catch (e) {
+    console.warn(`returnUrl ${returnUrl} is not a valid URL`);
+    return undefined;
+  }
+  const origins = Array.isArray(formSettings.returnUrlOrigins) ? formSettings.returnUrlOrigins : [];
+  // URL lower-cases protocol and host and drops the default port, so origins compare case-insensitive
+  const matches = (origin: unknown) => {
+    try {
+      return new URL(String(origin).trim()).origin === url.origin;
+    } catch (e) {
+      console.warn(`returnUrlOrigins entry ${origin} is not a valid origin (protocol missing?)`);
+      return false;
+    }
+  };
+  if ((url.protocol === 'http:' || url.protocol === 'https:') && origins.some(matches)) {
+    return url.href;
+  }
+  console.warn(`returnUrl ${returnUrl} is not allowed for this form`);
+  return undefined;
 }

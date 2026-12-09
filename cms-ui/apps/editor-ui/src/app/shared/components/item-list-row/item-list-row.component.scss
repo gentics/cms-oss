@@ -8,6 +8,7 @@
 
 gtx-contents-list-item {
     align-items: flex-start;
+    flex-wrap: nowrap;
     border-bottom: 1px dotted $gtx-color-very-light-gray;
     width: 100%;
     gap: 0.5rem;
@@ -39,10 +40,6 @@ gtx-contents-list-item {
         }
     }
 
-    .display-fields {
-        padding-top: 0.2rem;
-    }
-
     .show-on-hover {
         filter: grayscale(20%);
         opacity: 0.35;
@@ -71,21 +68,29 @@ gtx-contents-list-item {
         padding-top: 0 !important;
     }
 
-    @media only screen and (max-width: $small-screen) {
-        .item-primary {
-            width: 49%;
+    // Holds the primary content and the display fields. The display fields move onto
+    // a new line below the primary content when they don't fit next to it.
+    .item-content {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: flex-start;
+        flex: 1 1 auto;
+        overflow: hidden;
+        gap: 0.5rem 0;
+
+        @media screen and (max-width: $small-screen) {
+            flex-wrap: wrap;
         }
     }
 
-    @media only screen and (max-width: $small-screen + 15px) and (orientation: landscape) {
-        .item-primary {
-            width: 30%;
-        }
-    }
-
+    // The primary content takes the width it needs and all the remaining space,
+    // the display fields only get what is left over (see `.display-fields`).
     .item-primary {
-        max-width: calc(100% - 77px);
-        width: 40%;
+        flex: 1 1 100%;
+        display: flex;
+        flex-direction: column;
+        max-width: 100%;
+        min-width: 150px;
     }
 
     .item-name {
@@ -152,11 +157,10 @@ gtx-contents-list-item {
     }
 
     .display-fields {
-        max-width: 50vw;
-        max-width: fit-content;
-        flex: 1;
-        padding-top: 7px;
-        padding-bottom: 7px;
+        max-width: 100%;
+        flex: 1 1 100%;
+        padding-top: 0px;
+        padding-bottom: 0px;
     }
 
     @media screen and (-ms-high-contrast: active), (-ms-high-contrast: none) {

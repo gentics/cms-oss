@@ -167,6 +167,8 @@ public class FormResourceImpl extends AbstractContentNodeResource implements For
 		ObjectNode formData = form.getData().deepCopy();
 		model.setData(formData.without(FormDataUtils.OLD_UI_SCHEMA));
 
+		model.setPath(ModelBuilder.getFolderPath(form.getFolder()));
+
 		model.setCdate(form.getCDate().getIntTimestamp());
 		model.setCreator(ModelBuilder.getUser(form.getCreator()));
 

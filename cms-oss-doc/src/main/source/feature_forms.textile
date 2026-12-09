@@ -1030,6 +1030,68 @@ The pages must be created from templates, which use the markup language +Forms e
 
 Those pages will be excluded from publishing, they will neither be written into the filesystem nor into a Content.Repository.
 
+h4. Example template
+
+This is a simple template for rendering the submitted form data for admin and/or user mails. This can either be the contents of a template page as described above, or a template file named @mailtemplate.hbs@ and configured in the forms configuration (either @adminEmailTemplateOptions@ or @userEmailTemplateOptions@) with the filename without extension as the value (so in this example @mailtemplate@).
+
+<div class="code_container">
+<pre class="brush: plain; toolbar: false; gutter: true;">
+{{#*inline "oneLine"}}
+<tr>
+  <td style='padding:3.75pt 3.75pt 3.75pt 3.75pt'>
+    <p class=MsoNormal>
+      <span style='font-size:10.0pt;font-family:"Tahoma","sans-serif";color:black'>
+         {{ this.label }}
+      </span>
+    </p>
+  </td>
+  <td style='padding:3.75pt 3.75pt 3.75pt 3.75pt'>
+    <p class=MsoNormal>
+      <span style='font-size:10.0pt;font-family:"Tahoma","sans-serif";color:black'>
+{{#if isList}}
+<ul>
+	{{#if valueLabel}}
+		{{#each valueLabel}}<li>{{this}}</li>{{/each}}
+	{{else}}
+		{{#each value}}<li>{{this}}</li>{{/each}}
+	{{/if}}
+</ul>
+{{else if this.isFile}}
+<a href="{{baseUrl}}/{{dataUuid}}/binary/{{this.name}}" download="{{value}}">{{value}}</a>
+{{else}}
+	{{#if valueLabel}}
+		{{valueLabel}}
+	{{else}}
+		{{#equals validation "date"}}
+			Formatted date (MM/dd/yyyy): {{formatDate value "MM/dd/yyyy"}}
+		{{else}}
+			Raw value ({{type}}/{{validation}}): {{value}}
+		{{/equals}}
+	{{/if}}
+{{/if}}
+      </span>
+    </p>
+  </td>
+</tr>
+{{/inline}}
+
+<table>
+  <tr>
+    <td style='padding:0cm 0cm 0cm 0cm'>
+       <div class=MsoNormal align=center style='text-align:center'>
+          <span style='font-family:"Tahoma","sans-serif";color:black'>
+             <h1>Formulardaten</h1>
+          </span>
+       </div>
+    </td>
+  </tr>
+  {{#each data}}
+  {{#> oneLine}}{{/oneLine}}
+  {{/each}}
+</table>
+</pre>
+</div>
+
 h3. Forms Frontend Rendering
 
 Forms are rendered on Client side with a provided React Component (=FormGen). The compiled JavaScript Application need to be part of your Portal so the Application can be included by the Forms-Directive.

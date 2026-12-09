@@ -104,6 +104,11 @@ public class ThreadLocalPropertyPreferences implements NodePreferences {
 		wrappedPreferences.setPropertyMap(name, map);
 	}
 
+	@Override
+	public void setPropertyObject(String name, Object value) {
+		wrappedPreferences.setPropertyObject(name, value);
+	}
+
 	/* (non-Javadoc)
 	 * @see com.gentics.lib.etc.NodePreferences#getPropertyObject(java.lang.String)
 	 */

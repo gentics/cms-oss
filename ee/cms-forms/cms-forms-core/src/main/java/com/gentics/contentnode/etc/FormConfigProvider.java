@@ -302,8 +302,7 @@ public final class FormConfigProvider implements ConfigurationService {
 		}
 
 		// must be done after the form type configuration was read, because the availability of the feature depends on it
-		// TEMPORARY (nofix check, do not merge): fix disabled to verify that the tests fail without it
-		// ensureTranslationsCustomTool(preferences);
+		ensureTranslationsCustomTool(preferences);
 
 		return messages;
 	}

@@ -27,6 +27,19 @@ describe('Textarea', () => {
         expect(field).toHaveValue('Shorter\nmore active');
     });
 
+    it('has a fill variant that takes typed text like the default one', async () => {
+        const user = userEvent.setup();
+
+        render(<Textarea aria-label="Guideline" variant="fill" />, { wrapper: UiProvider });
+
+        const field = screen.getByRole('textbox', { name: 'Guideline' });
+
+        await user.type(field, '# Tone');
+
+        expect(field).toHaveAttribute('data-variant', 'fill');
+        expect(field).toHaveValue('# Tone');
+    });
+
     it('can be disabled', () => {
         render(<Textarea aria-label="Feedback" disabled />, { wrapper: UiProvider });
 

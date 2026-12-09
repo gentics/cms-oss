@@ -411,7 +411,8 @@
             "title": "Discard this plan?",
             "keep": "The plan is closed. Pages it already changed stay as drafts in the CMS.",
             "restore": "The plan is closed and the pages it changed go back to their version from before it.",
-            "cancel": "Cancel"
+            "cancel": "Cancel",
+            "guideline": "The plan is closed and the guideline {{name}} it created is deleted."
         },
         "switcher": {
             "label": "Open plans",
@@ -851,7 +852,8 @@
             "title": "Textarea",
             "label": "Feedback",
             "placeholder": "What should happen?",
-            "value": "Shorter, more active"
+            "value": "Shorter, more active",
+            "fill": "Fills its panel"
         },
         "select": {
             "title": "Select",
@@ -1113,6 +1115,10 @@
         "update_form_other": "forms edited",
         "delete_form_one": "form deleted",
         "delete_form_other": "forms deleted",
+        "create_guideline_one": "guideline",
+        "create_guideline_other": "guidelines",
+        "update_guideline_one": "guideline edited",
+        "update_guideline_other": "guidelines edited",
         "create_user_one": "user",
         "create_user_other": "users",
         "update_user_one": "user edited",
@@ -1124,5 +1130,26 @@
     },
     "reference": {
         "external": "External"
+    },
+    "guidelineEditor": {
+        "label": "Guideline",
+        "saveFailed": "The guideline could not be saved"
+    },
+    "planGuidelines": {
+        "title": "Guidelines",
+        "add": "Add guideline",
+        "available": "Available guidelines",
+        "remove": "Remove {{name}}",
+        "saveFailed": "The guidelines could not be saved"
+    },
+    "guidelines": {
+        "missing": "{{name}} was removed or renamed",
+        "removedOrRenamed": "Removed or renamed"
+    },
+    "guidelineColumn": {
+        "loading": "Loading the guideline…",
+        "loadFailed": "The guideline could not be loaded",
+        "save": "Save",
+        "revert": "Undo changes"
     }
 }

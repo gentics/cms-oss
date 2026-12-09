@@ -8,6 +8,7 @@ import { PublishingOverlay } from '@/components/PublishingOverlay/PublishingOver
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { errorMessageKey, problemMessageKey } from '@/helper/errorMapper/errorMapper';
+import { guidelineName, planGuideline } from '@/helper/guidelines/guidelines';
 import { isFirstDraft, pagePublicationsOf, planActions } from '@/helper/planActions/planActions';
 import { canAcknowledgeRefusal, latestGateRefusal, useCancelRun, usePlanTransition, useTransitionPlan, useWorkflows } from '@/hooks/useGenaixQueries';
 import type { Plan, Publication, TransitionRequest, Workflow } from '@/services/apiService/genaix/types';
@@ -114,7 +115,8 @@ interface PlanHeadProps {
  * (`/sessions/$id/published?plan=`). A refusal by the gates shows in the checklist like any other; a
  * publish run that fails or is stopped leaves the plan `released` (contract) and is an error
  * notification. Discard asks first, saying what happens to the pages by the modules'
- * `plan_policy.on_discard` (`onDiscardOf`). Its button is a quiet icon (`trash`, design.md §9; red on hover) with its
+ * `plan_policy.on_discard` (`onDiscardOf`); for a plan that created a guideline, that it is deleted,
+ * which GenAIx does with the discard (rc.6), so the UI takes `discarded` as gone. Its button is a quiet icon (`trash`, design.md §9; red on hover) with its
  * name as tooltip, at the very start of the head, a line between it and the status, far from the way forward.
  *
  * Outside the review page, while a run of the plan works (proposing, executing, publishing), Stop cancels
@@ -148,6 +150,9 @@ export function PlanHead({ sessionId, plan, isInCard = false, withGatedActions =
     const [publishing, setPublishing] = useState<Publishing>();
     const notices = useWorkspaceEventStore((state) => selectSession(sessionId)(state).notices);
     const onDiscard = onDiscardOf(plan, useWorkflows().data);
+    // A guideline the plan created: GenAIx deletes it with the discard (rc.6), which the dialog says.
+    const guideline = planGuideline(plan);
+    const createdGuideline = guideline?.isCreated ? guidelineName(guideline.slug) : undefined;
 
     function transition(action: Action, { acknowledgeChecks }: TransitionOptions = {}) {
         if (pending) {
@@ -332,7 +337,11 @@ export function PlanHead({ sessionId, plan, isInCard = false, withGatedActions =
                         <DialogTitle>{t('planBar.discard.title')}</DialogTitle>
                     </DialogHeader>
                     <DialogBody>
-                        <DialogDescription>{t(`planBar.discard.${onDiscard}`)}</DialogDescription>
+                        <DialogDescription>
+                            {createdGuideline
+                                ? t('planBar.discard.guideline', { name: createdGuideline })
+                                : t(`planBar.discard.${onDiscard}`)}
+                        </DialogDescription>
                     </DialogBody>
                     <DialogFooter>
                         <Button variant="secondary" size="sm" onClick={() => setIsDiscardOpen(false)}>{t('planBar.discard.cancel')}</Button>

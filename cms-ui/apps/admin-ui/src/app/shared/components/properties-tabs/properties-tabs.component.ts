@@ -47,11 +47,14 @@ export class PropertiesTabsComponent implements OnChanges {
         this.selectedTabChange.emit(tabId);
     }
 
-    toggleGroup({ tabId, expand }: { tabId: string, expand: boolean }): void {
-        const item = this.itemsMap[tabId];
+    toggleGroup({ id, expand }: { id: string; expand: boolean }): void {
+        const item = this.itemsMap[id];
         if (item != null && item.isGroup) {
-            item.expanded = expand;
-            this.groupToggle.emit({ id: tabId, expanded: expand });
+            // Intentionally not writing the state back into `item.expanded`:
+            // The tab-group keeps track of its own expanded state. Updating the bound input value here
+            // would cause the binding to change when the tabs are rebuilt (i.E. after saving), which
+            // the grouped-tabs don't render, and causes the displayed and internal state to be out of sync.
+            this.groupToggle.emit({ id, expanded: expand });
         }
     }
 }

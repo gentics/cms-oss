@@ -127,7 +127,8 @@ When a branch modifies or deletes a portal implementation, which is assigned to 
 * Other content of the Mesh branch is the state of the base branch at the time the Mesh branch was created; it is not updated by the publish process.
 * When the branch is merged or deleted, the Mesh branch is left unchanged (Mesh branches cannot be deleted); the publish process logs this.
 
-NOTE: Portals do not use these Mesh branches yet: the portal loads its implementation from the default branch of the project.
+NOTE: Gentics Portal | java and Gentics Portal | php use these Mesh branches for requests with the query parameter @cmsBranch@ (see "Rendering pages in a branch" below):
+they load the portal implementation and the data from the Mesh branch of the branch. For other requests, the Mesh branches of branches are never selected.
 
 h3. Datasources in branches
 
@@ -304,7 +305,10 @@ and templates:
 Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
 If the preview is rendered by a portal (preview template), the page data posted to the portal is rendered in the branch (including the fields
 defined by CR fragments modified in the branch), and the preview URL gets the query parameter @cmsBranch@ with the global ID of the branch.
-Data, which the portal loads from Mesh, is the published data of the default branch (portals do not evaluate the parameter yet).
+Gentics Portal | java and Gentics Portal | php then use the Mesh branch of the branch (see "Portal implementations of a branch in Mesh"): the portal implementation
+and the data, which the portal loads from Mesh, are taken from this Mesh branch. So the data is the state of the base branch at the time the Mesh branch was created.
+When there is no Mesh branch for the branch (because the branch modifies no assigned portal implementation, or it was not yet published), the portal handles
+the request like a request without branch.
 
 When the preview is rendered by a portal in a branch (@/rest/page/render/content/{id}?branch=...@ or @/alohapage?...&branch=...@), the cookie
 @gcms_portal_preview_branch@ is set to the global ID of the branch, in addition to the cookie @gcms_portal_preview_node@. When the preview is rendered
@@ -314,7 +318,8 @@ are then proxied to the portal with the query parameter @cmsBranch@ containing t
 Since the same URL returns the file of the branch or of the default branch, these responses are sent with @Cache-Control: no-store@ (instead of the
 caching headers of the portal) and conditional request headers (@If-Modified-Since@, @If-None-Match@) are not proxied, so that the browser never uses a cached
 file of the other branch.
-Portals do not evaluate the parameter yet.
+Gentics Portal | java and Gentics Portal | php serve the static files of the portal implementation of the branch for these requests (files, which it does not
+contain, are served as without branch). For Gentics Portal | php, the web server must pass static file requests with the parameter to the portal (see its documentation).
 
 h3. Deleting
 

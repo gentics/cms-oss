@@ -49,6 +49,7 @@ export const cmsKeys = {
     guidelines: (nodeId: number) => ['cms', 'nodes', nodeId, 'guidelines'] as const,
     folderNode: (folderId: number) => ['cms', 'folders', folderId, 'node'] as const,
     packageFile: (packageName: string, path: string) => ['cms', 'packages', packageName, 'files-internal', path] as const,
+    packageGuidelines: (packageName: string) => ['cms', 'packages', packageName, 'guidelines'] as const,
     tasks: () => ['cms', 'tasks'] as const,
     // Under the tasks, so reading the tasks again also counts again.
     brokenLinkPages: () => [...cmsKeys.tasks(), 'broken-link-pages'] as const,
@@ -339,16 +340,19 @@ async function listGuidelinePackages(nodeId: number, signal: AbortSignal) {
     }
 }
 
-// Every guideline of the node `nodeId` (of its master node for a channel): the files in
-// `files-internal/guidelines/` of each of its packages that are named as guidelines
-// (`guidelineFromFile`), by priority.
+// The guidelines of the package `packageName`: the files in its `files-internal/guidelines/` that are
+// named as guidelines (`guidelineFromFile`), unsorted.
+async function listCmsPackageGuidelines(packageName: string, signal: AbortSignal): Promise<Guideline[]> {
+    const files = await listCmsPackageInternalFiles(packageName, GUIDELINES_DIR, signal);
+
+    return files.flatMap((file) => (file.directory ? [] : guidelineFromFile(packageName, file.name) ?? []));
+}
+
+// Every guideline of the node `nodeId` (of its master node for a channel): those of each of its
+// packages (`listCmsPackageGuidelines`), by priority.
 async function listCmsGuidelines(nodeId: number, signal: AbortSignal): Promise<Guideline[]> {
     const packages = await listGuidelinePackages(nodeId, signal);
-    const perPackage = await Promise.all(packages.map(async ({ name }) => {
-        const files = await listCmsPackageInternalFiles(name, GUIDELINES_DIR, signal);
-
-        return files.flatMap((file) => (file.directory ? [] : guidelineFromFile(name, file.name) ?? []));
-    }));
+    const perPackage = await Promise.all(packages.map(({ name }) => listCmsPackageGuidelines(name, signal)));
 
     return sortGuidelines(perPackage.flat());
 }
@@ -362,6 +366,18 @@ export function useCmsGuidelines(nodeId: number | undefined) {
     return useQuery({
         queryKey: cmsKeys.guidelines(nodeId ?? 0),
         queryFn: nodeId === undefined ? skipToken : ({ signal }) => listCmsGuidelines(nodeId, signal),
+    });
+}
+
+/**
+ * The guidelines of the package `packageName` (`listCmsPackageGuidelines`), by priority: enough to find
+ * one guideline, whose id names its package, without the session's node. Asked anew on every mount, as
+ * the agent may have written one meanwhile. Off without a package.
+ */
+export function useCmsPackageGuidelines(packageName: string | undefined) {
+    return useQuery({
+        queryKey: cmsKeys.packageGuidelines(packageName ?? ''),
+        queryFn: packageName === undefined ? skipToken : async ({ signal }) => sortGuidelines(await listCmsPackageGuidelines(packageName, signal)),
     });
 }
 

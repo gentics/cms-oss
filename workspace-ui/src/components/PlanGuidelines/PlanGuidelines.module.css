@@ -1,21 +1,11 @@
-/* The session's guidelines in the plan card: an overline, the guidelines as tokens, then "Add guideline"
-   (design.md §12 "`@`-Token / Referenz", "Popover / Menü"). */
+/* The session's guidelines in the plan card: the guidelines as tokens, then "Add guideline" as a
+   secondary button, no overline (design.md §12 "`@`-Token / Referenz", "Buttons", "Popover / Menü"). */
 .guidelines {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-bottom: 10px;
-}
-
-/* Overline (design.md §5.1). */
-.title {
-  flex-basis: 100%;
-  color: var(--fg-muted);
-  font-size: var(--font-size-overline);
-  font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .list {

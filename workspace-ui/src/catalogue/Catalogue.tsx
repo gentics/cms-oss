@@ -339,6 +339,12 @@ export function Catalogue() {
                                 </div>
                             </State>
                         ))}
+                        <State label={t('catalogue.textarea.fill')}>
+                            <div className={`${styles.field} ${styles.fillField}`}>
+                                <Label htmlFor="catalogue-textarea-fill">{t('catalogue.textarea.label')}</Label>
+                                <Textarea id="catalogue-textarea-fill" variant="fill" defaultValue={t('catalogue.textarea.value')} />
+                            </div>
+                        </State>
                     </div>
                 </Section>
 

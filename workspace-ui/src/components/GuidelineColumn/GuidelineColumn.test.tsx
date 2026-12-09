@@ -25,15 +25,15 @@ function plan(status: PlanStatus): Plan {
 }
 
 /**
- * The session on node 3, whose package `corporate` has `20_seo-basics.md` with `# SEO basics`; a
- * save answers `201`. Returns the fetch mock.
+ * The session on node 3 (or with `context`), whose package `corporate` has `20_seo-basics.md` with
+ * `# SEO basics`; a save answers `201`. Returns the fetch mock.
  */
-function stubRoutes() {
+function stubRoutes(context: object = { node_id: 3, references: [], guidelines: [], connection_ids: [] }) {
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
         const url = new URL(String(input), 'http://localhost');
 
         if (url.pathname === '/rest/proxy/genaix/sessions/s-1') {
-            return Response.json({ id: 's-1', context: { node_id: 3, references: [], guidelines: [], connection_ids: [] } });
+            return Response.json({ id: 's-1', context });
         }
 
         if (url.pathname === '/rest/devtools/nodes/3/packages') {
@@ -153,6 +153,22 @@ describe('GuidelineColumn', () => {
 
         expect(await screen.findByText('tone-of-voice was removed or renamed')).toBeInTheDocument();
         expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
+    it('loads the guideline from the package its id names, also in a session without a node', async () => {
+        // As GenAIx keeps a session started from the dashboard: the node only as an @-mention.
+        stubRoutes({ references: [{ type: 'node', id: '1', node_id: 1, label: 'Manual' }], guidelines: [], connection_ids: [] });
+        renderColumn('done');
+
+        expect(await screen.findByRole('textbox', { name: 'Guideline 20_seo-basics.md' })).toHaveValue('# SEO basics');
+    });
+
+    it('names a guideline whose id names no package as removed or renamed instead of loading forever', async () => {
+        stubRoutes();
+        renderColumn('done', 'seo-basics');
+
+        expect(await screen.findByText('seo-basics was removed or renamed')).toBeInTheDocument();
+        expect(screen.queryByText('Loading the guideline…')).not.toBeInTheDocument();
     });
 
     it('keeps changes not saved yet when the column goes and comes back', async () => {

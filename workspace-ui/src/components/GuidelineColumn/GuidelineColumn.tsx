@@ -6,8 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { GuidelineEditor } from '@/components/GuidelineEditor/GuidelineEditor';
 import { MissingGuidelineToken } from '@/components/MessageParts/RefToken';
 import { Button } from '@/components/ui/button';
-import { guidelineName, guidelinePath } from '@/helper/guidelines/guidelines';
-import { cmsKeys, useCmsGuidelines, useCmsGuidelineText, useSaveCmsGuideline } from '@/hooks/useCmsQueries';
+import { guidelineName, guidelinePath, parseGuidelineSlug } from '@/helper/guidelines/guidelines';
+import { cmsKeys, useCmsGuidelineText, useCmsPackageGuidelines, useSaveCmsGuideline } from '@/hooks/useCmsQueries';
 import { useSessionNodeId } from '@/hooks/useSessionNodeId';
 import type { Plan, PlanStatus } from '@/services/apiService/genaix/types';
 import { guidelineDraftKey, useGuidelineDraftStore } from '@/store/useGuidelineDraftStore';
@@ -31,9 +31,11 @@ interface GuidelineColumnProps {
  * The right column of a session whose plan works on a guideline, in place of the page preview (ticket:
  * no preview, a plain text editor): the guideline's Markdown as the agent wrote it, for a Chief Content
  * Creator to read and edit (`GuidelineEditor`). Saving writes the file directly through the CMS
- * (`useSaveCmsGuideline`), not through the agent. The file is found among the guidelines of the
- * session's node (`useSessionNodeId`) by its slug; one that is not there any more is named as removed
- * or renamed.
+ * (`useSaveCmsGuideline`), not through the agent. The file is found by its slug among the guidelines
+ * of the package the slug names (`useCmsPackageGuidelines`), not of the session's node: a session
+ * started from the dashboard has no `context.node_id`: the UI sets none, and the contract has GenAIx
+ * derive only folder, language and template (`SessionContext`).
+ * One that is not there any more, or a slug that names no package, is named as removed or renamed.
  *
  * The text is read again whenever the plan moves on (its status, version or a finished item), as its
  * run may have written the file; changes not saved yet stay. The editor is read-only until the agent
@@ -48,7 +50,8 @@ export function GuidelineColumn({ sessionId, plan, slug }: GuidelineColumnProps)
     const titleId = useId();
     const queryClient = useQueryClient();
     const nodeId = useSessionNodeId(sessionId);
-    const guidelines = useCmsGuidelines(nodeId);
+    const packageName = parseGuidelineSlug(slug)?.package;
+    const guidelines = useCmsPackageGuidelines(packageName);
     const guideline = guidelines.data?.find((candidate) => candidate.slug === slug);
     const text = useCmsGuidelineText(guideline);
     const save = useSaveCmsGuideline();
@@ -75,17 +78,25 @@ export function GuidelineColumn({ sessionId, plan, slug }: GuidelineColumnProps)
     }, [isChanged]);
 
     useEffect(() => {
-        if (seenProgress.current === progress || nodeId === undefined) {
+        if (seenProgress.current === progress) {
             return;
         }
 
         seenProgress.current = progress;
-        void queryClient.invalidateQueries({ queryKey: cmsKeys.guidelines(nodeId) });
+
+        if (packageName !== undefined) {
+            void queryClient.invalidateQueries({ queryKey: cmsKeys.packageGuidelines(packageName) });
+        }
+
+        // The node's guidelines too, which the plan card offers to add (`PlanGuidelines`).
+        if (nodeId !== undefined) {
+            void queryClient.invalidateQueries({ queryKey: cmsKeys.guidelines(nodeId) });
+        }
 
         if (guideline) {
             void queryClient.invalidateQueries({ queryKey: cmsKeys.packageFile(guideline.package, guidelinePath(guideline)) });
         }
-    }, [guideline, nodeId, progress, queryClient]);
+    }, [guideline, nodeId, packageName, progress, queryClient]);
 
     function setDraft(text: string | undefined) {
         if (draftKey) {
@@ -94,7 +105,7 @@ export function GuidelineColumn({ sessionId, plan, slug }: GuidelineColumnProps)
     }
 
     function body() {
-        if (guidelines.data && !guideline) {
+        if (packageName === undefined || (guidelines.data && !guideline)) {
             return <p><MissingGuidelineToken name={guidelineName(slug)} /></p>;
         }
 

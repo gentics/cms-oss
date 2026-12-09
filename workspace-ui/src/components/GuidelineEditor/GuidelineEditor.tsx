@@ -18,6 +18,7 @@ export interface GuidelineEditorProps {
 /**
  * A guideline's Markdown as plain text to edit: one text field, no formatting tools and no preview
  * (ticket: "only a text editor without any styling options"). Controlled; saving is up to the caller.
+ * The field fills the height its container gives it (`Textarea` variant `fill`).
  */
 export function GuidelineEditor({ fileName, value, onChange, disabled }: GuidelineEditorProps) {
     const { t } = useTranslation();
@@ -31,7 +32,7 @@ export function GuidelineEditor({ fileName, value, onChange, disabled }: Guideli
             </Label>
             <Textarea
                 id={id}
-                rows={20}
+                variant="fill"
                 spellCheck
                 value={value}
                 disabled={disabled}

@@ -852,7 +852,8 @@
             "title": "Mehrzeiliges Feld",
             "label": "Feedback",
             "placeholder": "Was soll passieren?",
-            "value": "Kürzer, aktiver"
+            "value": "Kürzer, aktiver",
+            "fill": "Füllt das Panel"
         },
         "select": {
             "title": "Auswahl",

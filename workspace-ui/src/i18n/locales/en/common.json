@@ -852,7 +852,8 @@
             "title": "Textarea",
             "label": "Feedback",
             "placeholder": "What should happen?",
-            "value": "Shorter, more active"
+            "value": "Shorter, more active",
+            "fill": "Fills its panel"
         },
         "select": {
             "title": "Select",

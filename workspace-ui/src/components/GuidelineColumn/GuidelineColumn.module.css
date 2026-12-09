@@ -36,8 +36,11 @@
   gap: 6px;
 }
 
+/* A flex column, so the editor takes its whole height; the field then scrolls its own text. */
 .body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   padding: 14px 15px;
   overflow-y: auto;

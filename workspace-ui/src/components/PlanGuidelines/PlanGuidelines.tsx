@@ -1,4 +1,4 @@
-import { PlusIcon, XIcon } from 'lucide-react';
+import { ScrollTextIcon, XIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { MissingGuidelineToken, RefToken } from '@/components/MessageParts/RefToken';
@@ -63,7 +63,6 @@ export function PlanGuidelines({ plan, sessionId }: PlanGuidelinesProps) {
 
     return (
         <section className={styles.guidelines} aria-label={t('planGuidelines.title')}>
-            <span className={styles.title}>{t('planGuidelines.title')}</span>
             {(added.length > 0 || unknown.length > 0) && (
                 <ul className={styles.list}>
                     {added.map(({ slug, name }) => (
@@ -82,8 +81,9 @@ export function PlanGuidelines({ plan, sessionId }: PlanGuidelinesProps) {
             )}
             {canAdd && (
                 <DropdownMenu>
-                    <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={setGuidelines.isPending} />}>
-                        <PlusIcon size={14} aria-hidden />
+                    <DropdownMenuTrigger render={<Button variant="secondary" size="sm" disabled={setGuidelines.isPending} />}>
+                        {/* The icon guidelines have as references (`REF_ICONS`), so the button says what it adds. */}
+                        <ScrollTextIcon size={14} aria-hidden />
                         {t('planGuidelines.add')}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent side="top" align="start">

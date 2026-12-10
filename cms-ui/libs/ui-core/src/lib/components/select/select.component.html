@@ -68,7 +68,7 @@
                                 <gtx-checkbox
                                     [value]="optionSelected"
                                     (valueChange)="selectItem(groupIndex, optionIndex)"
-                                    (click)="$event.stopPropagation()"
+                                    (click)="$event.stopPropagation(); container.focusBox()"
                                 ></gtx-checkbox>
                             }
 

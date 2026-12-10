@@ -76,7 +76,7 @@
                                 href=""
                                 class="item-name-only item-name-router-link"
                                 [routerLink]="mode === ItemListRowMode.SELECT ? null : (item | routerCommandsForItem)"
-                                [title]="item?.description"
+                                [title]="`${item?.name}\n${item?.description}`.trim()"
                                 [innerHTML]="item?.name | highlight:filterTerm"
                                 (click)="itemClicked($event, item)"
                             ></a>
@@ -194,15 +194,15 @@
                     </div>
                 }
             </div>
-        </div>
 
-        <div class="display-fields">
-            <list-item-details
-                [fields]="getItemDetailsDisplayFields()"
-                [item]="item"
-                [isDeleted]="itemIdDeleted"
-                (usageClick)="showUsage($event)"
-            ></list-item-details>
+            <div class="display-fields">
+                <list-item-details
+                    [fields]="getItemDetailsDisplayFields()"
+                    [item]="item"
+                    [isDeleted]="itemIdDeleted"
+                    (usageClick)="showUsage($event)"
+                ></list-item-details>
+            </div>
         </div>
 
         <div class="show-on-hover">

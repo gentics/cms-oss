@@ -37,6 +37,8 @@ export enum AccessControlledType {
     DEVTOOL_ADMIN = 'devtooladmin',
     CR_FRAGMENT_ADMIN = 'crfragmentadmin',
     CR_FRAGMENT = 'crfragment',
+    PORTAL_IMPLEMENTATION_ADMIN = 'portalimplementationadmin',
+    PORTAL_IMPLEMENTATION = 'portalimplementation',
     SEARCH_INDEX_MAINTENANCE = 'searchindexmaintenance',
     SYSTEM_MAINTANANCE = 'systemmaintenance',
     BUNDLE_ADMIN = 'bundleadmin',
@@ -138,6 +140,8 @@ export enum GcmsPermission {
     VIEW_FORM = 'viewform',
     FORM_REPORTS = 'formreport',
     MODIFY_CONTENT = 'modifycontent',
+    READ_PRIVATE_FILES = 'readprivatefiles',
+    UPDATE_PRIVATE_FILES = 'updateprivatefiles',
 }
 
 export const INVERSE_GCMS_PERMISSIONS = Object.entries(GcmsPermission)

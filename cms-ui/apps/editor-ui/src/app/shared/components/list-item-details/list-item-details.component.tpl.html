@@ -13,9 +13,7 @@
         {{ 'editor.form_type_detail_label' | gtxI18n:{ type: item.formTypeName } }}
     </detail-chip>
   }
-  @for (field of fields; track field) {
-    <div>
-      <div>
+    @for (field of fields; track field) {
         @switch (field) {
           @case ('pdate') {
             @if ((item.type === 'page' || item.type === 'form') && item.pdate && item.pdate > 0) {
@@ -151,7 +149,5 @@
             }
           }
         }
-      </div>
-    </div>
-  }
+    }
 </div>

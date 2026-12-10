@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -114,9 +115,10 @@ public class ClusterSupportTest {
 		// stop the oldest instance
 		first.stop();
 
-		// master is still the third instance
-		assertThat(second.isMaster()).as("Second instance is master").isFalse();
-		assertThat(third.isMaster()).as("Third instance is master").isTrue();
+		// when a member leaves the cluster, the oldest remaining instance is elected as new master
+		waitFor(() -> second.isMaster() && !third.isMaster());
+		assertThat(second.isMaster()).as("Second instance is master").isTrue();
+		assertThat(third.isMaster()).as("Third instance is master").isFalse();
 	}
 
 	/**
@@ -335,12 +337,37 @@ public class ClusterSupportTest {
 	}
 
 	/**
-	 * Assert that the given instance executed the given number of tasks with the "default" executor service
+	 * Assert that the given instance executed the given number of tasks with the "default" executor service.
+	 * Hazelcast updates the executor statistics only after the task result was sent to the caller,
+	 * so this waits for the expected count before asserting it.
 	 * @param instance instance to check
 	 * @param expected number of expected tasks to have been completed
+	 * @throws InterruptedException
 	 */
-	protected void assertExecutedTasks(ClusterSupport instance, long expected) {
-		assertThat(instance.get().getExecutorService("default").getLocalExecutorStats().getCompletedTaskCount())
-				.as("Completed Task Count").isEqualTo(expected);
+	protected void assertExecutedTasks(ClusterSupport instance, long expected) throws InterruptedException {
+		waitFor(() -> getCompletedTaskCount(instance) == expected);
+		assertThat(getCompletedTaskCount(instance)).as("Completed Task Count").isEqualTo(expected);
+	}
+
+	/**
+	 * Get the number of tasks completed by the "default" executor service of the given instance
+	 * @param instance instance
+	 * @return number of completed tasks
+	 */
+	protected long getCompletedTaskCount(ClusterSupport instance) {
+		return instance.get().getExecutorService("default").getLocalExecutorStats().getCompletedTaskCount();
+	}
+
+	/**
+	 * Wait until the given condition is fulfilled, but at most 10 seconds (the same as the latches in {@link #execute}).
+	 * The caller must assert the expected state afterwards.
+	 * @param condition condition
+	 * @throws InterruptedException
+	 */
+	protected void waitFor(BooleanSupplier condition) throws InterruptedException {
+		long end = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(10);
+		while (!condition.getAsBoolean() && System.currentTimeMillis() < end) {
+			Thread.sleep(50);
+		}
 	}
 }

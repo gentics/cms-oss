@@ -25,14 +25,18 @@ import com.gentics.contentnode.rest.resource.parameter.SortParameterBean;
 import com.gentics.contentnode.rest.util.ModelBuilder;
 import com.gentics.contentnode.tests.rest.AbstractListSortAndFilterTest;
 import com.gentics.contentnode.tests.utils.Builder;
+import com.gentics.contentnode.testutils.ConfigBy;
 import com.gentics.contentnode.testutils.GCNFeature;
 
 /**
  * Sorting and filtering tests for {@link NodeResource#features(String, FilterParameterBean, SortParameterBean, PagingParameterBean)}
  */
 @GCNFeature(set = { Feature.CONTENTFILE_AUTO_OFFLINE, Feature.ALWAYS_LOCALIZE, Feature.DISABLE_INSTANT_DELETE,
-		Feature.PUBLISH_FOLDER_STARTPAGE, Feature.LIVE_URLS_PER_NODE, Feature.LINK_CHECKER,
-		Feature.FORMS, Feature.ASSET_MANAGEMENT })
+		Feature.PUBLISH_FOLDER_STARTPAGE, Feature.LIVE_URLS_PER_NODE, Feature.LINK_CHECKER, Feature.FORMS,
+		Feature.ASSET_MANAGEMENT, Feature.WEBP_CONVERSION, Feature.UPLOAD_FILE_PROPERTIES,
+		Feature.UPLOAD_IMAGE_PROPERTIES, Feature.AUTOMATIC_TRANSLATION, Feature.MULTICHANNELLING,
+		Feature.PARTIAL_MULTICHANNELLING })
+@ConfigBy(NodeResourceAvailableFeaturesTest.class)
 public class NodeResourceFeaturesTest extends AbstractListSortAndFilterTest<NodeFeature> {
 	private static Node node;
 

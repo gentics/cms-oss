@@ -1,15 +1,15 @@
 {
   "name": "@gentics/cms-rest-clients-angular",
-  "version": "6.6.3",
+  "version": "6.6.4",
   "peerDependencies": {
     "@angular/common": "^21.2.0",
     "@angular/core": "^21.2.0",
-    "@gentics/cms-models": "^6.6.3"
+    "@gentics/cms-models": "^6.6.4"
   },
   "devDependencies": {
     "@angular/common": "^21.2.0",
     "@angular/core": "^21.2.0",
-    "@gentics/cms-models": "^6.6.3"
+    "@gentics/cms-models": "^6.6.4"
   },
   "sideEffects": false
 }

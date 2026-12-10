@@ -18,6 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiFunction;
 import com.gentics.contentnode.etc.Feature;
@@ -27,6 +28,7 @@ import com.gentics.contentnode.factory.ChannelTrx;
 import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.ContentRepository;
@@ -178,7 +180,7 @@ public enum TypePerms {
 			(type, channelId) -> {
 				Transaction t = TransactionManager.getCurrentTransaction();
 				List<ObjectTagDefinition> defList = new ArrayList<>(t.getObjects(ObjectTagDefinition.class,
-						DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = 0", st -> st.setInt(1, type), DBUtils.IDLIST)));
+						DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", st -> st.setInt(1, type), DBUtils.IDLIST)));
 				defList.sort(new Comparator<ObjectTagDefinition>() {
 					@Override
 					public int compare(ObjectTagDefinition o1, ObjectTagDefinition o2) {
@@ -260,7 +262,7 @@ public enum TypePerms {
 			},
 			Pair.of(Feature.DATASOURCE_PERM, datasourceadmin),
 			datasourceadmin,
-			(id, channelId) -> DBUtils.select("SELECT id FROM datasource", DBUtils.IDLIST),
+			(id, channelId) -> DBUtils.select("SELECT id FROM datasource WHERE branch_id = 0", DBUtils.IDLIST),
 			null,
 			false,
 			false, NamedPerm.of(PermType.read, "459.show", null, "datasource"), NamedPerm.of(PermType.setperm, "assign_user_permissions", null, "datasource")),
@@ -341,7 +343,7 @@ public enum TypePerms {
 			},
 			null,
 			crfragmentadmin,
-			(id, channelId) -> DBUtils.select("SELECT id FROM cr_fragment ORDER BY name", DBUtils.IDLIST),
+			(id, channelId) -> DBUtils.select("SELECT id FROM cr_fragment WHERE branch_id = 0 ORDER BY name", DBUtils.IDLIST),
 			null,
 			false,
 			false,
@@ -370,12 +372,41 @@ public enum TypePerms {
 			},
 			null,
 			portalimplementationadmin,
-			(id, channelId) -> DBUtils.select("SELECT id FROM portal_implementation ORDER BY name", DBUtils.IDLIST),
+			(id, channelId) -> DBUtils.select("SELECT id FROM portal_implementation WHERE branch_id = 0 ORDER BY name", DBUtils.IDLIST),
 			null,
 			false,
 			false,
 			NamedPerm.copy(NamedPerm.read).category("portal_implementation"),
 			NamedPerm.copy(NamedPerm.setperm).category("portal_implementation"), NamedPerm.copy(NamedPerm.update).category("portal_implementation"), NamedPerm.copy(NamedPerm.delete).category("portal_implementation")),
+
+	branchadmin(Branch.TYPE_BRANCHES,
+			"branches",
+			contentadmin,
+			NamedPerm.read,
+			NamedPerm.setperm,
+			NamedPerm.create),
+
+	branch(Branch.TYPE_BRANCH,
+			id -> {
+				if (id == null) {
+					return I18NHelper.get("branch");
+				}
+				Transaction t = TransactionManager.getCurrentTransaction();
+				Branch branch = t.getObject(Branch.class, id);
+				if (branch != null) {
+					return branch.getName();
+				} else {
+					return null;
+				}
+			},
+			null,
+			branchadmin,
+			(id, channelId) -> DBUtils.select("SELECT id FROM branch ORDER BY name", DBUtils.IDLIST),
+			null,
+			false,
+			false,
+			NamedPerm.copy(NamedPerm.read).category("branch"),
+			NamedPerm.copy(NamedPerm.setperm).category("branch"), NamedPerm.copy(NamedPerm.update).category("branch"), NamedPerm.copy(NamedPerm.delete).category("branch")),
 
 	searchindexmaintenance(10400,
 			"search.maintenance",

@@ -39,7 +39,7 @@ public final class Constructs {
 	 * @throws NodeException
 	 */
 	public static Integer idByKeyword(String keyword) throws NodeException {
-		return DBUtils.select("SELECT id FROM construct WHERE keyword = ?", pst -> pst.setString(1, keyword),
+		return DBUtils.select("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0", pst -> pst.setString(1, keyword),
 				rs -> rs.next() ? rs.getInt("id") : null);
 	}
 

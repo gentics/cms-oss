@@ -32,10 +32,13 @@ import com.gentics.contentnode.object.NodeObject;
 import com.gentics.contentnode.rest.model.response.Message;
 import com.gentics.contentnode.rest.util.Operator;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.BranchView;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.exception.EntityInUseException;
@@ -49,6 +52,7 @@ import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.factory.Wastebin;
 import com.gentics.contentnode.factory.WastebinFilter;
 import com.gentics.contentnode.i18n.I18NHelper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.ObjectTag;
 import com.gentics.contentnode.object.ObjectTagDefinition;
@@ -76,12 +80,14 @@ import com.gentics.contentnode.rest.model.response.ObjectPropertyLoadResponse;
 import com.gentics.contentnode.rest.model.response.ResponseCode;
 import com.gentics.contentnode.rest.model.response.ResponseInfo;
 import com.gentics.contentnode.rest.resource.ObjectPropertyResource;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.EmbedParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.ObjectPropertyParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PagingParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.SortParameterBean;
 import com.gentics.contentnode.rest.util.ListBuilder;
+import com.gentics.contentnode.rest.util.MiscUtils;
 import com.gentics.contentnode.rest.util.PermFilter;
 import com.gentics.contentnode.rest.util.ResolvableComparator;
 import com.gentics.contentnode.rest.util.ResolvableFilter;
@@ -106,20 +112,15 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@GET
 	@Override
 	public ObjectPropertyListResponse list(@BeanParam SortParameterBean sorting, @BeanParam FilterParameterBean filter,
-			@BeanParam PagingParameterBean paging, @BeanParam ObjectPropertyParameterBean typeFilter, @BeanParam EmbedParameterBean embed) throws NodeException {
+			@BeanParam PagingParameterBean paging, @BeanParam ObjectPropertyParameterBean typeFilter, @BeanParam EmbedParameterBean embed,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Set<Integer> ids = null;
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.view);
+			List<Integer> types = null;
 			if (typeFilter != null && !ObjectTransformer.isEmpty(typeFilter.types)) {
-				String sql = String.format("SELECT id FROM objtag WHERE obj_id = 0 AND obj_type IN (%s)", StringUtils.repeat("?", ",", typeFilter.types.size()));
-				ids = DBUtils.select(sql, stmt -> {
-					int index = 1;
-					for (ObjectPropertyType type : typeFilter.types) {
-						stmt.setInt(index++, type.getCode());
-					}
-				}, DBUtils.IDS);
-			} else {
-				ids = DBUtils.select("SELECT id FROM objtag WHERE obj_id = 0", DBUtils.IDS);
+				types = typeFilter.types.stream().map(ObjectPropertyType::getCode).collect(Collectors.toList());
 			}
+			Set<Integer> ids = ObjectTagDefinitionBranchHandler.getVisibleIds(branch, types);
 
 			ResolvableComparator<ObjectTagDefinition> sorter = ResolvableComparator.get(sorting, "id", "globalId", "name", "description", "keyword", "type", "required",
 					"inheritable", "syncContentset", "syncChannelset", "syncVariants", "restricted", "construct.name",
@@ -143,7 +144,7 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 
 	@Override
 	@POST
-	public ObjectPropertyLoadResponse create(ObjectProperty objectProperty) throws NodeException {
+	public ObjectPropertyLoadResponse create(ObjectProperty objectProperty, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		if (objectProperty == null) {
 			throw new RestMappedException(I18NHelper.get("objectproperty.required"))
 				.setMessageType(Type.CRITICAL).setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.BAD_REQUEST);
@@ -174,13 +175,17 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
-			checkObjectPropertyExists(objectProperty.getType(), objectProperty.getKeyword());
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			checkObjectPropertyExists(branch, -1, 0, objectProperty.getType(), objectProperty.getKeyword());
 
 			if (!t.getPermHandler().canCreate(null, ObjectTagDefinition.class, null)) {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.create);
 			}
 			ObjectTagDefinition nodeObjectTagDefinition = ObjectTagDefinition.REST2NODE.apply(objectProperty, t.createObject(ObjectTagDefinition.class));
+			if (branch != null) {
+				nodeObjectTagDefinition.setBranchId(branch.getId());
+			}
 			nodeObjectTagDefinition.save();
 
 			ObjectPropertyLoadResponse response = new ObjectPropertyLoadResponse(ObjectTagDefinition.TRANSFORM2REST.apply(nodeObjectTagDefinition.reload()),
@@ -196,9 +201,9 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@Path("/{id}")
 	public ObjectPropertyLoadResponse get(
 			@PathParam("id") String objectPropertyId,
-			@BeanParam EmbedParameterBean embed) throws NodeException {
+			@BeanParam EmbedParameterBean embed, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
-			ObjectTagDefinition objectPropertyNode =  load(ObjectTagDefinition.class, objectPropertyId);
+			ObjectTagDefinition objectPropertyNode = loadDefinition(objectPropertyId, BranchView.getBranch(branchParam, ObjectPermission.view));
 			ObjectProperty objectPropertyDto = ObjectTagDefinition.TRANSFORM2REST.apply(objectPropertyNode);
 
 			if (embeddedParameterContainsAttribute(embed, "construct")) {
@@ -219,7 +224,8 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@Override
 	@GET
 	@Path("/{id}/constructs")
-	public ConstructListResponse listObjectPropertyConstructs(@PathParam("id") String objectPropertyId) throws NodeException {
+	public ConstructListResponse listObjectPropertyConstructs(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branchParam)
+			throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
 
@@ -227,11 +233,10 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.read);
 			}
-			ObjectTagDefinition objectProperty = load(ObjectTagDefinition.class, objectPropertyId);
-			if (objectProperty == null) {
-				I18nString message = new CNI18nString("objectproperty.notfound");
-				message.setParameter("0", objectPropertyId);
-				throw new EntityNotFoundException(message.toString());
+			ObjectTagDefinition objectProperty = loadDefinition(objectPropertyId, BranchView.getBranch(branchParam, ObjectPermission.view));
+			// the instances belong to the original of a copy in a branch
+			if (objectProperty.getBranchOriginId() > 0) {
+				objectProperty = t.getObject(ObjectTagDefinition.class, objectProperty.getBranchOriginId());
 			}
 			List<Construct> constructs = new ArrayList<>(objectProperty.getObjectTags().size());
 			for (ObjectTag ot : objectProperty.getObjectTags()) {
@@ -249,7 +254,7 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@Override
 	@GET
 	@Path("/{id}/nodes")
-	public NodeList listObjectPropertyNodes(@PathParam("id") String objectPropertyId) throws NodeException {
+	public NodeList listObjectPropertyNodes(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
 
@@ -257,12 +262,7 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.read);
 			}
-			ObjectTagDefinition objectProperty = load(ObjectTagDefinition.class, objectPropertyId);
-			if (objectProperty == null) {
-				I18nString message = new CNI18nString("objectproperty.notfound");
-				message.setParameter("0", objectPropertyId);
-				throw new EntityNotFoundException(message.toString());
-			}
+			ObjectTagDefinition objectProperty = loadDefinition(objectPropertyId, BranchView.getBranch(branchParam, ObjectPermission.view));
 			List<com.gentics.contentnode.rest.model.Node> constructs = new ArrayList<>(objectProperty.getNodes().size());
 			for (Node node : objectProperty.getNodes()) {
 				if (checkViewPermission(node)) {
@@ -281,7 +281,8 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@Override
 	@PUT
 	@Path("{id}")
-	public ObjectPropertyLoadResponse update(@PathParam("id") String objectPropertyId, ObjectProperty objectProperty) throws NodeException {
+	public ObjectPropertyLoadResponse update(@PathParam("id") String objectPropertyId, ObjectProperty objectProperty,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
 
@@ -289,7 +290,8 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 				throw new InsufficientPrivilegesException(I18NHelper.get("objectproperty.nopermission"), null, null,
 						ObjectTagDefinition.TYPE_OBJTAG_DEF, 0, PermType.update);
 			}
-			ObjectTagDefinition update = load(ObjectTagDefinition.class, objectPropertyId, ObjectPermission.edit);
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			ObjectTagDefinition update = loadDefinition(objectPropertyId, branch, ObjectPermission.edit);
 
 			if (!StringUtils.isBlank(objectProperty.getKeyword())) {
 				String keyword = StringUtils.removeStart(objectProperty.getKeyword(), KEYWORD_PREFIX);
@@ -301,12 +303,22 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 
 				// Update the keyword from the request to make sure it starts with the "object." prefix.
 				objectProperty.setKeyword(KEYWORD_PREFIX + keyword);
-				checkObjectPropertyExists(update.getId(), update.getObjectTag().getObjType(), objectProperty.getKeyword());
+				checkObjectPropertyExists(branch, update.getId(), update.getBranchOriginId(), update.getObjectTag().getObjType(), objectProperty.getKeyword());
 			}
 
-			update = ObjectTagDefinition.REST2NODE.apply(objectProperty, t.getObject(update, true));
+			boolean saved;
+			if (branch != null) {
+				// in a branch, the definition is modified in a copy, the instances are not changed (this is done when the branch is merged)
+				update = ObjectTagDefinitionBranchHandler.getForModification(branch, update);
+				update = ObjectTagDefinition.REST2NODE.apply(objectProperty, t.getObject(update, true));
+				update.save();
+				saved = false;
+			} else {
+				update = ObjectTagDefinition.REST2NODE.apply(objectProperty, t.getObject(update, true));
+				saved = update.save();
+			}
 
-			if (update.save()) {
+			if (saved) {
 				updateCorrespondingObjectTags(update.getObjectTag());
 				ContentNodeFactory.getInstance()
 						.getFactory()
@@ -321,7 +333,12 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 		}
 	}
 
-	private void updateCorrespondingObjectTags(ObjectTag objectTag) throws NodeException {
+	/**
+	 * Propagate construct, inheritable and required of the given definition objtag to all instances (object tags with the same type and keyword)
+	 * @param objectTag objtag of the definition
+	 * @throws NodeException
+	 */
+	public static void updateCorrespondingObjectTags(ObjectTag objectTag) throws NodeException {
 		final String UPDATE_OBJECTTAG_SQL = "UPDATE `objtag` SET construct_id = ?, inheritable = ?, required = ? "
 				+ "WHERE name = ? AND obj_type = ? AND obj_id != ?";
 
@@ -331,12 +348,23 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@Override
 	@DELETE
 	@Path("{id}")
-	public GenericResponse delete(@PathParam("id") String objectPropertyId, @QueryParam("wait") @DefaultValue("0") int wait) throws NodeException {
+	public GenericResponse delete(@PathParam("id") String objectPropertyId, @QueryParam("wait") @DefaultValue("0") int wait,
+			@BeanParam BranchParameterBean branchParam) throws NodeException {
 		I18nString description = new CNI18nString("objectproperty.delete");
 
 		description.setParameter("0", objectPropertyId);
 
 		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch != null) {
+				// in a branch, the definition is only marked as deleted (or removed, if created in the branch), instances are deleted when merging
+				ObjectTagDefinitionBranchHandler.delete(branch, loadDefinition(objectPropertyId, branch, ObjectPermission.delete));
+				I18nString message = new CNI18nString("objectproperty.delete.success");
+				message.setParameter("0", objectPropertyId);
+				trx.success();
+				return new GenericResponse(new Message(Type.INFO, message.toString()), new ResponseInfo(ResponseCode.OK, message.toString()));
+			}
+
 			return Operator.execute(description.toString(), wait, () -> {
 				try ( AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 					Transaction t = TransactionManager.getCurrentTransaction();
@@ -351,36 +379,9 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 								PermType.delete);
 					}
 
-					ObjectTagDefinition toDelete = load(ObjectTagDefinition.class, objectPropertyId, ObjectPermission.delete);
+					ObjectTagDefinition toDelete = loadDefinition(objectPropertyId, null, ObjectPermission.delete);
 
-					if (toDelete == null) {
-						I18nString message = new CNI18nString("objectproperty.notfound");
-
-						message.setParameter("0", objectPropertyId);
-
-						throw new EntityNotFoundException(message.toString());
-					}
-
-					// delete all tags based on the definition
-
-					for (ObjectTag tag : toDelete.getObjectTags()) {
-						t.dirtObjectCache(ObjectTag.class, tag.getId(), true);
-
-						NodeObject tagContainer = tag.getNodeObject();
-
-						if (tagContainer != null) {
-							t.dirtObjectCache(tagContainer.getObjectInfo().getObjectClass(), tagContainer.getId(), true);
-						}
-
-						if (tag.isEnabled()) {
-							Events.trigger(tag, null, Events.DELETE);
-						}
-
-						tag.delete();
-					}
-
-					t.dirtObjectCache(ObjectTagDefinition.class, toDelete.getId(), true);
-					toDelete.delete();
+					deleteWithInstances(toDelete);
 
 					I18nString message = new CNI18nString("objectproperty.delete.success");
 
@@ -390,6 +391,132 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 				}
 			}, Function.identity());
 		}
+	}
+
+	/**
+	 * Delete the given definition with all its instances (object tags with the same type and keyword)
+	 * @param toDelete definition to delete
+	 * @throws NodeException
+	 */
+	public static void deleteWithInstances(ObjectTagDefinition toDelete) throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+		try (AnyChannelTrx aCTrx = new AnyChannelTrx()) {
+			// delete all tags based on the definition
+			for (ObjectTag tag : toDelete.getObjectTags()) {
+				t.dirtObjectCache(ObjectTag.class, tag.getId(), true);
+
+				NodeObject tagContainer = tag.getNodeObject();
+
+				if (tagContainer != null) {
+					t.dirtObjectCache(tagContainer.getObjectInfo().getObjectClass(), tagContainer.getId(), true);
+				}
+
+				if (tag.isEnabled()) {
+					Events.trigger(tag, null, Events.DELETE);
+				}
+
+				tag.delete();
+			}
+
+			t.dirtObjectCache(ObjectTagDefinition.class, toDelete.getId(), true);
+			toDelete.delete();
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/reset")
+	public GenericResponse reset(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("objectproperty.branch.required");
+			}
+			ObjectTagDefinitionBranchHandler.reset(branch, objectPropertyId);
+			trx.success();
+			return new GenericResponse(null, ResponseInfo.ok("Successfully reset object property"));
+		}
+	}
+
+	@Override
+	@POST
+	@Path("/{id}/keep")
+	public ObjectPropertyLoadResponse keep(@PathParam("id") String objectPropertyId, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
+			if (branch == null) {
+				throw BranchView.badRequest("objectproperty.branch.required");
+			}
+			ObjectTagDefinition kept = ObjectTagDefinitionBranchHandler.keep(branch, objectPropertyId);
+			ObjectPropertyLoadResponse response = new ObjectPropertyLoadResponse(ObjectTagDefinition.TRANSFORM2REST.apply(kept),
+					ResponseInfo.ok("Successfully kept object property"));
+			trx.success();
+			return response;
+		}
+	}
+
+	/**
+	 * Load the definition with given ID, as visible in the given branch (see {@link ObjectTagDefinitionBranchHandler#resolve(Branch, ObjectTagDefinition)})
+	 * @param id local or global ID
+	 * @param branch optional branch
+	 * @param perms permissions to check
+	 * @return definition
+	 * @throws NodeException if the definition does not exist (in the branch) or a permission is not granted
+	 */
+	protected ObjectTagDefinition loadDefinition(String id, Branch branch, ObjectPermission... perms) throws NodeException {
+		ObjectTagDefinition definition = ObjectTagDefinitionBranchHandler.resolve(branch, MiscUtils.load(ObjectTagDefinition.class, id, perms));
+		if (definition == null) {
+			throw new EntityNotFoundException(I18NHelper.get("objectproperty.notfound", id));
+		}
+		return definition;
+	}
+
+	// overloads for the default branch, which declare NodeException (instead of Exception, like the defaults in the interface)
+
+	@Override
+	public ObjectPropertyListResponse list(SortParameterBean sorting, FilterParameterBean filter, PagingParameterBean paging,
+			ObjectPropertyParameterBean typeFilter, EmbedParameterBean embed) throws NodeException {
+		return list(sorting, filter, paging, typeFilter, embed, null);
+	}
+
+	@Override
+	public ObjectPropertyLoadResponse create(ObjectProperty objectProperty) throws NodeException {
+		return create(objectProperty, null);
+	}
+
+	@Override
+	public ObjectPropertyLoadResponse get(String objectPropertyId, EmbedParameterBean embed) throws NodeException {
+		return get(objectPropertyId, embed, null);
+	}
+
+	@Override
+	public ObjectPropertyLoadResponse update(String objectPropertyId, ObjectProperty objectProperty) throws NodeException {
+		return update(objectPropertyId, objectProperty, null);
+	}
+
+	@Override
+	public GenericResponse delete(String objectPropertyId, int wait) throws NodeException {
+		return delete(objectPropertyId, wait, null);
+	}
+
+	@Override
+	public GenericResponse link(BulkLinkUpdateRequest request) throws NodeException {
+		return link(request, null);
+	}
+
+	@Override
+	public GenericResponse unlink(BulkLinkUpdateRequest request) throws NodeException {
+		return unlink(request, null);
+	}
+
+	@Override
+	public ConstructListResponse listObjectPropertyConstructs(String objectPropertyId) throws NodeException {
+		return listObjectPropertyConstructs(objectPropertyId, null);
+	}
+
+	@Override
+	public NodeList listObjectPropertyNodes(String objectPropertyId) throws NodeException {
+		return listObjectPropertyNodes(objectPropertyId, null);
 	}
 
 	@Override
@@ -546,18 +673,18 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	@POST
 	@Path("/link/nodes")
 	@Override
-	public GenericResponse link(BulkLinkUpdateRequest request) throws NodeException {
-		return changeLinkStatus(request, true);
+	public GenericResponse link(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return changeLinkStatus(request, true, branchParam);
 	}
 
 	@POST
 	@Path("/unlink/nodes")
 	@Override
-	public GenericResponse unlink(BulkLinkUpdateRequest request) throws NodeException {
-		return changeLinkStatus(request, false);
+	public GenericResponse unlink(BulkLinkUpdateRequest request, @BeanParam BranchParameterBean branchParam) throws NodeException {
+		return changeLinkStatus(request, false, branchParam);
 	}
 
-	private GenericResponse changeLinkStatus(BulkLinkUpdateRequest request, boolean add) throws NodeException {
+	private GenericResponse changeLinkStatus(BulkLinkUpdateRequest request, boolean add, BranchParameterBean branchParam) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx()) {
 			Transaction t = trx.getTransaction();
 
@@ -573,8 +700,13 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 				nodes.add(givenNode);
 			}
 
+			Branch branch = BranchView.getBranch(branchParam, ObjectPermission.edit);
 			for (String objectPropertyId : request.getTargetIds()) {
-				ObjectTagDefinition update = load(ObjectTagDefinition.class, objectPropertyId, ObjectPermission.edit);
+				ObjectTagDefinition update = loadDefinition(objectPropertyId, branch, ObjectPermission.edit);
+				// node assignments of definitions of the default branch are not branched, in a branch only definitions created in the branch can be linked
+				if (branch != null && (update.getBranchId() != branch.getId() || update.getBranchOriginId() != 0)) {
+					throw BranchView.badRequest("objectproperty.assign.branch", update.getName());
+				}
 
 				update = t.getObject(update, true);
 				if (add) {
@@ -623,37 +755,27 @@ public class ObjectPropertyResourceImpl implements ObjectPropertyResource {
 	}
 
 	/**
-	 * Check whether an object property with given type and keyword exists
+	 * Check whether an object property with given type and keyword exists among the object properties visible in the given branch
+	 * (excluding the given object property and its original)
+	 * @param branch optional branch
+	 * @param id object ID (-1 for new object properties)
+	 * @param originId ID of the original (0 if none)
 	 * @param objType object type
 	 * @param keyword keyword (must be prefixed with object.)
 	 * @throws RestMappedException
 	 * @throws NodeException
 	 */
-	private void checkObjectPropertyExists(int objType, String keyword) throws RestMappedException, NodeException {
-		if (!DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND name = ? AND obj_id = ?", ps -> {
-					ps.setInt(1, objType);
-					ps.setString(2, keyword);
-					ps.setInt(3, 0);
-				}, DBUtils.IDS).isEmpty()) {
-			throw new RestMappedException(I18NHelper.get("objectproperty.duplicate", keyword))
-				.setMessageType(Type.CRITICAL).setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.CONFLICT);
-		}
-	}
-
-	/**
-	 * Check whether an object property with given type and keyword with different id exists
-	 * @param id object ID
-	 * @param objType object type
-	 * @param keyword keyword (must be prefixed with object.)
-	 * @throws RestMappedException
-	 * @throws NodeException
-	 */
-	private void checkObjectPropertyExists(int id, int objType, String keyword) throws RestMappedException, NodeException {
-		if (!DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND name = ? AND obj_id = ? AND id != ?", ps -> {
+	private void checkObjectPropertyExists(Branch branch, int id, int originId, int objType, String keyword) throws RestMappedException, NodeException {
+		Pair<String, Object[]> hidden = ObjectTagDefinitionBranchHandler.getHiddenIdsSql(branch != null ? branch.getId() : 0, id, originId);
+		if (!DBUtils.select("SELECT id FROM objtag WHERE obj_type = ? AND name = ? AND obj_id = ? AND id != ? AND id NOT IN (" + hidden.getLeft() + ")", ps -> {
 					ps.setInt(1, objType);
 					ps.setString(2, keyword);
 					ps.setInt(3, 0);
 					ps.setInt(4, id);
+					int index = 5;
+					for (Object param : hidden.getRight()) {
+						ps.setObject(index++, param);
+					}
 				}, DBUtils.IDS).isEmpty()) {
 			throw new RestMappedException(I18NHelper.get("objectproperty.duplicate", keyword))
 				.setMessageType(Type.CRITICAL).setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.CONFLICT);

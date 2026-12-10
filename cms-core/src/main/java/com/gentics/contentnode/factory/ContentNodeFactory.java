@@ -6,6 +6,7 @@
 package com.gentics.contentnode.factory;
 
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.factory.object.BranchFactory;
 import com.gentics.contentnode.factory.object.ConstructFactory;
 import com.gentics.contentnode.factory.object.ContentRepositoryFactory;
 import com.gentics.contentnode.factory.object.DatasourceEntryFactory;
@@ -104,6 +105,7 @@ public class ContentNodeFactory {
 		factory.registerObjectFactory(new PublishWorkflowFactory());
 		factory.registerObjectFactory(new ContentRepositoryFactory());
 		factory.registerObjectFactory(new PortalImplementationFactory());
+		factory.registerObjectFactory(new BranchFactory());
 		factory.registerObjectFactory(new PortalImplementationFileFactory());
 		factory.registerObjectFactory(new RegexFactory());
 		factory.registerObjectFactory(new RoleFactory());

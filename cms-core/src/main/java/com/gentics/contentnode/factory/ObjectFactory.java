@@ -10,6 +10,7 @@ import java.util.Date;
 
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.NodeObject;
 import com.gentics.contentnode.object.NodeObjectInfo;
 
@@ -94,6 +95,16 @@ public interface ObjectFactory {
 	 * @throws NodeException if something goes wrong
 	 */
 	<T extends NodeObject> T doMultichannellingFallback(T object) throws NodeException;
+
+	/**
+	 * If a branch is set in the transaction (see {@link com.gentics.contentnode.branch.BranchTrx}), substitute the given object with
+	 * its variant in the branch.
+	 * @param object original object (not null)
+	 * @param branch branch (not null)
+	 * @return variant of the object in the branch (may be the object itself), or null if the object does not exist in the branch
+	 * @throws NodeException if something goes wrong
+	 */
+	<T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException;
 
 	/**
 	 * Get the effective udate for the dicuser entries of the given output user id

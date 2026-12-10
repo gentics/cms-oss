@@ -25,6 +25,7 @@ import com.gentics.contentnode.rest.model.response.ContentRepositoryFragmentResp
 import com.gentics.contentnode.rest.model.response.ContentRepositoryResponse;
 import com.gentics.contentnode.rest.model.response.MeshRolesResponse;
 import com.gentics.contentnode.rest.model.response.TagmapEntryResponse;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.FilterParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PagingParameterBean;
 import com.gentics.contentnode.rest.resource.parameter.PermsParameterBean;
@@ -360,6 +361,9 @@ public interface ContentRepositoryResource {
 	 * @param sorting sorting parameters
 	 * @param paging paging parameters
 	 * @param perms permissions parameters
+	 * @param branch optional branch (local ID, global ID or name). If set, the assignments are handled in the branch: copies of ContentRepository Fragments
+	 * in the branch replace their originals, ContentRepository Fragments deleted in the branch are omitted, and ContentRepository Fragments created in the branch
+	 * can be assigned (effective in the default branch after merging the branch)
 	 * @return list of Cr Fragments
 	 * @throws Exception
 	 */
@@ -370,12 +374,24 @@ public interface ContentRepositoryResource {
 		@ResponseCode(code = 404, condition = "ContentRepository {id} does not exist.")
 	})
 	ContentRepositoryFragmentListResponse listCrFragments(@PathParam("id") String id, @BeanParam FilterParameterBean filter, @BeanParam SortParameterBean sorting,
-			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms) throws Exception;
+			@BeanParam PagingParameterBean paging, @BeanParam PermsParameterBean perms, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * List the ContentRepository Fragments assigned to the ContentRepository in the default branch
+	 * @see #listCrFragments(String, FilterParameterBean, SortParameterBean, PagingParameterBean, PermsParameterBean, BranchParameterBean)
+	 */
+	default ContentRepositoryFragmentListResponse listCrFragments(String id, FilterParameterBean filter, SortParameterBean sorting,
+			PagingParameterBean paging, PermsParameterBean perms) throws Exception {
+		return listCrFragments(id, filter, sorting, paging, perms, null);
+	}
 
 	/**
 	 * Get a ContentRepository Fragment assigned to the ContentRepository
 	 * @param id internal or external ID of the ContentRepository
-	 * @param crFragmentId internal or external ID of the ContentRepository Fragment
+	 * @param crFragmentId internal or external ID of the ContentRepository Fragment. In a branch, the ID of the original of a copy may also be used
+	 * @param branch optional branch (local ID, global ID or name). If set, the assignments are handled in the branch: copies of ContentRepository Fragments
+	 * in the branch replace their originals, ContentRepository Fragments deleted in the branch are omitted, and ContentRepository Fragments created in the branch
+	 * can be assigned (effective in the default branch after merging the branch)
 	 * @return response containing the ContentRepository Fragment
 	 * @throws Exception
 	 */
@@ -385,12 +401,23 @@ public interface ContentRepositoryResource {
 		@ResponseCode(code = 200, condition = "ContentRepository Fragment {crFragmentId} is returned."),
 		@ResponseCode(code = 404, condition = "ContentRepository {id} or ContentRepository Fragment {crFragmentId} does not exist.")
 	})
-	ContentRepositoryFragmentResponse getCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception;
+	ContentRepositoryFragmentResponse getCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId,
+			@BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Get a ContentRepository Fragment assigned to the ContentRepository in the default branch
+	 * @see #getCrFragment(String, String, BranchParameterBean)
+	 */
+	default ContentRepositoryFragmentResponse getCrFragment(String id, String crFragmentId) throws Exception {
+		return getCrFragment(id, crFragmentId, null);
+	}
 
 	/**
 	 * Assign a ContentRepository Fragment to the ContentRepository
 	 * @param id internal or external ContentRepository ID
 	 * @param crFragmentId internal or external ContentRepository Fragment ID
+	 * @param branch optional branch (local ID, global ID or name). If set, only ContentRepository Fragments created in the branch can be assigned.
+	 * The assignment is effective in the default branch after merging the branch
 	 * @return Response
 	 * @throws Exception
 	 */
@@ -398,15 +425,25 @@ public interface ContentRepositoryResource {
 	@Path("/{id}/cr_fragments/{crFragmentId}")
 	@StatusCodes({
 		@ResponseCode(code = 201, condition = "ContentRepository Fragment {crFragmentId} was assigned."),
+		@ResponseCode(code = 400, condition = "A branch is given and ContentRepository Fragment {crFragmentId} was not created in the branch."),
 		@ResponseCode(code = 404, condition = "ContentRepository {id} or ContentRepository Fragment {crFragmentId} does not exist."),
 		@ResponseCode(code = 409, condition = "{crFragmentId} is already assigned to the ContentRepository {id}.")
 	})
-	Response addCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception;
+	Response addCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Assign a ContentRepository Fragment of the default branch to the ContentRepository
+	 * @see #addCrFragment(String, String, BranchParameterBean)
+	 */
+	default Response addCrFragment(String id, String crFragmentId) throws Exception {
+		return addCrFragment(id, crFragmentId, null);
+	}
 
 	/**
 	 * Remove the ContentRepository Fragment from the ContentRepository
 	 * @param id internal or external ContentRepository ID
 	 * @param crFragmentId internal or external ContentRepository Fragment ID
+	 * @param branch optional branch (local ID, global ID or name). If set, only ContentRepository Fragments created in the branch can be removed
 	 * @return response
 	 * @throws Exception
 	 */
@@ -414,9 +451,18 @@ public interface ContentRepositoryResource {
 	@Path("/{id}/cr_fragments/{crFragmentId}")
 	@StatusCodes({
 		@ResponseCode(code = 204, condition = "ContentRepository Fragment {crFragmentId} was removed from the ContentRepository."),
+		@ResponseCode(code = 400, condition = "A branch is given and ContentRepository Fragment {crFragmentId} was not created in the branch."),
 		@ResponseCode(code = 404, condition = "ContentRepository {id} or ContentRepository Fragment {crFragmentId} does not exist.")
 	})
-	Response removeCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId) throws Exception;
+	Response removeCrFragment(@PathParam("id") String id, @PathParam("crFragmentId") String crFragmentId, @BeanParam BranchParameterBean branch) throws Exception;
+
+	/**
+	 * Remove the ContentRepository Fragment from the ContentRepository in the default branch
+	 * @see #removeCrFragment(String, String, BranchParameterBean)
+	 */
+	default Response removeCrFragment(String id, String crFragmentId) throws Exception {
+		return removeCrFragment(id, crFragmentId, null);
+	}
 
 	/**
 	 * Get the roles currently set in the datasource used in the roles object property for the Mesh ContentRepository

@@ -50,6 +50,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiConsumer;
 import com.gentics.contentnode.etc.BiFunction;
@@ -1577,7 +1578,8 @@ public class MeshPublisher implements AutoCloseable {
 	/**
 	 * Check the portal implementations assigned to the nodes publishing into the ContentRepository.
 	 * This must be called after {@link #checkSchemasAndProjects(boolean, boolean)} was called successfully.
-	 * For every project and branch, the portal implementations assigned to the nodes publishing into the branch are checked.
+	 * For every project and branch, the portal implementations assigned to the nodes publishing into the branch (and their versions in the CMS branches,
+	 * which modify them) are checked, see {@link MeshPortalImplementationPublisher#check(MeshProject, VersioningParameters, Set, boolean)}.
 	 * If repair is true, missing or changed portal implementations are written as children of the project root node, and
 	 * portal implementation nodes which are not assigned anymore are removed.
 	 * @param repair true to repair, false to only check
@@ -1834,7 +1836,7 @@ public class MeshPublisher implements AutoCloseable {
 
 		Transaction t = TransactionManager.getCurrentTransaction();
 		List<ObjectTagDefinition> objTagDefinitions = t.getObjects(ObjectTagDefinition.class,
-				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ?", ps -> {
+				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", ps -> {
 					ps.setInt(1, 0);
 					ps.setString(2, cr.getPermissionProperty());
 				}, DBUtils.IDS));

@@ -21,6 +21,7 @@ import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiFunction;
 import com.gentics.contentnode.etc.Function;
@@ -38,6 +39,7 @@ import com.gentics.contentnode.i18n.CNDictionary;
 import com.gentics.contentnode.i18n.EditableI18nString;
 import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.DummyObject;
 import com.gentics.contentnode.object.EditableDefaultValue;
@@ -156,6 +158,9 @@ public class PartFactory extends AbstractFactory {
 		@Updateable
 		protected String externalEditorUrl = "";
 
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
 		protected final static String DEFAULT_VALUE = "defaultvalue";
 
 		public FactoryPart(NodeObjectInfo info) {
@@ -194,6 +199,11 @@ public class PartFactory extends AbstractFactory {
 
 		public String getKeyname() {
 			return keyword;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
 		}
 
 		public boolean isHidden() {
@@ -509,6 +519,14 @@ public class PartFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public void setKeyname(String keyname) throws ReadOnlyException {
 			if (!StringUtils.isEqual(this.keyword, keyname)) {
 				if (logger.isDebugEnabled()) {
@@ -722,6 +740,18 @@ public class PartFactory extends AbstractFactory {
 					NodeException {
 			editableDefaultValue = value;
 		}
+	}
+
+	/**
+	 * Substitute the Part with its variant in the branch, see {@link ConstructBranchHandler#renderVariant(Branch, Part)}
+	 */
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof Part) {
+			return (T) ConstructBranchHandler.renderVariant(branch, (Part) object);
+		}
+		return object;
 	}
 
 	public PartFactory() {

@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.Vector;
 import java.util.stream.Collectors;
 
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.runtime.NodeConfigRuntimeConfiguration;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -50,6 +51,7 @@ import com.gentics.contentnode.factory.perm.EditPermType;
 import com.gentics.contentnode.factory.perm.PublishPermType;
 import com.gentics.contentnode.factory.perm.ViewPermType;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ConstructCategory;
 import com.gentics.contentnode.object.ContentFile;
@@ -1208,7 +1210,7 @@ public class PermHandler {
 			return checkObjectPropertyInheritedPermissions((ObjectTag)object, PERM_VIEW);
 		} else if (object instanceof ObjectTagDefinition) {
 			return canView(null, ObjectTagDefinition.class, null, ((ObjectTagDefinition) object).getTargetType())
-					&& checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, object.getId(), PERM_VIEW);
+					&& checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, ((ObjectTagDefinition) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof ObjectTagDefinitionCategory) {
 			return canView(null, ObjectTagDefinitionCategory.class, null);
 		} else if (object instanceof ContentLanguage) {
@@ -1216,9 +1218,11 @@ public class PermHandler {
 		} else if (object instanceof ContentRepository) {
 			return canView(null, ContentRepository.class, null) && checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_VIEW);
 		} else if (object instanceof CrFragment) {
-			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_VIEW);
+			return canView(null, CrFragment.class, null) && checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_VIEW);
 		} else if (object instanceof PortalImplementation) {
-			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_VIEW);
+			return canView(null, PortalImplementation.class, null) && checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_VIEW);
+		} else if (object instanceof Branch) {
+			return canView(null, Branch.class, null) && checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_VIEW);
 		} else if (object instanceof Datasource) {
 			if (!canView(null, Datasource.class, null)) {
 				return false;
@@ -1226,7 +1230,7 @@ public class PermHandler {
 			Transaction t = TransactionManager.getCurrentTransaction();
 
 			if (t.getNodeConfig().getDefaultPreferences().isFeature(Feature.DATASOURCE_PERM)) {
-				return checkPermissionBit(Datasource.TYPE_SINGLE_DATASOURCE, object.getId(), PERM_VIEW);
+				return checkPermissionBit(Datasource.TYPE_SINGLE_DATASOURCE, ((Datasource) object).getPermissionId(), PERM_VIEW);
 			} else {
 				return true;
 			}
@@ -1420,7 +1424,7 @@ public class PermHandler {
 
 				return canEdit;
 			} else if (object instanceof ObjectTagDefinition) {
-				return checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, object.getId(), PERM_OBJPROP_UPDATE);
+				return checkPermissionBit(ObjectTagDefinition.TYPE_OBJTAG_DEF, ((ObjectTagDefinition) object).getPermissionId(), PERM_OBJPROP_UPDATE);
 			} else if (object instanceof ObjectTagDefinitionCategory) {
 				// there are no specific edit permissions for categories required,
 				// if the user can see them (which is checked above), he may edit
@@ -1431,9 +1435,11 @@ public class PermHandler {
 			} else if (object instanceof ContentRepository) {
 				return checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof CrFragment) {
-				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
+				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof PortalImplementation) {
-				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
+				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_UPDATE);
+			} else if (object instanceof Branch) {
+				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_UPDATE);
 			} else if (object instanceof Datasource) {
 				return true;
 			} else if (object instanceof Role) {
@@ -1521,9 +1527,11 @@ public class PermHandler {
 			} else if (object instanceof ContentRepository) {
 				return checkPermissionBit(ContentRepository.TYPE_CONTENTREPOSITORY, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof CrFragment) {
-				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
+				return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENT, ((CrFragment) object).getPermissionId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof PortalImplementation) {
-				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
+				return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, ((PortalImplementation) object).getPermissionId(), PERM_CONTENTREPOSITORY_DELETE);
+			} else if (object instanceof Branch) {
+				return checkPermissionBit(Branch.TYPE_BRANCH, object.getId(), PERM_CONTENTREPOSITORY_DELETE);
 			} else if (object instanceof Datasource) {
 				return true;
 			} else if (object instanceof ObjectTagDefinition) {
@@ -1705,6 +1713,9 @@ public class PermHandler {
 		} else if (PortalImplementation.class.isAssignableFrom(clazz)) {
 			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
 					&& checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATIONS, null, PERM_VIEW));
+		} else if (Branch.class.isAssignableFrom(clazz)) {
+			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
+					&& checkPermissionBit(Branch.TYPE_BRANCHES, null, PERM_VIEW));
 		} else if (Datasource.class.isAssignableFrom(clazz)) {
 			return (checkPermissionBit(TYPE_ADMIN, null, PERM_VIEW) && checkPermissionBit(TYPE_CONADMIN, null, PERM_VIEW)
 					&& checkPermissionBit(Datasource.TYPE_DATASOURCE, null, PERM_VIEW));
@@ -1797,6 +1808,8 @@ public class PermHandler {
 			return checkPermissionBit(CrFragment.TYPE_CR_FRAGMENTS, null, PERM_CONTENTREPOSITORY_CREATE);
 		} else if (PortalImplementation.class.isAssignableFrom(clazz)) {
 			return checkPermissionBit(PortalImplementation.TYPE_PORTAL_IMPLEMENTATIONS, null, PERM_CONTENTREPOSITORY_CREATE);
+		} else if (Branch.class.isAssignableFrom(clazz)) {
+			return checkPermissionBit(Branch.TYPE_BRANCHES, null, PERM_CONTENTREPOSITORY_CREATE);
 		} else if (Datasource.class.isAssignableFrom(clazz)) {
 			return true;
 		} else if (Node.class.isAssignableFrom(clazz)) {
@@ -2178,7 +2191,8 @@ public class PermHandler {
 				return true;
 			}
 		} else {
-			folderIds = checkMap.getOrDefault(template.getMaster().getId(), Collections.emptySet());
+			// a copy of a template in a branch has the folders of its original
+			folderIds = checkMap.getOrDefault(template.getMaster().getLinkId(), Collections.emptySet());
 
 			if (folderIds.isEmpty() && checkPermissionBit(TYPE_DEVTOOLS_PACKAGES, null, PERM_VIEW)) {
 				return true;
@@ -2278,7 +2292,7 @@ public class PermHandler {
 			DBUtils.executeStatement("SELECT objtag.id FROM objtag"
 					+ " LEFT JOIN objprop ON objprop.objtag_id = objtag.id"
 					+ " LEFT JOIN objprop_node ON objprop_node.objprop_id = objprop.id"
-					+ " WHERE " + objTypeCondition + " AND objtag.obj_id = 0"
+					+ " WHERE " + objTypeCondition + " AND objtag.obj_id = 0 AND objtag.id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")"
 					+ " AND objtag.name = ?"
 					+ " AND (objprop_node.node_id IS NULL OR objprop_node.node_id = ?)",
 					new SQLExecutor() {

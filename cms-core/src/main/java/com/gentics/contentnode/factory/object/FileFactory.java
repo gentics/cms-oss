@@ -45,6 +45,7 @@ import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
 import com.gentics.api.lib.upload.FileInformation;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.etc.Feature;
@@ -721,11 +722,11 @@ public class FileFactory extends AbstractFactory {
 
 			// use level2 cache
 			Transaction t = TransactionManager.getCurrentTransaction();
-			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, OBJECTTAGS);
+			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS));
 
 			if (objectTags == null) {
 				objectTags = loadObjectTags();
-				t.putIntoLevel2Cache(this, OBJECTTAGS, objectTags);
+				t.putIntoLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS), objectTags);
 			}
 			return objectTags;
 			// return loadObjectTags();
@@ -762,7 +763,7 @@ public class FileFactory extends AbstractFactory {
 			List<ObjectTag> tags = t.getObjects(ObjectTag.class, objectTagIds, getObjectInfo().isEditable());
 			for (ObjectTag tag : tags) {
 				ObjectTagDefinition def = tag.getDefinition();
-				if (def != null && !def.isVisibleIn(owningNode)) {
+				if ((def != null && !def.isVisibleIn(owningNode)) || ObjectTagDefinitionBranchHandler.isDeletedInBranch(tag)) {
 					continue;
 				}
 

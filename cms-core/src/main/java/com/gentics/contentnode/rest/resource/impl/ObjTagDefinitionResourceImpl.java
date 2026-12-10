@@ -76,7 +76,7 @@ public class ObjTagDefinitionResourceImpl {
 			Queue<Integer> queue = new LinkedList<>();
 			// first get all object property definitions, that are synchronized
 			List<ObjectTagDefinition> objTagDefs = t.getObjects(ObjectTagDefinition.class, DBUtils.select(
-					"SELECT objtag_id id FROM objprop WHERE sync_contentset = ? OR sync_channelset = ? OR sync_variants = ?",
+					"SELECT objtag_id id FROM objprop WHERE branch_id = 0 AND (sync_contentset = ? OR sync_channelset = ? OR sync_variants = ?)",
 					ps -> {
 						ps.setInt(1, 1);
 						ps.setInt(2, 1);
@@ -134,7 +134,7 @@ public class ObjTagDefinitionResourceImpl {
 			Transaction t = trx.getTransaction();
 			// first get all object property definitions, that are synchronized
 			List<ObjectTagDefinition> objTagDefs = t.getObjects(ObjectTagDefinition.class, DBUtils.select(
-					"SELECT objtag_id id FROM objprop WHERE sync_contentset = ? OR sync_channelset = ? OR sync_variants = ?",
+					"SELECT objtag_id id FROM objprop WHERE branch_id = 0 AND (sync_contentset = ? OR sync_channelset = ? OR sync_variants = ?)",
 					ps -> {
 						ps.setInt(1, 1);
 						ps.setInt(2, 1);

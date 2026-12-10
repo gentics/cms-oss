@@ -144,7 +144,8 @@ public class MeshPublishPortalImplementationTest {
 				.orElse(null);
 		assertThat(schema).as("Schema " + SCHEMA_NAME).isNotNull();
 		assertThat(schema.getFields().stream().collect(Collectors.toMap(FieldSchema::getName, FieldSchema::getType))).as("Schema fields")
-				.containsOnly(Map.entry("keyword", "string"), Map.entry("name", "string"), Map.entry("description", "string"), Map.entry("package", "binary"));
+				.containsOnly(Map.entry("keyword", "string"), Map.entry("name", "string"), Map.entry("description", "string"), Map.entry("branch", "string"),
+						Map.entry("package", "binary"));
 		assertThat(schema.getContainer()).as("Container flag").isFalse();
 		assertThat(schema.getNoIndex()).as("noIndex flag").isTrue();
 

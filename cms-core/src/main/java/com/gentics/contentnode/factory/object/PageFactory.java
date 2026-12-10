@@ -45,6 +45,8 @@ import com.gentics.api.lib.datasource.VersioningDatasource.Version;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.BranchTrx;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.BatchUpdater;
 import com.gentics.contentnode.etc.ContentNodeDate;
@@ -84,6 +86,7 @@ import com.gentics.contentnode.log.ActionLogger;
 import com.gentics.contentnode.messaging.Message;
 import com.gentics.contentnode.messaging.MessageSender;
 import com.gentics.contentnode.object.AbstractPage;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Content;
 import com.gentics.contentnode.object.ContentFile;
@@ -623,11 +626,11 @@ public class PageFactory extends AbstractFactory {
 			// use level2 cache
 			Transaction t = TransactionManager.getCurrentTransaction();
 			@SuppressWarnings("unchecked")
-			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, OBJECTTAGS);
+			Map<String, ObjectTag> objectTags = (Map<String, ObjectTag>) t.getFromLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS));
 
 			if (objectTags == null) {
 				objectTags = loadObjectTags();
-				t.putIntoLevel2Cache(this, OBJECTTAGS, objectTags);
+				t.putIntoLevel2Cache(this, ObjectTagDefinitionBranchHandler.getLevel2CacheKey(OBJECTTAGS), objectTags);
 			}
 			return objectTags;
 		}
@@ -1012,7 +1015,7 @@ public class PageFactory extends AbstractFactory {
 			List<ObjectTag> tags = t.getObjects(ObjectTag.class, objectTagIds, getObjectInfo().isEditable());
 			for (ObjectTag tag : tags) {
 				ObjectTagDefinition def = tag.getDefinition();
-				if (def != null && !def.isVisibleIn(owningNode)) {
+				if ((def != null && !def.isVisibleIn(owningNode)) || ObjectTagDefinitionBranchHandler.isDeletedInBranch(tag)) {
 					continue;
 				}
 
@@ -3321,6 +3324,14 @@ public class PageFactory extends AbstractFactory {
 				Transaction t = TransactionManager.getCurrentTransaction();
 				Template newTemplate = t.getObject(Template.class, templateId);
 
+				// pages always reference templates of the default branch: a copy in a branch is replaced by its original,
+				// templates created in a branch do not exist outside of the branch. They can only be used while their branch
+				// is set into the transaction (when rendering a page, which is not saved, e.g. for the preview in the branch)
+				if (newTemplate != null && newTemplate.getBranchId() != 0 && newTemplate.getBranchOriginId() == 0
+						&& !isCurrentBranch(newTemplate.getBranchId())) {
+					newTemplate = null;
+				}
+
 				if (newTemplate == null) {
 					throw new NodeException("Cannot set template id {" + templateId + "} for {" + this + "}: Template does not exist");
 				}
@@ -3330,7 +3341,8 @@ public class PageFactory extends AbstractFactory {
 
 				Integer oldTemplateId = this.templateId;
 
-				this.templateId = newTemplate.getId();
+				// copies in branches are only master templates, the page references their original
+				this.templateId = newTemplate.getLinkId();
 				modified = true;
 
 				if (syncTags) {
@@ -3341,6 +3353,16 @@ public class PageFactory extends AbstractFactory {
 			} else {
 				return this.templateId;
 			}
+		}
+
+		/**
+		 * Check whether the branch with given ID is currently set into the transaction (see {@link BranchTrx})
+		 * @param branchId branch ID
+		 * @return true for the current branch
+		 */
+		protected boolean isCurrentBranch(int branchId) {
+			Branch current = BranchTrx.getCurrentBranch();
+			return current != null && current.getId() == branchId;
 		}
 
 		@Override

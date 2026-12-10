@@ -1536,7 +1536,8 @@ public class MiscUtils {
 			throws EntityNotFoundException, InsufficientPrivilegesException, NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
 		Template template = t.getObject(Template.class, id);
-		if (template == null) {
+		// templates of branches are only visible with the branch parameter of the template resource
+		if (template == null || template.getBranchId() != 0) {
 			I18nString message = new CNI18nString("template.notfound");
 			message.setParameter("0", id);
 			throw new EntityNotFoundException(message.toString());
@@ -1936,24 +1937,24 @@ public class MiscUtils {
 				sql.append("SELECT template.id, template.channelset_id, template.channel_id FROM template ")
 						.append("INNER JOIN templatetag t1 ON template.id = t1.template_id ")
 						.append("INNER JOIN value v1 ON t1.id = v1.templatetag_id AND v1.value_text = 'p' AND v1.info IN (").append(idPlaceholders)
-						.append(")");
+						.append(") WHERE template.branch_id = 0");
 
 				params.addAll(objId);
 			} else {
 				// next: objects in templatetags of template
-				sql.append("select distinct template.id, template.channelset_id, template.channel_id from template left join templatetag on ").append("template.id = templatetag.template_id left join value on templatetag.id = value.templatetag_id ").append("left join part on part.id = value.part_id where ").append("templatetag.enabled = 1 and part.type_id in (").append(typeIds).append(") and value.value_ref in (").append(idPlaceholders).append(
+				sql.append("select distinct template.id, template.channelset_id, template.channel_id from template left join templatetag on ").append("template.id = templatetag.template_id left join value on templatetag.id = value.templatetag_id ").append("left join part on part.id = value.part_id where ").append("template.branch_id = 0 and templatetag.enabled = 1 and part.type_id in (").append(typeIds).append(") and value.value_ref in (").append(idPlaceholders).append(
 						")");
 
 				// next: objects in objecttags
-				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join objtag on obj_type = 10006 and obj_id = template.id ").append("left join value on value.objtag_id = objtag.id left join part on ").append("value.part_id = part.id ").append("where objtag.enabled = 1 and part.type_id in (").append(typeIds).append(") and value_ref in (").append(idPlaceholders).append(
+				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join objtag on obj_type = 10006 and obj_id = template.id ").append("left join value on value.objtag_id = objtag.id left join part on ").append("value.part_id = part.id ").append("where template.branch_id = 0 and objtag.enabled = 1 and part.type_id in (").append(typeIds).append(") and value_ref in (").append(idPlaceholders).append(
 						")");
 
 				// next: objects directly selected in overviews in templatetags
-				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join templatetag on ").append("template.id = templatetag.template_id ").append("left join ds on templatetag.id = ds.templatetag_id right join ds_obj on templatetag.id = ds_obj.templatetag_id ").append("where ds_obj.o_id in (").append(idPlaceholders).append(") and ds.o_type in (").append(dsTypes).append(
+				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join templatetag on ").append("template.id = templatetag.template_id ").append("left join ds on templatetag.id = ds.templatetag_id right join ds_obj on templatetag.id = ds_obj.templatetag_id ").append("where template.branch_id = 0 and ds_obj.o_id in (").append(idPlaceholders).append(") and ds.o_type in (").append(dsTypes).append(
 						")");
 
 				// next: objects directly selected for overviews in objecttags
-				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join objtag on obj_type = 10006 and obj_id = template.id ").append("left join ds on objtag.id = ds.objtag_id right join ds_obj on objtag.id = ds_obj.objtag_id ").append("where ds_obj.o_id in (").append(idPlaceholders).append(") and ds.o_type in (").append(dsTypes).append(
+				sql.append(" union distinct ").append("select distinct template.id, template.channelset_id, template.channel_id from template left join objtag on obj_type = 10006 and obj_id = template.id ").append("left join ds on objtag.id = ds.objtag_id right join ds_obj on objtag.id = ds_obj.objtag_id ").append("where template.branch_id = 0 and ds_obj.o_id in (").append(idPlaceholders).append(") and ds.o_type in (").append(dsTypes).append(
 						")");
 
 				// fill in the ids 4 times

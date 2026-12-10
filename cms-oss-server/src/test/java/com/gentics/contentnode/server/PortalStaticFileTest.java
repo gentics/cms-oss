@@ -5,6 +5,7 @@ import static com.gentics.contentnode.factory.Trx.supply;
 import static com.gentics.contentnode.tests.utils.Builder.create;
 import static com.gentics.contentnode.tests.utils.Builder.update;
 import static com.gentics.contentnode.tests.utils.ContentNodeMeshCRUtils.createMeshCR;
+import static com.gentics.contentnode.tests.utils.ContentNodeRESTUtils.assertResponseOK;
 import static com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils.SYSTEM_GROUP_ID;
 import static com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils.createNode;
 import static com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils.createSystemUser;
@@ -31,15 +32,20 @@ import org.junit.Test;
 import org.junit.rules.RuleChain;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
+import com.gentics.contentnode.object.SystemUser;
 import com.gentics.contentnode.object.Page;
 import com.gentics.contentnode.object.Template;
 import com.gentics.contentnode.factory.SessionToken;
 import com.gentics.contentnode.object.UserGroup;
 import com.gentics.contentnode.perm.PermHandler;
 import com.gentics.contentnode.render.RenderUtils;
+import com.gentics.contentnode.rest.model.BranchModel;
 import com.gentics.contentnode.rest.model.request.LoginRequest;
+import com.gentics.contentnode.rest.model.response.BranchResponse;
+import com.gentics.contentnode.rest.resource.impl.BranchResourceImpl;
 import com.gentics.contentnode.runtime.ConfigurationValue;
 import com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils.PublishTarget;
 import com.gentics.contentnode.testutils.DBTestContext;
@@ -99,6 +105,16 @@ public class PortalStaticFileTest {
 	private static List<String> portalReceivedCookies = Collections.synchronizedList(new ArrayList<>());
 
 	/**
+	 * Conditional request headers (If-Modified-Since, If-None-Match), the fake portal received with requests to {@link #CACHED_PATH}
+	 */
+	private static List<String> portalReceivedConditionals = Collections.synchronizedList(new ArrayList<>());
+
+	/**
+	 * Path of the static file, which the fake portal returns with caching headers (like a web server)
+	 */
+	private static final String CACHED_PATH = "/static/cached.css";
+
+	/**
 	 * Node with mesh preview URL
 	 */
 	private static Node portalNode;
@@ -126,6 +142,11 @@ public class PortalStaticFileTest {
 	 * Session secret of the logged in user "tester"
 	 */
 	private String sessionSecret;
+
+	/**
+	 * Branch created by the user "tester"
+	 */
+	private static BranchModel branch;
 
 	@BeforeClass
 	public static void setupOnce() throws Exception {
@@ -158,7 +179,7 @@ public class PortalStaticFileTest {
 		otherPage = createPage(otherNode);
 
 		UserGroup group = supply(t -> t.getObject(UserGroup.class, SYSTEM_GROUP_ID));
-		supply(() -> createSystemUser("Tester", "Tester", null, "tester", "tester", Arrays.asList(group)));
+		SystemUser tester = supply(() -> createSystemUser("Tester", "Tester", null, "tester", "tester", Arrays.asList(group)));
 		// user without permission on the portal node (the new group gets a copy of the permissions of the mother group, so revoke them)
 		UserGroup noPermGroup = supply(() -> createUserGroup("No Permission", SYSTEM_GROUP_ID));
 		supply(() -> createSystemUser("NoPerm", "NoPerm", null, "noperm", "noperm", Arrays.asList(noPermGroup)));
@@ -174,6 +195,21 @@ public class PortalStaticFileTest {
 				PermHandler.setPermissions(Node.TYPE_NODE, node.getFolder().getId(), Arrays.asList(group), perms);
 			}
 		});
+
+		// user, who may view the portal node, but not the branch (the branch is created afterwards, so only the groups of the creator get permissions on it)
+		UserGroup noBranchGroup = supply(() -> createUserGroup("No Branch", SYSTEM_GROUP_ID));
+		supply(() -> createSystemUser("NoBranch", "NoBranch", null, "nobranch", "nobranch", Arrays.asList(noBranchGroup)));
+		operate(() -> {
+			PermHandler.setPermissions(Folder.TYPE_FOLDER, portalNode.getFolder().getId(), Arrays.asList(noBranchGroup), perms);
+			PermHandler.setPermissions(Node.TYPE_NODE, portalNode.getFolder().getId(), Arrays.asList(noBranchGroup), perms);
+			// both groups may view branches in general (required to view a single branch), only the group of the creator gets permissions on the branch
+			String branchesView = new PermHandler.Permission(PermHandler.PERM_VIEW).toString();
+			PermHandler.setPermissions(Branch.TYPE_BRANCHES, Arrays.asList(group, noBranchGroup), branchesView);
+		});
+
+		BranchResponse branchResponse = supply(tester, () -> new BranchResourceImpl().create(new BranchModel().setName("Static files branch")));
+		assertResponseOK(branchResponse);
+		branch = branchResponse.getBranch();
 	}
 
 	@AfterClass
@@ -220,6 +256,15 @@ public class PortalStaticFileTest {
 			exchange.getResponseHeaders().add("Content-Type", "text/css");
 			exchange.getResponseHeaders().add("X-Portal", "true");
 			exchange.getResponseHeaders().add("Set-Cookie", "portalcookie=bla; Path=/");
+			if (uri.startsWith(CACHED_PATH)) {
+				for (String name : Arrays.asList("If-Modified-Since", "If-None-Match")) {
+					exchange.getRequestHeaders().getOrDefault(name, Collections.emptyList()).forEach(value -> portalReceivedConditionals.add(name + ": " + value));
+				}
+				exchange.getResponseHeaders().add("Cache-Control", "public, max-age=3600");
+				exchange.getResponseHeaders().add("Expires", "Thu, 01 Jan 2099 00:00:00 GMT");
+				exchange.getResponseHeaders().add("Last-Modified", "Mon, 07 Dec 2026 10:00:00 GMT");
+				exchange.getResponseHeaders().add("ETag", "\"portal\"");
+			}
 		} else {
 			exchange.sendResponseHeaders(404, -1);
 			exchange.close();
@@ -240,6 +285,7 @@ public class PortalStaticFileTest {
 	@Before
 	public void setup() throws Exception {
 		portalReceivedCookies.clear();
+		portalReceivedConditionals.clear();
 		client = new OkHttpClient.Builder()
 			.callTimeout(Duration.ofSeconds(10))
 			.cookieJar(new CookieJar() {
@@ -487,6 +533,281 @@ public class PortalStaticFileTest {
 			assertThat(response.code()).as("Response code").isEqualTo(200);
 			assertThat(response.body().string()).as("Response body").isEqualTo(PACKAGE_FILE_CONTENT);
 		}
+	}
+
+	/**
+	 * Rendering the preview in a branch with the REST endpoint by the portal must set the branch cookie, and the following requests to static files
+	 * (with the cookies of the client) are proxied with the branch
+	 * @throws Exception
+	 */
+	@Test
+	public void testRenderContentInBranchSetsBranchCookie() throws Exception {
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/rest/page/render/content/" + portalPage.getId()).addQueryParameter("branch", branch.getId().toString()).build()).build())
+				.execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertPreviewCookie(response.headers("Set-Cookie"), portalNode);
+			assertBranchCookie(response.headers("Set-Cookie"), branch.getGlobalId());
+		}
+		try (Response response = client.newCall(new Request.Builder().url(url("/static/portal.css").build()).build()).execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body")
+					.isEqualTo(PORTAL_STATIC_PREFIX + "/static/portal.css?" + RenderUtils.CMS_BRANCH_PARAMETER + "=" + branch.getGlobalId());
+		}
+	}
+
+	/**
+	 * Rendering the preview in a branch with the AlohaPageServlet by the portal must set the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testAlohaPageInBranchSetsBranchCookie() throws Exception {
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/alohapage").addQueryParameter("real", "newview").addQueryParameter("realid", portalPage.getId().toString())
+						.addQueryParameter("branch", branch.getId().toString()).build())
+				.build()).execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertPreviewCookie(response.headers("Set-Cookie"), portalNode);
+			assertBranchCookie(response.headers("Set-Cookie"), branch.getGlobalId());
+		}
+	}
+
+	/**
+	 * Rendering the preview without branch by the portal must delete the branch cookie (REST endpoint and AlohaPageServlet)
+	 * @throws Exception
+	 */
+	@Test
+	public void testPreviewWithoutBranchDeletesBranchCookie() throws Exception {
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/rest/page/render/content/" + portalPage.getId()).build()).build()).execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertBranchCookieDeleted(response.headers("Set-Cookie"));
+		}
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/alohapage").addQueryParameter("real", "newview").addQueryParameter("realid", portalPage.getId().toString()).build())
+				.build()).execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertBranchCookieDeleted(response.headers("Set-Cookie"));
+		}
+	}
+
+	/**
+	 * Static files are proxied with the global ID of the branch from the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testStaticFileWithBranchCookie() throws Exception {
+		try (Response response = getStatic("/static/portal.css?a=b", portalNode.getId(), branch.getGlobalId(), sessionSecret)) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body")
+					.isEqualTo(PORTAL_STATIC_PREFIX + "/static/portal.css?a=b&" + RenderUtils.CMS_BRANCH_PARAMETER + "=" + branch.getGlobalId());
+		}
+	}
+
+	/**
+	 * A branch parameter sent by the client is never proxied: without branch cookie it is removed, with branch cookie it is replaced
+	 * @throws Exception
+	 */
+	@Test
+	public void testClientCmsBranchDropped() throws Exception {
+		String forged = RenderUtils.CMS_BRANCH_PARAMETER + "=forged";
+		try (Response response = getStatic("/static/portal.css?" + forged + "&a=b", portalNode.getId(), null, sessionSecret)) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body without branch cookie").isEqualTo(PORTAL_STATIC_PREFIX + "/static/portal.css?a=b");
+		}
+		try (Response response = getStatic("/static/portal.css?" + forged, portalNode.getId(), branch.getGlobalId(), sessionSecret)) {
+			assertThat(response.code()).as("Response code").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body with branch cookie")
+					.isEqualTo(PORTAL_STATIC_PREFIX + "/static/portal.css?" + RenderUtils.CMS_BRANCH_PARAMETER + "=" + branch.getGlobalId());
+		}
+	}
+
+	/**
+	 * With a branch cookie containing an unknown branch, the request is not proxied
+	 * @throws Exception
+	 */
+	@Test
+	public void testStaticFileUnknownBranch() throws Exception {
+		try (Response response = getStatic("/static/portal.css", portalNode.getId(), "unknownbranch", sessionSecret)) {
+			assertThat(response.code()).as("Response code").isEqualTo(404);
+		}
+		assertThat(portalReceivedCookies).as("Requests to the portal").isEmpty();
+	}
+
+	/**
+	 * With the branch cookie and the session of a user, who may view the node but not the branch, the request is not proxied
+	 * @throws Exception
+	 */
+	@Test
+	public void testStaticFileNoBranchPermission() throws Exception {
+		String noBranchSecret = login("nobranch", "nobranch");
+		try (Response response = getStatic("/static/portal.css", portalNode.getId(), null, noBranchSecret)) {
+			assertThat(response.code()).as("Response code without branch cookie").isEqualTo(200);
+		}
+		portalReceivedCookies.clear();
+		try (Response response = getStatic("/static/portal.css", portalNode.getId(), branch.getGlobalId(), noBranchSecret)) {
+			assertThat(response.code()).as("Response code with branch cookie").isEqualTo(403);
+		}
+		assertThat(portalReceivedCookies).as("Requests to the portal").isEmpty();
+	}
+
+	/**
+	 * Requests through the node preview proxy are proxied with the global ID of the branch from the branch cookie, a branch parameter sent by the client is dropped
+	 * @throws Exception
+	 */
+	@Test
+	public void testProxyWithBranchCookie() throws Exception {
+		String forged = RenderUtils.CMS_BRANCH_PARAMETER + "=forged";
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/rest/node/" + portalNode.getId() + "/preview/proxy/static/portal.css").encodedQuery(forged).build()).build()).execute()) {
+			assertThat(response.code()).as("Response code without branch cookie").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body without branch cookie").doesNotContain(RenderUtils.CMS_BRANCH_PARAMETER);
+		}
+
+		storedCookies.add(branchCookie(branch.getGlobalId()));
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/rest/node/" + portalNode.getId() + "/preview/proxy/static/portal.css").encodedQuery(forged).build()).build()).execute()) {
+			assertThat(response.code()).as("Response code with branch cookie").isEqualTo(200);
+			assertThat(response.body().string()).as("Response body with branch cookie")
+					.contains(RenderUtils.CMS_BRANCH_PARAMETER + "=" + branch.getGlobalId()).doesNotContain(forged);
+		}
+	}
+
+	/**
+	 * Requests through the node preview proxy with the branch cookie of a branch, the user may not view, fail with 403
+	 * @throws Exception
+	 */
+	@Test
+	public void testProxyNoBranchPermission() throws Exception {
+		storedCookies.clear();
+		login("nobranch", "nobranch");
+		storedCookies.add(branchCookie(branch.getGlobalId()));
+		try (Response response = client.newCall(new Request.Builder()
+				.url(url("/rest/node/" + portalNode.getId() + "/preview/proxy/static/portal.css").build()).build()).execute()) {
+			assertThat(response.code()).as("Response code").isEqualTo(403);
+		}
+		assertThat(portalReceivedCookies).as("Requests to the portal").isEmpty();
+	}
+
+	/**
+	 * Static files proxied to the portal must not be cached by the browser and conditional request headers must not be proxied, because the same URL
+	 * returns the file of the branch or of the default branch, depending on the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testStaticFileNotCacheable() throws Exception {
+		for (String branchValue : Arrays.asList(null, branch.getGlobalId())) {
+			List<String> cookies = new ArrayList<>(Arrays.asList(RenderUtils.PORTAL_PREVIEW_NODE_COOKIE + "=" + portalNode.getId(),
+					SessionToken.SESSION_SECRET_COOKIE_NAME + "=" + sessionSecret));
+			if (branchValue != null) {
+				cookies.add(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE + "=" + branchValue);
+			}
+			Request request = conditional(new Request.Builder().url(String.format("http://localhost:%d%s", OSSRunner.getPort(), CACHED_PATH)))
+					.header("Cookie", String.join("; ", cookies)).build();
+			try (Response response = new OkHttpClient().newCall(request).execute()) {
+				assertNotCacheable(response, "branch cookie " + branchValue);
+			}
+		}
+	}
+
+	/**
+	 * Requests through the node preview proxy must not be cached by the browser and conditional request headers must not be proxied, because the same URL
+	 * returns the file of the branch or of the default branch, depending on the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testProxyNotCacheable() throws Exception {
+		for (String branchValue : Arrays.asList(null, branch.getGlobalId())) {
+			if (branchValue != null) {
+				storedCookies.add(branchCookie(branchValue));
+			}
+			Request request = conditional(new Request.Builder().url(url("/rest/node/" + portalNode.getId() + "/preview/proxy" + CACHED_PATH).build()))
+					.build();
+			try (Response response = client.newCall(request).execute()) {
+				assertNotCacheable(response, "branch cookie " + branchValue);
+			}
+		}
+	}
+
+	/**
+	 * Add conditional request headers (as a browser does for a cached response) to the request builder
+	 * @param builder request builder
+	 * @return request builder
+	 */
+	private Request.Builder conditional(Request.Builder builder) {
+		return builder.header("If-Modified-Since", "Mon, 07 Dec 2026 10:00:00 GMT").header("If-None-Match", "\"portal\"");
+	}
+
+	/**
+	 * Assert that the response was proxied without conditional request headers and must not be stored by the browser
+	 * @param response response
+	 * @param description description of the request
+	 * @throws IOException
+	 */
+	private void assertNotCacheable(Response response, String description) throws IOException {
+		assertThat(response.code()).as("Response code, " + description).isEqualTo(200);
+		assertThat(response.body().string()).as("Response body, " + description).startsWith(PORTAL_STATIC_PREFIX + CACHED_PATH);
+		assertThat(portalReceivedConditionals).as("Conditional headers received by the portal, " + description).isEmpty();
+		assertThat(response.headers("Cache-Control")).as("Cache-Control, " + description).containsExactly("no-store");
+		assertThat(response.headers("Expires")).as("Expires, " + description).isEmpty();
+	}
+
+	/**
+	 * Assert that the set-cookie headers contain the preview branch cookie with the given value
+	 * @param setCookieHeaders set-cookie headers
+	 * @param globalId expected global ID of the branch
+	 */
+	private void assertBranchCookie(List<String> setCookieHeaders, String globalId) {
+		assertThat(setCookieHeaders).as("Set-Cookie headers").anySatisfy(header -> {
+			assertThat(header).startsWith(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE + "=" + globalId + ";")
+				.containsIgnoringCase("Path=/").containsIgnoringCase("HttpOnly").doesNotContainIgnoringCase("Max-Age=0");
+		});
+	}
+
+	/**
+	 * Assert that the set-cookie headers delete the preview branch cookie
+	 * @param setCookieHeaders set-cookie headers
+	 */
+	private void assertBranchCookieDeleted(List<String> setCookieHeaders) {
+		assertThat(setCookieHeaders).as("Set-Cookie headers").anySatisfy(header -> {
+			assertThat(header).startsWith(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE + "=").containsIgnoringCase("Path=/")
+				.containsIgnoringCase("Max-Age=0");
+		});
+	}
+
+	/**
+	 * Create the preview branch cookie for the cookie jar
+	 * @param value cookie value
+	 * @return cookie
+	 */
+	private Cookie branchCookie(String value) {
+		return new Cookie.Builder().name(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE).value(value).domain("localhost").path("/").build();
+	}
+
+	/**
+	 * Request the given static file (without cookie jar, optionally setting the preview node cookie, the preview branch cookie and the session secret cookie)
+	 * @param pathAndQuery encoded path and query
+	 * @param nodeId optional node ID for the preview node cookie
+	 * @param branchValue optional value of the preview branch cookie
+	 * @param secret optional session secret
+	 * @return response
+	 * @throws IOException
+	 */
+	private Response getStatic(String pathAndQuery, Integer nodeId, String branchValue, String secret) throws IOException {
+		Request.Builder builder = new Request.Builder()
+				.url(String.format("http://localhost:%d%s", OSSRunner.getPort(), pathAndQuery));
+		List<String> cookies = new ArrayList<>();
+		if (nodeId != null) {
+			cookies.add(RenderUtils.PORTAL_PREVIEW_NODE_COOKIE + "=" + nodeId);
+		}
+		if (branchValue != null) {
+			cookies.add(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE + "=" + branchValue);
+		}
+		if (secret != null) {
+			cookies.add(SessionToken.SESSION_SECRET_COOKIE_NAME + "=" + secret);
+		}
+		builder.header("Cookie", String.join("; ", cookies));
+		return new OkHttpClient().newCall(builder.build()).execute();
 	}
 
 	/**

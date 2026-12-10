@@ -16,10 +16,12 @@ import java.util.Set;
 import jakarta.ws.rs.core.Response.Status;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.events.Events;
@@ -71,18 +73,18 @@ public class PortalImplementationFactory extends AbstractFactory {
 	}
 
 	/**
-	 * Get the Portal Implementation with the given local ID, global ID or keyword
+	 * Get the Portal Implementation of the default branch with the given local ID, global ID or keyword
 	 * @param idOrKeyword local ID, global ID or keyword
-	 * @return Portal Implementation or null, if not found
+	 * @return Portal Implementation or null, if not found (or not belonging to the default branch)
 	 * @throws NodeException
 	 */
 	public static PortalImplementation get(String idOrKeyword) throws NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
 		PortalImplementation impl = t.getObject(PortalImplementation.class, idOrKeyword);
 		if (impl != null) {
-			return impl;
+			return impl.getBranchId() == 0 ? impl : null;
 		}
-		Integer id = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE keyword = ?", st -> st.setString(1, idOrKeyword),
+		Integer id = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE keyword = ? AND branch_id = 0", st -> st.setString(1, idOrKeyword),
 				rs -> rs.next() ? rs.getInt("id") : null);
 		return id != null ? t.getObject(PortalImplementation.class, id) : null;
 	}
@@ -153,7 +155,7 @@ public class PortalImplementationFactory extends AbstractFactory {
 	 * @param startUserGroup optional group
 	 * @throws NodeException
 	 */
-	private static void setInitialPermissions(PortalImplementation impl, UserGroup startUserGroup) throws NodeException {
+	public static void setInitialPermissions(PortalImplementation impl, UserGroup startUserGroup) throws NodeException {
 		Transaction t = TransactionManager.getCurrentTransaction();
 
 		List<UserGroup> groups = null;
@@ -220,6 +222,20 @@ public class PortalImplementationFactory extends AbstractFactory {
 		@DataField("editor")
 		@Updateable
 		protected int editorId = 0;
+
+		@DataField("branch_id")
+		@Updateable
+		protected int branchId;
+
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
+		@DataField("branch_deleted")
+		@Updateable
+		protected boolean branchDeleted;
+
+		@DataField("branch_base_hash")
+		protected String branchBaseHash = "";
 
 		/**
 		 * Create an empty instance
@@ -328,9 +344,31 @@ public class PortalImplementationFactory extends AbstractFactory {
 			if (isEmptyId(getId())) {
 				return Collections.emptyList();
 			}
+			// node assignments are not branched: copies in branches have the assignments of the original
+			int assignedId = branchOriginId > 0 ? branchOriginId : getId();
 			Set<Integer> nodeIds = DBUtils.select("SELECT node_id id FROM " + C.Tables.NODE_PORTAL_IMPLEMENTATION + " WHERE portal_implementation_id = ?",
-					st -> st.setInt(1, getId()), DBUtils.IDS);
+					st -> st.setInt(1, assignedId), DBUtils.IDS);
 			return TransactionManager.getCurrentTransaction().getObjects(Node.class, nodeIds);
+		}
+
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
 		}
 
 		@Override
@@ -372,6 +410,9 @@ public class PortalImplementationFactory extends AbstractFactory {
 
 		@Override
 		public String toString() {
+			if (branchId != 0) {
+				return String.format("PortalImplementation {id: %d, keyword: %s, branch: %d}", id, keyword, branchId);
+			}
 			return String.format("PortalImplementation {id: %d, keyword: %s}", id, keyword);
 		}
 	}
@@ -448,6 +489,41 @@ public class PortalImplementationFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchId(int branchId) {
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) {
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) {
+			if (branchBaseHash == null) {
+				branchBaseHash = "";
+			}
+			if (!StringUtils.equals(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public boolean save() throws InsufficientPrivilegesException, NodeException {
 			return save(null);
 		}
@@ -486,7 +562,10 @@ public class PortalImplementationFactory extends AbstractFactory {
 					if (userGroupId != null) {
 						userGroup = t.getObject(UserGroup.class, userGroupId);
 					}
-					setInitialPermissions(this, userGroup);
+					// copies in branches use the permissions of the original
+					if (branchOriginId == 0) {
+						setInitialPermissions(this, userGroup);
+					}
 
 					ActionLogger.logCmd(ActionLogger.CREATE, PortalImplementation.TYPE_PORTAL_IMPLEMENTATION, getId(), 0, "PortalImplementation.create");
 					t.addTransactional(new TransactionalTriggerEvent(PortalImplementation.class, getId(), null, Events.CREATE));
@@ -542,16 +621,24 @@ public class PortalImplementationFactory extends AbstractFactory {
 		}
 
 		/**
-		 * Assert that no other portal implementation uses the given value for the attribute
+		 * Assert that no other portal implementation visible in the branch of this portal implementation (or in the default branch) uses the given value for the attribute.
+		 * Deletion markers in branches are not checked (their values are not visible).
 		 * @param attribute attribute name (column)
 		 * @param value value
 		 * @throws NodeException if another portal implementation uses the value
 		 */
 		protected void assertUnique(String attribute, String value) throws NodeException {
-			int ownId = ObjectTransformer.getInt(getId(), -1);
-			boolean duplicate = !DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE " + attribute + " = ? AND id != ?", ps -> {
+			if (branchDeleted) {
+				return;
+			}
+			Pair<String, Object[]> viewRestriction = BranchView.getRestriction(C.Tables.PORTAL_IMPLEMENTATION, branchId,
+					ObjectTransformer.getInt(getId(), -1), branchOriginId);
+			boolean duplicate = !DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE " + attribute + " = ? AND " + viewRestriction.getLeft(), ps -> {
 				ps.setString(1, value);
-				ps.setInt(2, ownId);
+				Object[] params = viewRestriction.getRight();
+				for (int i = 0; i < params.length; i++) {
+					ps.setObject(i + 2, params[i]);
+				}
 			}, DBUtils.IDS).isEmpty();
 
 			if (duplicate) {

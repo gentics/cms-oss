@@ -19,15 +19,18 @@ import org.apache.http.impl.client.CloseableHttpClient;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.BranchView;
 import com.gentics.contentnode.factory.DBSession;
 import com.gentics.contentnode.factory.InvalidSessionIdException;
 import com.gentics.contentnode.factory.SessionToken;
 import com.gentics.contentnode.factory.Trx;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.perm.PermHandler.ObjectPermission;
 import com.gentics.contentnode.render.RenderUtils;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.contentnode.rest.resource.impl.NodePreviewProxyResourceImpl;
+import com.gentics.contentnode.rest.resource.parameter.BranchParameterBean;
 import com.gentics.contentnode.rest.util.MiscUtils;
 import com.gentics.lib.log.NodeLogger;
 
@@ -41,11 +44,17 @@ import jakarta.servlet.http.HttpServletResponse;
  * If the request contains the cookie {@link RenderUtils#PORTAL_PREVIEW_NODE_COOKIE} (which is set when a page preview is rendered by a portal),
  * the request contains a valid session (session secret cookie), the user of the session is allowed to view the node and the node has a mesh preview URL set,
  * the request is proxied to the portal.
+ * If the request also contains the cookie {@link RenderUtils#PORTAL_PREVIEW_BRANCH_COOKIE} (set when the preview is rendered in a branch),
+ * the global ID of the branch is added to the proxied request as parameter {@link RenderUtils#CMS_BRANCH_PARAMETER}, if the user is allowed to view the branch.
+ * A parameter {@link RenderUtils#CMS_BRANCH_PARAMETER} contained in the request is never proxied.
+ * Since the same URL returns the file of the branch or of the default branch (depending on the branch cookie), conditional request headers are not proxied
+ * and the proxied response is sent with "Cache-Control: no-store" (instead of the caching headers of the portal), so that the browser never uses a cached file
+ * of the other branch.
  * Otherwise, the response is
  * <ul>
  * <li>"401 Unauthorized", if the cookie is set, but the request does not contain a valid session</li>
- * <li>"403 Forbidden", if the user is not allowed to view the node</li>
- * <li>"404 Not Found" in all other cases</li>
+ * <li>"403 Forbidden", if the user is not allowed to view the node (or the branch)</li>
+ * <li>"404 Not Found" in all other cases (also when the branch does not exist)</li>
  * </ul>
  */
 public class PortalStaticFileServlet extends HttpServlet {
@@ -60,18 +69,18 @@ public class PortalStaticFileServlet extends HttpServlet {
 	 * Lowercase names of request headers, which will not be forwarded to the portal
 	 */
 	protected final static List<String> IGNORED_REQUEST_HEADERS = List.of("host", "cookie", "content-length", "connection", "keep-alive",
-			"transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization");
+			"transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "if-modified-since", "if-none-match");
 
 	/**
 	 * Lowercase names of response headers, which will not be forwarded from the portal
 	 */
 	protected final static List<String> IGNORED_RESPONSE_HEADERS = List.of("set-cookie", "content-length", "connection", "keep-alive",
-			"transfer-encoding", "upgrade", "trailer");
+			"transfer-encoding", "upgrade", "trailer", "cache-control", "expires");
 
 	/**
 	 * Information about the portal, requests are proxied to
 	 */
-	protected static record PortalTarget(String nodeName, String baseUrl, boolean insecure) {
+	protected static record PortalTarget(String nodeName, String baseUrl, boolean insecure, String branchGlobalId) {
 	}
 
 	/**
@@ -122,8 +131,9 @@ public class PortalStaticFileServlet extends HttpServlet {
 
 		// the base URL ends with a slash, the request URI (without context path) starts with /static/
 		String url = StringUtils.removeEnd(target.baseUrl(), "/") + StringUtils.removeStart(request.getRequestURI(), request.getContextPath());
-		if (!StringUtils.isEmpty(request.getQueryString())) {
-			url = url + "?" + request.getQueryString();
+		String query = RenderUtils.getPreviewBranchQuery(request.getQueryString(), target.branchGlobalId());
+		if (!StringUtils.isEmpty(query)) {
+			url = url + "?" + query;
 		}
 
 		try {
@@ -151,6 +161,8 @@ public class PortalStaticFileServlet extends HttpServlet {
 				}
 				response.addHeader(header.getName(), header.getValue());
 			}
+			// the same URL returns different files with and without branch, so the browser must not store the response
+			response.setHeader("Cache-Control", "no-store");
 
 			HttpEntity entity = portalResponse.getEntity();
 			if (entity != null) {
@@ -199,8 +211,11 @@ public class PortalStaticFileServlet extends HttpServlet {
 			if (node == null || StringUtils.isBlank(node.getEffectiveMeshPreviewUrl())) {
 				throw new NotProxiedException(HttpServletResponse.SC_NOT_FOUND);
 			}
+			String branchCookie = Stream.of(cookies).filter(cookie -> RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE.equals(cookie.getName()))
+					.map(Cookie::getValue).filter(StringUtils::isNotBlank).findFirst().orElse(null);
+			Branch branch = BranchView.getBranch(new BranchParameterBean().setBranch(branchCookie), ObjectPermission.view);
 			PortalTarget target = new PortalTarget(node.getFolder().getName(), NodePreviewProxyResourceImpl.getBaseUrl(node),
-					node.isInsecurePreviewUrl());
+					node.isInsecurePreviewUrl(), branch != null ? branch.getGlobalId().toString() : null);
 			trx.success();
 			return target;
 		} catch (InsufficientPrivilegesException e) {

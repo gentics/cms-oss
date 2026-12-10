@@ -194,4 +194,74 @@ public interface PortalImplementation extends NamedNodeObject, SynchronizableNod
 	 * @throws NodeException
 	 */
 	List<Node> getNodes() throws NodeException;
+
+	/**
+	 * Get the ID of the branch, this Portal Implementation belongs to. 0 for Portal Implementations of the default branch.
+	 * @return branch ID
+	 */
+	int getBranchId();
+
+	/**
+	 * Set the branch ID
+	 * @param branchId branch ID
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchId(int branchId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the ID of the Portal Implementation in the default branch, which is overridden by this Portal Implementation (in a branch).
+	 * 0 for Portal Implementations of the default branch and for Portal Implementations, which were created in a branch.
+	 * @return ID of the original Portal Implementation
+	 */
+	int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original Portal Implementation
+	 * @param branchOriginId ID of the original
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Check whether this Portal Implementation (in a branch) marks the original Portal Implementation as deleted in the branch
+	 * @return true for deletion markers
+	 */
+	boolean isBranchDeleted();
+
+	/**
+	 * Set the deletion marker flag
+	 * @param branchDeleted flag
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the hash of the original Portal Implementation at the time, it was copied into the branch. This is used to detect conflicts when merging.
+	 * @return hash
+	 */
+	String getBranchBaseHash();
+
+	/**
+	 * Set the hash of the original Portal Implementation
+	 * @param branchBaseHash hash
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the ID of the object, which holds the permissions for this Portal Implementation.
+	 * Copies in branches use the permissions of the original Portal Implementation.
+	 * @return ID for checking permissions (null for new objects)
+	 */
+	default Integer getPermissionId() {
+		return getBranchOriginId() > 0 ? Integer.valueOf(getBranchOriginId()) : getId();
+	}
 }

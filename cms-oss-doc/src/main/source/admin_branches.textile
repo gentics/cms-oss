@@ -105,7 +105,7 @@ All endpoints of the portal implementation resource (@/rest/portalimplementation
 * When a portal implementation of the default branch is deleted in a branch, it is only marked as deleted in the branch.
 * Keywords and names must be unique among the portal implementations visible in a branch.
 * Assignments to nodes are not branched: a copy has the node assignments of the original portal implementation, and portal implementations created in a branch
-  can only be assigned to nodes after the branch was merged. Copies are not published into the Mesh branches of the nodes, but into separate Mesh branches
+  can only be assigned to nodes after the branch was merged. Copies are published as separate nodes
   (see "Portal implementations of a branch in Mesh" below).
 * Copies use the permissions of the original portal implementation.
 
@@ -115,20 +115,19 @@ Files deleted in the branch are not restored.
 
 h4. Portal implementations of a branch in Mesh
 
-When a branch modifies or deletes a portal implementation, which is assigned to nodes publishing into a Mesh ContentRepository, the publish process
-(and the repair of the ContentRepository) publishes the versions of the assigned portal implementations in the branch into a separate Mesh branch:
+When a branch modifies a portal implementation, which is assigned to nodes publishing into a Mesh ContentRepository, the publish process
+(and the repair of the ContentRepository) publishes the copy in the branch as an additional node, next to the node of the original portal implementation:
 
-* The Mesh branch is based on the Mesh branch of the nodes and is named @[name of the base branch] cmsbranch [global ID of the branch]@.
-* It is tagged with @gcmsCmsBranch:[global ID of the branch]@ and with @gcmsChannelUuid:cmsbranch-[global ID of the branch]@. The second tag matches no channel,
-  so the Mesh branch is neither used as the default branch nor as a channel branch, neither by the publish process nor by the portal.
-* The portal implementation nodes have the same uuids as in the base branch. Portal implementations deleted in the branch are removed from the Mesh branch.
-* Mesh branches are only created for branches, which modify or delete an assigned portal implementation. After a reset, an existing Mesh branch gets the
-  portal implementations of the default branch again.
-* Other content of the Mesh branch is the state of the base branch at the time the Mesh branch was created; it is not updated by the publish process.
-* When the branch is merged or deleted, the Mesh branch is left unchanged (Mesh branches cannot be deleted); the publish process logs this.
+* The node is published into the same Mesh branch as the original portal implementation. No Mesh branches are created for branches.
+* The field @branch@ of the node contains the global ID of the branch. For the portal implementations of the default branch, the field is empty
+  (see "Schema":admin_portal_implementations.html#schema).
+* The uuid of the node is derived from the uuid of the project, the global ID of the portal implementation and the global ID of the branch.
+* No node is published for portal implementations, which are unchanged or deleted in the branch.
+* When the portal implementation is reset in the branch, or the branch is merged or deleted, the node is removed by the next publish process.
 
-NOTE: Gentics Portal | java and Gentics Portal | php use these Mesh branches for requests with the query parameter @cmsBranch@ (see "Rendering pages in a branch" below):
-they load the portal implementation and the data from the Mesh branch of the branch. For other requests, the Mesh branches of branches are never selected.
+NOTE: Gentics Portal | java and Gentics Portal | php use these nodes for requests with the query parameter @cmsBranch@ (see "Rendering pages in a branch" below):
+they load the portal implementation with the configured keyword and the global ID of the branch in the field @branch@. Otherwise, they use the portal implementation
+with an empty field @branch@.
 
 h3. Datasources in branches
 
@@ -305,10 +304,9 @@ and templates:
 Pages themselves cannot be modified in a branch yet. Rendering in edit mode (@edit=true@) is possible, but saving the page always saves it in the default branch.
 If the preview is rendered by a portal (preview template), the page data posted to the portal is rendered in the branch (including the fields
 defined by CR fragments modified in the branch), and the preview URL gets the query parameter @cmsBranch@ with the global ID of the branch.
-Gentics Portal | java and Gentics Portal | php then use the Mesh branch of the branch (see "Portal implementations of a branch in Mesh"): the portal implementation
-and the data, which the portal loads from Mesh, are taken from this Mesh branch. So the data is the state of the base branch at the time the Mesh branch was created.
-When there is no Mesh branch for the branch (because the branch modifies no assigned portal implementation, or it was not yet published), the portal handles
-the request like a request without branch.
+Gentics Portal | java and Gentics Portal | php then use the portal implementation of the branch (see "Portal implementations of a branch in Mesh").
+The data, which the portal loads from Mesh, is the published data (as without branch). When there is no portal implementation for the branch (because the branch
+modifies no assigned portal implementation, or it was not yet published), the portal uses its default portal implementation.
 
 When the preview is rendered by a portal in a branch (@/rest/page/render/content/{id}?branch=...@ or @/alohapage?...&branch=...@), the cookie
 @gcms_portal_preview_branch@ is set to the global ID of the branch, in addition to the cookie @gcms_portal_preview_node@. When the preview is rendered

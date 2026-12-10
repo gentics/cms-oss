@@ -28,6 +28,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.contentnode.branch.PortalImplementationBranchHandler;
+import com.gentics.contentnode.db.DBUtils;
+import com.gentics.contentnode.factory.Transaction;
+import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.PortalImplementation;
@@ -57,6 +60,9 @@ import io.reactivex.Completable;
  * Helper class for publishing {@link PortalImplementation}s into a Mesh ContentRepository.
  * Portal Implementations are published as nodes of the schema [prefix]_implementation, which are direct children of the project root node.
  * The files of a Portal Implementation are published as zip file into the binary field {@link #PACKAGE_FIELD}.
+ * When a {@link Branch} modifies an assigned Portal Implementation, the modified version is published as an additional node
+ * (into the same Mesh branch), which has the global ID of the branch in the field {@link #BRANCH_FIELD}. For Portal Implementations
+ * of the default branch, this field is empty.
  */
 public class MeshPortalImplementationPublisher {
 	/**
@@ -78,6 +84,11 @@ public class MeshPortalImplementationPublisher {
 	 * Name of the description field
 	 */
 	public final static String DESCRIPTION_FIELD = "description";
+
+	/**
+	 * Name of the field containing the global ID of the branch (empty for Portal Implementations of the default branch)
+	 */
+	public final static String BRANCH_FIELD = "branch";
 
 	/**
 	 * Name of the binary field containing the zipped files
@@ -136,6 +147,26 @@ public class MeshPortalImplementationPublisher {
 	}
 
 	/**
+	 * Get the uuid of the Mesh node for the version of the portal implementation in the given branch.
+	 * The uuid is derived from the project uuid, the global ID of the portal implementation and the global ID of the branch (name based UUID).
+	 * @param impl portal implementation (of the default branch)
+	 * @param projectUuid uuid of the Mesh project
+	 * @param cmsBranch branch, null for the default branch
+	 * @return uuid of the Mesh node (without dashes)
+	 * @throws NodeException
+	 */
+	public static String getMeshUuid(PortalImplementation impl, String projectUuid, Branch cmsBranch) throws NodeException {
+		if (cmsBranch == null) {
+			return getMeshUuid(impl, projectUuid);
+		}
+		if (StringUtils.isEmpty(projectUuid)) {
+			throw new NodeException(String.format("Cannot determine Mesh uuid for %s without project uuid", impl));
+		}
+		String name = String.format("%s:%s:%s", projectUuid, MeshPublisher.getMeshUuid(impl), cmsBranch.getGlobalId());
+		return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
+	}
+
+	/**
 	 * Get the name of the schema for Portal Implementations
 	 * @return schema name
 	 */
@@ -157,14 +188,16 @@ public class MeshPortalImplementationPublisher {
 		schema.addField(new StringFieldSchemaImpl().setName(KEYWORD_FIELD).setLabel(KEYWORD_FIELD));
 		schema.addField(new StringFieldSchemaImpl().setName(NAME_FIELD).setLabel(NAME_FIELD));
 		schema.addField(new StringFieldSchemaImpl().setName(DESCRIPTION_FIELD).setLabel(DESCRIPTION_FIELD));
+		schema.addField(new StringFieldSchemaImpl().setName(BRANCH_FIELD).setLabel(BRANCH_FIELD));
 		schema.addField(new BinaryFieldSchemaImpl().setName(PACKAGE_FIELD).setLabel(PACKAGE_FIELD));
 		return schema;
 	}
 
 	/**
-	 * Check the Portal Implementations assigned to the given nodes in the branch of the project.
+	 * Check the Portal Implementations assigned to the given nodes in the branch of the project, and their versions in the {@link Branch}es,
+	 * which modify them (Portal Implementations, which are unchanged or deleted in a branch, get no node for the branch).
 	 * If repair is true, Portal Implementations, which do not exist in Mesh or differ from the CMS, are written, implementation nodes, which do not correspond to
-	 * an assigned Portal Implementation, are deleted. If repair is false, missing, outdated and obsolete implementation nodes are only logged.
+	 * an assigned Portal Implementation (or its version in a branch), are deleted. If repair is false, missing, outdated and obsolete implementation nodes are only logged.
 	 * @param project Mesh project
 	 * @param branch branch parameter
 	 * @param nodes nodes publishing into the branch of the project
@@ -173,30 +206,19 @@ public class MeshPortalImplementationPublisher {
 	 * @throws NodeException
 	 */
 	public boolean check(MeshProject project, VersioningParameters branch, Set<Node> nodes, boolean repair) throws NodeException {
-		return check(project, branch, nodes, null, repair);
-	}
+		Transaction t = TransactionManager.getCurrentTransaction();
+		List<Branch> cmsBranches = t.getObjects(Branch.class, DBUtils.select("SELECT id FROM branch", DBUtils.IDS));
 
-	/**
-	 * Check the Portal Implementations assigned to the given nodes in the branch of the project, using their versions in the given CMS branch.
-	 * The nodes have the uuids of the original Portal Implementations (so that the Mesh branch contains a different version of the same node),
-	 * but the contents of the copies in the CMS branch. Portal Implementations deleted in the CMS branch are treated as not assigned.
-	 * See {@link #check(MeshProject, VersioningParameters, Set, boolean)} for the meaning of repair.
-	 * @param project Mesh project
-	 * @param branch branch parameter
-	 * @param nodes nodes publishing into the branch of the project
-	 * @param cmsBranch CMS branch (null for the default branch)
-	 * @param repair true to repair (write and delete), false to only check
-	 * @return true, if the implementation nodes are valid (or were repaired), false if not
-	 * @throws NodeException
-	 */
-	public boolean check(MeshProject project, VersioningParameters branch, Set<Node> nodes, Branch cmsBranch, boolean repair) throws NodeException {
-		// collect the assigned portal implementations
-		Map<String, PortalImplementation> assigned = new LinkedHashMap<>();
+		// collect the assigned portal implementations and their versions in the branches
+		Map<String, Version> assigned = new LinkedHashMap<>();
 		for (Node node : nodes) {
 			for (PortalImplementation impl : node.getPortalImplementations()) {
-				PortalImplementation resolved = cmsBranch != null ? PortalImplementationBranchHandler.resolve(cmsBranch, impl) : impl;
-				if (resolved != null) {
-					assigned.put(getMeshUuid(impl, project.uuid), resolved);
+				assigned.put(getMeshUuid(impl, project.uuid), new Version(impl, null));
+				for (Branch cmsBranch : cmsBranches) {
+					PortalImplementation resolved = PortalImplementationBranchHandler.resolve(cmsBranch, impl);
+					if (resolved != null && resolved != impl) {
+						assigned.put(getMeshUuid(impl, project.uuid, cmsBranch), new Version(resolved, cmsBranch));
+					}
 				}
 			}
 		}
@@ -205,7 +227,7 @@ public class MeshPortalImplementationPublisher {
 		Map<String, NodeResponse> existing = getExistingNodes(project, branch);
 
 		boolean valid = true;
-		for (Map.Entry<String, PortalImplementation> entry : assigned.entrySet()) {
+		for (Map.Entry<String, Version> entry : assigned.entrySet()) {
 			valid &= checkNode(project, branch, entry.getKey(), entry.getValue(), existing.get(entry.getKey()), repair);
 		}
 
@@ -223,24 +245,6 @@ public class MeshPortalImplementationPublisher {
 			}
 		}
 		return valid;
-	}
-
-	/**
-	 * Check whether at least one of the Portal Implementations assigned to the given nodes is modified or deleted in the CMS branch
-	 * @param cmsBranch CMS branch
-	 * @param nodes nodes
-	 * @return true, if the CMS branch changes an assigned Portal Implementation
-	 * @throws NodeException
-	 */
-	public static boolean hasBranchChanges(Branch cmsBranch, Set<Node> nodes) throws NodeException {
-		for (Node node : nodes) {
-			for (PortalImplementation impl : node.getPortalImplementations()) {
-				if (PortalImplementationBranchHandler.resolve(cmsBranch, impl) != impl) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	/**
@@ -275,42 +279,45 @@ public class MeshPortalImplementationPublisher {
 	 * @param project project
 	 * @param branch branch parameter
 	 * @param uuid uuid of the node
-	 * @param impl portal implementation
+	 * @param version portal implementation and branch
 	 * @param existingNode existing node (may be null)
 	 * @param repair true to write the portal implementation, if necessary
 	 * @return true, if the node is valid (or was repaired), false if not
 	 * @throws NodeException
 	 */
-	protected boolean checkNode(MeshProject project, VersioningParameters branch, String uuid, PortalImplementation impl, NodeResponse existingNode,
+	protected boolean checkNode(MeshProject project, VersioningParameters branch, String uuid, Version version, NodeResponse existingNode,
 			boolean repair) throws NodeException {
+		PortalImplementation impl = version.impl();
+		String label = version.getLabel();
 		File zipFile = null;
 		try {
 			zipFile = File.createTempFile("portalimplementation", ".zip", new File(ConfigurationValue.TMP_PATH.get()));
 			String sha512 = createPackage(impl, zipFile);
 
-			boolean fieldsChanged = existingNode == null || fieldsDiffer(impl, existingNode.getFields());
+			boolean fieldsChanged = existingNode == null || fieldsDiffer(version, existingNode.getFields());
 			boolean packageChanged = existingNode == null || packageDiffers(sha512, existingNode.getFields());
 
 			if (!fieldsChanged && !packageChanged) {
-				publisher.info("Portal implementation %s in project %s, branch %s is up to date", impl.getKeyword(), project.name, getBranchName(branch));
+				publisher.info("Portal implementation %s in project %s, branch %s is up to date", label, project.name, getBranchName(branch));
 				return true;
 			}
 
 			if (!repair) {
 				if (existingNode == null) {
-					publisher.error("Portal implementation %s is missing in project %s, branch %s", impl.getKeyword(), project.name, getBranchName(branch));
+					publisher.error("Portal implementation %s is missing in project %s, branch %s", label, project.name, getBranchName(branch));
 				} else {
-					publisher.error("Portal implementation %s is outdated in project %s, branch %s", impl.getKeyword(), project.name, getBranchName(branch));
+					publisher.error("Portal implementation %s is outdated in project %s, branch %s", label, project.name, getBranchName(branch));
 				}
 				return false;
 			}
 
-			publisher.info("Writing portal implementation %s into project %s, branch %s", impl.getKeyword(), project.name, getBranchName(branch));
+			publisher.info("Writing portal implementation %s into project %s, branch %s", label, project.name, getBranchName(branch));
 			if (fieldsChanged) {
 				FieldMap fields = new FieldMapImpl();
 				fields.put(KEYWORD_FIELD, new StringFieldImpl().setString(impl.getKeyword()));
 				fields.put(NAME_FIELD, new StringFieldImpl().setString(impl.getName()));
 				fields.put(DESCRIPTION_FIELD, new StringFieldImpl().setString(StringUtils.defaultString(impl.getDescription())));
+				fields.put(BRANCH_FIELD, new StringFieldImpl().setString(version.getBranchId()));
 
 				NodeUpsertRequest request = new NodeUpsertRequest();
 				request.setLanguage(LANGUAGE);
@@ -339,12 +346,15 @@ public class MeshPortalImplementationPublisher {
 
 	/**
 	 * Check whether the string fields of the node differ from the portal implementation
-	 * @param impl portal implementation
+	 * @param version portal implementation and branch
 	 * @param fields fields of the node
 	 * @return true, if the fields differ
+	 * @throws NodeException
 	 */
-	protected boolean fieldsDiffer(PortalImplementation impl, FieldMap fields) {
-		return !Objects.equals(impl.getKeyword(), getString(fields, KEYWORD_FIELD))
+	protected boolean fieldsDiffer(Version version, FieldMap fields) throws NodeException {
+		PortalImplementation impl = version.impl();
+		return !Objects.equals(version.getBranchId(), StringUtils.defaultString(getString(fields, BRANCH_FIELD)))
+				|| !Objects.equals(impl.getKeyword(), getString(fields, KEYWORD_FIELD))
 				|| !Objects.equals(impl.getName(), getString(fields, NAME_FIELD))
 				|| !Objects.equals(StringUtils.defaultString(impl.getDescription()), StringUtils.defaultString(getString(fields, DESCRIPTION_FIELD)));
 	}
@@ -410,6 +420,31 @@ public class MeshPortalImplementationPublisher {
 			return HexFormat.of().formatHex(digest.digest());
 		} catch (IOException | NoSuchAlgorithmException e) {
 			throw new NodeException(String.format("Error while creating package for %s", impl), e);
+		}
+	}
+
+	/**
+	 * Version of a Portal Implementation, which is published as node
+	 * @param impl portal implementation (the copy in the branch, if the branch modified it)
+	 * @param cmsBranch branch, null for the default branch
+	 */
+	protected record Version(PortalImplementation impl, Branch cmsBranch) {
+		/**
+		 * Get the value of the field {@link MeshPortalImplementationPublisher#BRANCH_FIELD}
+		 * @return global ID of the branch or empty string for the default branch
+		 * @throws NodeException
+		 */
+		public String getBranchId() throws NodeException {
+			return cmsBranch != null ? cmsBranch.getGlobalId().toString() : "";
+		}
+
+		/**
+		 * Get the label for log output
+		 * @return keyword (with the branch name, if the version belongs to a branch)
+		 * @throws NodeException
+		 */
+		public String getLabel() throws NodeException {
+			return cmsBranch != null ? String.format("%s (branch %s)", impl.getKeyword(), cmsBranch.getName()) : impl.getKeyword();
 		}
 	}
 }

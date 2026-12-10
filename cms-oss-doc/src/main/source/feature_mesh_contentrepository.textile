@@ -377,6 +377,21 @@ objects published into Gentics Mesh.
 When the URL is set and a page must be rendered in the CMS (for preview or in edit mode), the CMS will transform the page into a Mesh Node and +POST+ that to the preview URL.
 The response is then used as template for rendering the page in edit or preview mode.
 
+h4. Portal version
+
+To determine the CMP version compatibility, the CMS requests the version information of the portal from the endpoint +/api/version+ on the host of the
+_Mesh Preview URL_. The request is authenticated with the API token of the Mesh Content.Repository (+Authorization: Bearer <token>+),
+so the respective Mesh user needs the _update_ permission on the Mesh project.
+
+Successful responses are cached per URL. The cache time can be configured:
+
+<shell filename="conf/*.yml>
+mesh:
+  portal:
+    # Time in seconds the portal version information is cached (0 disables caching)
+    versionCacheTime: 300
+</shell>
+
 h3. Synchronize Mesh roles
 
 The datasource used in the "Roles Property":#roles-property has to be filled with the Mesh roles, that should be available for selection.

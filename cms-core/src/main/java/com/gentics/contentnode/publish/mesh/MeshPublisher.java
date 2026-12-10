@@ -50,6 +50,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.BiConsumer;
 import com.gentics.contentnode.etc.BiFunction;
@@ -80,6 +81,7 @@ import com.gentics.contentnode.image.MeshPublisherGisImageInitiator;
 import com.gentics.contentnode.jmx.MBeanRegistry;
 import com.gentics.contentnode.msg.DefaultNodeMessage;
 import com.gentics.contentnode.object.AbstractContentObject;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ContentFile;
 import com.gentics.contentnode.object.ContentLanguage;
@@ -309,6 +311,18 @@ public class MeshPublisher implements AutoCloseable {
 	 * Name of the "latest" tag
 	 */
 	public final static String LATEST_TAG = "latest";
+
+	/**
+	 * Name of the tag family used to tag Mesh branches, which contain the portal implementations of a CMS branch.
+	 * The tag name is the global ID of the CMS branch.
+	 */
+	public final static String CMS_BRANCH_TAGFAMILY = "gcmsCmsBranch";
+
+	/**
+	 * Prefix of the {@link #CHANNEL_UUID_TAGFAMILY} tag, which is additionally set on Mesh branches for CMS branches (followed by the global ID of the CMS branch).
+	 * The tag does not match any channel, so that the branch is never selected as default or channel branch (neither by the CMS nor by the portal).
+	 */
+	public final static String CMS_BRANCH_CHANNEL_PREFIX = "cmsbranch-";
 
 	/**
 	 * Size of the taskqueue
@@ -1608,6 +1622,78 @@ public class MeshPublisher implements AutoCloseable {
 						repair);
 			}
 		}
+
+		valid &= checkCmsBranchPortalImplementations(nodesPerProjectAndBranch, branchParameters, repair);
+		return valid;
+	}
+
+	/**
+	 * Check the portal implementations of the CMS branches. For every CMS branch, which modifies or deletes a portal implementation assigned to nodes publishing
+	 * into a branch of a project (or for which a Mesh branch already exists), the versions of the portal implementations in the CMS branch are published into a separate
+	 * Mesh branch, which is based on the branch of the nodes. See {@link MeshProject#getCmsBranchMeshBranch(BranchResponse, Branch, List, boolean)}.
+	 * Mesh branches of CMS branches, which do not exist anymore, are not changed (Mesh branches cannot be deleted), this is only logged.
+	 * @param nodesPerProjectAndBranch nodes grouped by project and branch key
+	 * @param branchParameters branch parameters per branch key
+	 * @param repair true to repair, false to only check
+	 * @return true, if the portal implementations in the Mesh branches for the CMS branches are valid (or were repaired)
+	 * @throws NodeException
+	 */
+	protected boolean checkCmsBranchPortalImplementations(Map<MeshProject, Map<String, Set<Node>>> nodesPerProjectAndBranch,
+			Map<String, VersioningParameters> branchParameters, boolean repair) throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+		List<Branch> cmsBranches = t.getObjects(Branch.class, DBUtils.select("SELECT id FROM branch", DBUtils.IDS));
+		Set<String> cmsBranchGlobalIds = new HashSet<>();
+		for (Branch cmsBranch : cmsBranches) {
+			cmsBranchGlobalIds.add(cmsBranch.getGlobalId().toString());
+		}
+
+		boolean valid = true;
+		for (Map.Entry<MeshProject, Map<String, Set<Node>>> projectEntry : nodesPerProjectAndBranch.entrySet()) {
+			MeshProject project = projectEntry.getKey();
+			List<BranchResponse> meshBranches = new ArrayList<>(client.findBranches(project.name).toSingle().retry(RETRY_HANDLER).blockingGet().getData());
+
+			for (BranchResponse meshBranch : meshBranches) {
+				Optional<TagReference> cmsBranchTag = getTag(meshBranch, CMS_BRANCH_TAGFAMILY);
+				if (cmsBranchTag.isPresent() && !cmsBranchGlobalIds.contains(cmsBranchTag.get().getName())) {
+					info(String.format("Mesh branch %s in project %s belongs to CMS branch %s, which no longer exists", meshBranch.getName(), project.name,
+							cmsBranchTag.get().getName()));
+				}
+			}
+
+			if (cmsBranches.isEmpty()) {
+				continue;
+			}
+
+			for (Map.Entry<String, Set<Node>> branchEntry : projectEntry.getValue().entrySet()) {
+				VersioningParameters baseParameter = branchParameters.get(branchEntry.getKey());
+				if (baseParameter == null || StringUtils.isEmpty(baseParameter.getBranch())) {
+					continue;
+				}
+				BranchResponse baseBranch = meshBranches.stream().filter(b -> Objects.equals(b.getName(), baseParameter.getBranch())).findFirst()
+						.orElse(null);
+				if (baseBranch == null) {
+					continue;
+				}
+
+				for (Branch cmsBranch : cmsBranches) {
+					BranchResponse meshBranch = project.getCmsBranchMeshBranch(baseBranch, cmsBranch, meshBranches, false);
+					if (meshBranch == null) {
+						if (!MeshPortalImplementationPublisher.hasBranchChanges(cmsBranch, branchEntry.getValue())) {
+							continue;
+						}
+						if (!repair) {
+							error(String.format("Branch for CMS branch %s based on %s is missing in project %s", cmsBranch.getName(), baseBranch.getName(),
+									project.name));
+							valid = false;
+							continue;
+						}
+						meshBranch = project.getCmsBranchMeshBranch(baseBranch, cmsBranch, meshBranches, true);
+					}
+					valid &= portalImplementationPublisher.check(project, new VersioningParametersImpl().setBranch(meshBranch.getName()),
+							branchEntry.getValue(), cmsBranch, repair);
+				}
+			}
+		}
 		return valid;
 	}
 
@@ -1834,7 +1920,7 @@ public class MeshPublisher implements AutoCloseable {
 
 		Transaction t = TransactionManager.getCurrentTransaction();
 		List<ObjectTagDefinition> objTagDefinitions = t.getObjects(ObjectTagDefinition.class,
-				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ?", ps -> {
+				DBUtils.select("SELECT id FROM objtag WHERE obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", ps -> {
 					ps.setInt(1, 0);
 					ps.setString(2, cr.getPermissionProperty());
 				}, DBUtils.IDS));
@@ -5319,6 +5405,25 @@ public class MeshPublisher implements AutoCloseable {
 		 * @throws NodeException
 		 */
 		protected BranchResponse createBranch(String currentProjectName, String branchName, String host, String pathPrefix, boolean ssl, BranchResponse baseBranch, String implementationVersion, Node channel) throws NodeException {
+			return createBranch(currentProjectName, branchName, host, pathPrefix, ssl, baseBranch, implementationVersion, channel, null);
+		}
+
+		/**
+		 * Create a branch and wait until the node migration to the branch is done
+		 * @param currentProjectName current project name
+		 * @param branchName branch name
+		 * @param host branch hostname
+		 * @param pathPrefix optional path prefix
+		 * @param ssl ssl setting
+		 * @param baseBranch optional base branch
+		 * @param implementationVersion optional implementation version
+		 * @param channel optional channel, to which the branch belongs
+		 * @param tags optional tags, which are set directly after the branch was created (before waiting for the migration)
+		 * @return created branch
+		 * @throws NodeException
+		 */
+		protected BranchResponse createBranch(String currentProjectName, String branchName, String host, String pathPrefix, boolean ssl, BranchResponse baseBranch,
+				String implementationVersion, Node channel, List<TagReference> tags) throws NodeException {
 			pathPrefix = cleanPathPrefix(pathPrefix);
 			BranchCreateRequest create = new BranchCreateRequest().setName(branchName).setHostname(host).setPathPrefix(pathPrefix)
 					.setSsl(ssl).setLatest(false);
@@ -5328,6 +5433,13 @@ public class MeshPublisher implements AutoCloseable {
 			}
 
 			BranchResponse branch = client.createBranch(currentProjectName, create).blockingGet();
+
+			if (tags != null && !tags.isEmpty()) {
+				TagListUpdateRequest tagRequest = new TagListUpdateRequest();
+				tagRequest.getTags().addAll(tags);
+				client.updateTagsForBranch(currentProjectName, branch.getUuid(), tagRequest).toSingle().retry(RETRY_HANDLER).blockingGet();
+				branch = client.findBranchByUuid(currentProjectName, branch.getUuid()).blockingGet();
+			}
 
 			// set the permissions on the branch
 			if (!rolesWithPermissions.isEmpty()) {
@@ -5443,6 +5555,42 @@ public class MeshPublisher implements AutoCloseable {
 					tagFamilyUuids.put(familyName, optionalFamily.get().getUuid());
 				}
 			}
+		}
+
+		/**
+		 * Get the Mesh branch for the CMS branch, which is based on the given Mesh branch. The Mesh branch is named "[base branch name] cmsbranch [global ID]"
+		 * and is tagged with {@link #CMS_BRANCH_TAGFAMILY} and with a {@link #CHANNEL_UUID_TAGFAMILY} tag that matches no channel (see {@link #CMS_BRANCH_CHANNEL_PREFIX}).
+		 * @param baseBranch base branch
+		 * @param cmsBranch CMS branch
+		 * @param meshBranches existing Mesh branches of the project (a created branch is added)
+		 * @param create true to create the branch, if it does not exist
+		 * @return Mesh branch or null, if it does not exist and was not created
+		 * @throws NodeException
+		 */
+		protected BranchResponse getCmsBranchMeshBranch(BranchResponse baseBranch, Branch cmsBranch, List<BranchResponse> meshBranches, boolean create)
+				throws NodeException {
+			String globalId = cmsBranch.getGlobalId().toString();
+			String branchName = String.format("%s cmsbranch %s", baseBranch.getName(), globalId);
+			Optional<BranchResponse> existing = meshBranches.stream()
+					.filter(b -> Objects.equals(b.getName(), branchName) && hasTag(b, CMS_BRANCH_TAGFAMILY, globalId)).findFirst();
+			if (existing.isPresent() || !create) {
+				return existing.orElse(null);
+			}
+
+			// the tag family is only created when needed, so that checking CRs which do not use it does not fail
+			List<TagFamilyResponse> tagFamilies = client.findTagFamilies(name).toSingle().retry(RETRY_HANDLER).blockingGet().getData();
+			if (tagFamilies.stream().noneMatch(family -> CMS_BRANCH_TAGFAMILY.equals(family.getName()))) {
+				info(String.format("Creating tag family %s", CMS_BRANCH_TAGFAMILY));
+				client.createTagFamily(name, new TagFamilyCreateRequest().setName(CMS_BRANCH_TAGFAMILY)).toSingle().retry(RETRY_HANDLER).blockingGet();
+			}
+
+			info(String.format("Creating branch %s for CMS branch %s", branchName, cmsBranch.getName()));
+			List<TagReference> tags = List.of(new TagReference().setTagFamily(CMS_BRANCH_TAGFAMILY).setName(globalId),
+					new TagReference().setTagFamily(CHANNEL_UUID_TAGFAMILY).setName(CMS_BRANCH_CHANNEL_PREFIX + globalId));
+			BranchResponse branch = createBranch(name, branchName, baseBranch.getHostname(), baseBranch.getPathPrefix(),
+					Boolean.TRUE.equals(baseBranch.getSsl()), baseBranch, null, null, tags);
+			meshBranches.add(branch);
+			return branch;
 		}
 
 		/**

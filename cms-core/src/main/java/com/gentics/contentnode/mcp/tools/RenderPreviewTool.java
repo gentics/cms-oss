@@ -18,6 +18,7 @@ import com.gentics.contentnode.factory.Session;
 import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.RestPermissions;
 import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
 import com.gentics.contentnode.rest.model.Page;
@@ -92,6 +93,8 @@ public class RenderPreviewTool extends AbstractMcpTool {
 		output.put("renderedAt", schema("integer", "Unix timestamp in seconds."));
 		output.put("messages", schema("array", null, "items", schema("string", null)));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("render_preview").title("Render page preview")
 				.description("Renders a saved page the way the CMS will publish it, and returns a preview URL plus "
 						+ "optionally the HTML. Use it to check that content and constructs actually render, and give "
@@ -126,11 +129,11 @@ public class RenderPreviewTool extends AbstractMcpTool {
 		Integer versionTimestamp = version != null ? versionTimestamp(page, version) : null;
 
 		PageRenderResponse rendered = pageResource.render(id, nodeId, null, false, null, LinksType.backend, false,
-				false, false, versionTimestamp);
+				false, false, versionTimestamp, Branches.param(arguments));
 		requireOk(rendered, "The page %d could not be rendered".formatted(pageId));
 
-		return result(page, nodeId, versionTimestamp, includeHtml ? rendered.getContent() : null, maxChars,
-				rendered.getMessages(), (int) (System.currentTimeMillis() / 1000));
+		return result(page, nodeId, versionTimestamp, Branches.id(arguments), includeHtml ? rendered.getContent() : null,
+				maxChars, rendered.getMessages(), (int) (System.currentTimeMillis() / 1000));
 	}
 
 	/**
@@ -168,6 +171,23 @@ public class RenderPreviewTool extends AbstractMcpTool {
 	 */
 	static Result result(Page page, Integer nodeId, Integer versionTimestamp, String html, int maxChars,
 			List<Message> messages, int renderedAt) {
+		return result(page, nodeId, versionTimestamp, null, html, maxChars, messages, renderedAt);
+	}
+
+	/**
+	 * Build the result for a page rendered in a branch: the preview URL renders it in the same branch
+	 * @param page REST page
+	 * @param nodeId node ID, may be null
+	 * @param versionTimestamp rendered version, null for the current one
+	 * @param branchId branch ID, null for the default branch
+	 * @param html rendered HTML, null if not requested
+	 * @param maxChars maximum length of the HTML
+	 * @param messages CMS messages, may be null
+	 * @param renderedAt render timestamp
+	 * @return result
+	 */
+	static Result result(Page page, Integer nodeId, Integer versionTimestamp, Integer branchId, String html, int maxChars,
+			List<Message> messages, int renderedAt) {
 		StringBuilder url = new StringBuilder("/rest/page/render/content/").append(page.getId());
 		String separator = "?";
 		if (nodeId != null) {
@@ -176,6 +196,10 @@ public class RenderPreviewTool extends AbstractMcpTool {
 		}
 		if (versionTimestamp != null) {
 			url.append(separator).append("version=").append(versionTimestamp);
+			separator = "&";
+		}
+		if (branchId != null) {
+			url.append(separator).append("branch=").append(branchId);
 		}
 		boolean truncated = html != null && html.length() > maxChars;
 		List<String> texts = new ArrayList<>();

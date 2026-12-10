@@ -21,6 +21,7 @@ import com.gentics.contentnode.object.I18nNamedNodeObject;
 import com.gentics.contentnode.object.NamedNodeObject;
 import com.gentics.contentnode.object.NodeObject;
 import com.gentics.contentnode.object.Page;
+import com.gentics.contentnode.object.PortalImplementationFile;
 import com.gentics.contentnode.object.PublishWorkflow;
 import com.gentics.contentnode.object.PublishWorkflowStep;
 import com.gentics.contentnode.object.Value;
@@ -34,7 +35,7 @@ public class I18NHelperTest {
 	 * Set containing all classes of {@link NodeObject} which are known to neither implement {@link NamedNodeObject} nor {@link I18nNamedNodeObject}
 	 */
 	public final static Set<Class<? extends NodeObject>> classesWithoutNames = new HashSet<>(
-			Arrays.asList(Content.class, PublishWorkflow.class, PublishWorkflowStep.class, Value.class));
+			Arrays.asList(Content.class, PublishWorkflow.class, PublishWorkflowStep.class, Value.class, PortalImplementationFile.class));
 
 	@ClassRule
 	public static DBTestContext testContext = new DBTestContext();

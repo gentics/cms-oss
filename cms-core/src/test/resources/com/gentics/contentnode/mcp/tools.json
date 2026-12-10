@@ -47,7 +47,7 @@
     {
       "version": "1.0.0-rc.7",
       "summary": "Draft. The design group for the Design Studio pilot. Forms: get_form_type, the form definition, generated names, versions.",
-      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md. Forms (2026-11-26): new get_form_type in forms_read, the form type's configuration; the FormDefinition definition, the shape the CMS form editor saves; create_form and update_form check data against the type and refuse with invalid-data listing every reason; new:<anything> placeholders are named <control or block key>_<UUID v4 without dashes> by the server and existing names are kept; get_form, create_form and update_form return the form's version. A control's settings are checked where the form editor keeps them (propertyPath, else formGridOptions.<id>, in the schema property for a backend setting, else in the ui-schema element), options as [{value, label}], and every page needs its pagename. Guidelines (2026-12-03): list_guidelines also returns packages, the names of the devtools packages assigned to the node, so the package of a node's first guideline can be chosen from a list instead of typed."
+      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md. Forms (2026-11-26): new get_form_type in forms_read, the form type's configuration; the FormDefinition definition, the shape the CMS form editor saves; create_form and update_form check data against the type and refuse with invalid-data listing every reason; new:<anything> placeholders are named <control or block key>_<UUID v4 without dashes> by the server and existing names are kept; get_form, create_form and update_form return the form's version. A control's settings are checked where the form editor keeps them (propertyPath, else formGridOptions.<id>, in the schema property for a backend setting, else in the ui-schema element), options as [{value, label}], and every page needs its pagename. Guidelines (2026-12-03): list_guidelines also returns packages, the names of the devtools packages assigned to the node, so the package of a node's first guideline can be chosen from a list instead of typed. Design Studio on CMS branches (2026-12-07): the design target is a CMS branch (cms-oss f-gpu-2793); a branch argument (BranchArg) on the construct, template, portal implementation and render_preview tools, set by GenAIx, never by the model; new get_branch (with a content fingerprint), merge_branch, keep_branch_object, reset_branch_object and delete_portal_implementation_file; a branch argument on list_datasources and get_datasource; the template tools state the branch limits (master templates only, folder links only for templates created in the branch); list_package_objects, add_template_to_package and get_node_publish_status are removed with the preview node; the design file tools use the CMS's API-only file storage (G1). render_preview with branch answers branch and template {id, edited}, what the render was made from (2026-12-08). render_preview with branch answers branch and template {id, edited}, what the render was made from (2026-12-08). Design files on files-private (2026-12-10): the design file tools read and write package design-studio's files-private storage (GPU-2795) under branches/<branch>/, need the devtools permissions readprivatefiles or updateprivatefiles, and answer a stale expectCurrentRevision with the new problem type conflict (409)."
     }
   ],
   "status": "1.0.0-rc.6 draft, proposed for agreement; 1.0.0-rc.5 stays agreed until then; 1.0.0 at the demo-readiness checkpoint",
@@ -118,7 +118,7 @@
     }
   ],
   "genaix_side_tools": {
-    "description": "Not CMS tools and not part of this server. Listed so the division is unambiguous. upload_session_file uploads a session file into a CMS folder through upload_file (a signed GenAIx link, base64 as the fallback) and is offered instead of upload_file. draft_plan and revise_plan are offered to the session agent only, the plan tools (report_step, update_plan, report_check, set_derived_settings) to a plan's runs only. schemas holds the input schemas of draft_plan and revise_plan (since 1.0.0-rc.5), because the GenAIx API depends on their arguments; the other GenAIx-side tools are specified by GenAIx alone.",
+    "description": "Not CMS tools and not part of this server. Listed so the division is unambiguous. upload_session_file uploads a session file into a CMS folder through upload_file (a signed GenAIx link, base64 as the fallback) and is offered instead of upload_file. propose_tag_types and write_design_variants are offered to Design Studio modules only: the model proposes tag types and generates variants, GenAIx checks them and writes the next revision of the design files, so the model never gets write_design_files (since 1.0.0-rc.7). draft_plan and revise_plan are offered to the session agent only, the plan tools (report_step, update_plan, report_check, set_derived_settings) to a plan's runs only. schemas holds the input schemas of draft_plan and revise_plan (since 1.0.0-rc.5), because the GenAIx API depends on their arguments; the other GenAIx-side tools are specified by GenAIx alone.",
     "tools": [
       "validate_handlebars_template",
       "report_step",
@@ -132,7 +132,9 @@
       "draft_plan",
       "revise_plan",
       "recall",
-      "upload_session_file"
+      "upload_session_file",
+      "propose_tag_types",
+      "write_design_variants"
     ],
     "schemas": [
       {
@@ -410,6 +412,14 @@
         "status": 423,
         "retryable": true,
         "note": "Another user holds the edit lock; detail names them."
+      },
+      {
+        "cms_response_code": null,
+        "http": 409,
+        "problem_type": "conflict",
+        "status": 409,
+        "retryable": false,
+        "note": "Design files only (since 1.0.0-rc.7): write_design_files found design.json naming another current revision than expectCurrentRevision; build on the current revision."
       },
       {
         "cms_response_code": "MAINTENANCEMODE",
@@ -2472,6 +2482,9 @@
                 "minimum": 0,
                 "maximum": 10000,
                 "default": 0
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             }
           },
@@ -2591,6 +2604,9 @@
                 "type": "boolean",
                 "default": false,
                 "description": "Include the raw template markup. Large; only request it when you must inspect the markup."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -3009,7 +3025,7 @@
         {
           "name": "render_preview",
           "title": "Render page preview",
-          "description": "Renders a saved page the way the CMS will publish it, and returns a preview URL plus optionally the HTML. Use it to check that content and constructs actually render, and give the URL to the user so they can look at the page. Request html only when you need to inspect the output yourself: rendered HTML is large. Preview covers pages only; there is no template or construct preview.",
+          "description": "Renders a saved page the way the CMS will publish it, and returns a preview URL plus optionally the HTML. Use it to check that content and constructs actually render, and give the URL to the user so they can look at the page. Request html only when you need to inspect the output yourself: rendered HTML is large. Preview covers pages only; there is no template or construct preview. With branch, the page is rendered with the branch's tag types and templates, and the returned preview URL is for the branch (pages themselves are not branched); the answer then names the branch and the template version it rendered with.",
           "group": "content_read",
           "access": "read",
           "roles": [
@@ -3071,6 +3087,9 @@
                 "minimum": 1000,
                 "maximum": 500000,
                 "default": 200000
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -3114,6 +3133,22 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "branch": {
+                "type": "integer",
+                "description": "With branch: the branch the page was rendered in (since 1.0.0-rc.7)."
+              },
+              "template": {
+                "type": "object",
+                "description": "With branch: the template the render used, as the branch holds it: its id and when it was last changed (Unix seconds), so a check can prove the render shows the saved template (since 1.0.0-rc.7).",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "edited": {
+                    "type": "integer"
+              }
                 }
               }
             },
@@ -5816,6 +5851,9 @@
                 "minimum": 0,
                 "maximum": 10000,
                 "default": 0
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             }
           },
@@ -5952,6 +5990,9 @@
               "embedCategory": {
                 "type": "boolean",
                 "default": true
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             }
           },
@@ -6364,6 +6405,9 @@
                 "type": "string",
                 "maxLength": 128,
                 "description": "Opaque client-supplied key. Phase One: logged, otherwise ignored. Reserved for server-side de-duplication."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -6754,6 +6798,9 @@
                 "type": "string",
                 "maxLength": 128,
                 "description": "Opaque client-supplied key. Phase One: logged, otherwise ignored. Reserved for server-side de-duplication."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             }
           },
@@ -7671,6 +7718,9 @@
                 "minimum": 0,
                 "maximum": 10000,
                 "default": 0
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             }
           },
@@ -7782,6 +7832,9 @@
                 "minimum": 0,
                 "maximum": 10000,
                 "default": 0
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -9411,7 +9464,7 @@
         {
           "name": "create_user",
           "title": "Create user in group",
-          "description": "Creates a CMS user and places them in a group in the same call. groupId is REQUIRED: the CMS has no standalone user-create endpoint, so there is no way to create a user without a group. Check with list_users that the login is free. A new user has no id to preview, so show get_group_permissions for the target group instead, and get the user's confirmation before calling this. There is no password argument: the CMS creates a one-time link on which the new user sets their password, and the result carries only its expiry (proposed). Only subgroups of your own groups can be used.",
+          "description": "Creates a CMS user and places them in a group in the same call. groupId is REQUIRED: the CMS has no standalone user-create endpoint, so there is no way to create a user without a group. Check with list_users that the login is free. A new user has no id to preview, so show get_group_permissions for the target group instead, and get the user's confirmation before calling this. There is no password argument: the CMS creates a one-time link on which the new user sets their password, and the result carries only its expiry; the administrator gets the link from the Workspace UI, never from you. Only subgroups of your own groups can be used.",
           "group": "admin",
           "access": "write",
           "roles": [
@@ -9472,12 +9525,6 @@
                 "type": "string",
                 "maxLength": 1000
               },
-              "password": {
-                "type": "string",
-                "minLength": 8,
-                "maxLength": 200,
-                "description": "Omit where the installation provisions credentials externally, for example via single sign-on. The tool enforces 8 to 200 characters; the CMS itself accepts any. Never returned or logged."
-              },
               "idempotencyKey": {
                 "type": "string",
                 "maxLength": 128,
@@ -9528,7 +9575,7 @@
               },
               "passwordLink": {
                 "type": "object",
-                "description": "Proposed (rc.6 second revision): the CMS creates the user with a one-time link on which they set their own password. The result carries the link's expiry and never the link or its token, because a tool result reaches the model and the stored session. The link reaches the user outside the tool result; how (a CMS email, or an admin action in the Workspace that reissues it) is open for Gentics.",
+                "description": "The CMS creates the user with a one-time link, valid for 24 hours, on which they set their own password (GPU-2776). The result carries the link's expiry and never the link or its token, because a tool result reaches the model and the stored session. The Workspace UI fetches the link with POST /rest/user/{id}/passwordLink on the administrator's own CMS session.",
                 "properties": {
                   "expiresAt": {
                     "type": "string",
@@ -9980,7 +10027,7 @@
     {
       "id": "design",
       "title": "Design Studio",
-      "description": "Template-level tools for the Design Studio (1.0.0-rc.7, 15-design-studio-cms-and-si.md §1). Listed only for users with template rights. None uses devtools package synchronisation: each object is read or written by its own REST call. render_diff stays future; decompose_design is removed, decomposition is GenAIx's own work. Design files live in the private storage files-private of a package (Gentics TODO G1, 10-design-studio.md §5). ioflair builds these tools on a cms-oss branch; Gentics reviews and merges them.",
+      "description": "Template-level tools for the Design Studio (1.0.0-rc.7, 15-design-studio-cms-and-si.md §1). Listed only for users with template rights. Every write works in a CMS branch, the design target (10-design-studio.md §3): GenAIx sets branch on each call and only the harness merges. None uses devtools package synchronisation. render_diff stays future; decompose_design is removed, decomposition is the designer's and GenAIx's own work. Design files live in the CMS's API-only file storage (Gentics TODO G1). ioflair builds these tools on a cms-oss branch; Gentics reviews and merges them.",
       "roles": [
         "chief_content_creator",
         "cmp_admin"
@@ -9989,7 +10036,7 @@
         {
           "name": "create_template",
           "title": "Create template",
-          "description": "Creates a page template from raw markup and links it to folders. Design Studio: called only on a design target's node, or by a promotion plan the user accepted; template changes affect every page using the template.",
+          "description": "Creates a page template from raw markup in a branch and links it to folders. Only master templates. A template created in a branch exists only there; pages cannot use it before the branch is merged, and its folder links take effect with the merge.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -10081,6 +10128,9 @@
                 "type": "string",
                 "maxLength": 128,
                 "description": "Opaque client-supplied key. Phase One: logged, otherwise ignored. Reserved for server-side de-duplication."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -10129,7 +10179,7 @@
         {
           "name": "update_template",
           "title": "Update template",
-          "description": "Changes a template's markup or tags and optionally synchronises the pages using it. Phase-future and high blast radius: run render_diff on a sample of affected pages first.",
+          "description": "Changes a template's source or template tags in a branch; the CMS copies a template of the default branch into the branch on its first change. Only master templates. Folder links of a template not created in the branch cannot change (400).",
           "group": "design",
           "access": "write",
           "roles": [
@@ -10220,6 +10270,9 @@
                 "type": "string",
                 "maxLength": 128,
                 "description": "Opaque client-supplied key. Phase One: logged, otherwise ignored. Reserved for server-side de-duplication."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -10274,7 +10327,7 @@
         {
           "name": "link_template_to_folders",
           "title": "Link template to folders",
-          "description": "Makes a template available in the given folders, so pages created there can use it, or withdraws it again with mode remove. A template that is not linked to a folder cannot be chosen when creating a page in that folder, which is the usual reason a template seems to be missing. Phase-future, part of the Design Studio group.",
+          "description": "Links a template created in the branch to folders; the links take effect with the merge. A template of the default branch cannot be linked in a branch (400).",
           "group": "design",
           "access": "write",
           "roles": [
@@ -10340,6 +10393,9 @@
                 "type": "string",
                 "maxLength": 128,
                 "description": "Opaque client-supplied key. Phase One: logged, otherwise ignored. Reserved for server-side de-duplication."
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -10562,6 +10618,9 @@
               "nodeId": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -10626,178 +10685,9 @@
           }
         },
         {
-          "name": "list_package_objects",
-          "title": "List package objects",
-          "description": "Lists the constructs and templates a devtools package contains, with their global IDs. Used to snapshot a design target's base and to compare packages at promotion.",
-          "group": "design",
-          "access": "read",
-          "roles": [
-            "chief_content_creator",
-            "cmp_admin"
-          ],
-          "scenarios": [],
-          "phase": "two",
-          "implementation": {
-            "kind": "composite"
-          },
-          "permissions": [
-            {
-              "type": "devtools_packages",
-              "perms": [
-                "view"
-              ]
-            }
-            ],
-          "idempotent": true,
-          "inputSchema": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "package": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-          },
-              "types": {
-                "type": "array",
-                "items": {
-                  "enum": [
-                    "construct",
-                    "template"
-                  ]
-                },
-                "default": [
-                  "construct",
-                  "template"
-                ]
-              }
-            },
-            "required": [
-              "package"
-            ]
-          },
-          "outputSchema": {
-            "type": "object",
-            "properties": {
-              "constructs": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "ref": {
-                      "$ref": "#/definitions/ObjectRef"
-                    },
-                    "keyword": {
-                      "type": "string"
-                    },
-                    "globalId": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              "templates": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "ref": {
-                      "$ref": "#/definitions/ObjectRef"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "globalId": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            },
-            "required": []
-          },
-          "cms": {
-            "endpoints": [
-              {
-                "method": "GET",
-                "path": "/devtools/packages/{name}/constructs"
-              },
-              {
-                "method": "GET",
-                "path": "/devtools/packages/{name}/templates"
-              }
-            ],
-            "notes": "Package REST API only; no package synchronisation."
-          }
-        },
-        {
-          "name": "add_template_to_package",
-          "title": "Add template to package",
-          "description": "Adds an existing template to a devtools package, as add_construct_to_package does for constructs. A design target's package holds the templates it creates.",
-          "group": "design",
-          "access": "write",
-          "roles": [
-            "chief_content_creator",
-            "cmp_admin"
-          ],
-          "scenarios": [],
-          "phase": "two",
-          "implementation": {
-            "kind": "generated"
-          },
-          "permissions": [
-            {
-              "type": "devtools_packages",
-              "perms": [
-                "view"
-              ]
-            }
-          ],
-          "idempotent": true,
-          "inputSchema": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "package": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "templateId": {
-                "type": "integer",
-                "minimum": 1
-              }
-              },
-            "required": [
-              "package",
-              "templateId"
-            ]
-              },
-          "outputSchema": {
-            "type": "object",
-            "properties": {
-              "added": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "added"
-            ]
-          },
-          "cms": {
-            "endpoints": [
-              {
-                "method": "PUT",
-                "path": "/devtools/packages/{name}/templates/{template}"
-              }
-            ],
-            "notes": "Package REST API only; no package synchronisation."
-          }
-        },
-        {
           "name": "list_design_files",
           "title": "List design files",
-          "description": "Lists a directory of a design target's design files, under files-private/design/ of its package (12-design-studio-files.md). GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness.",
+          "description": "Lists a directory of a design target's design files, under design/ of its package (12-design-studio-files.md). GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness. The files live in a devtools package's files-private storage (cms-oss GPU-2795), served by no URL: package design-studio, directory branches/<branch>/ for the design target's branch, so design/ is files-private/branches/<branch>/design/. An administrator creates the package once.",
           "group": "design",
           "access": "read",
           "roles": [
@@ -10813,7 +10703,7 @@
             {
               "type": "devtools_packages",
               "perms": [
-                "view"
+                "readprivatefiles"
               ]
             }
           ],
@@ -10822,19 +10712,17 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "package": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               },
               "path": {
                 "type": "string",
                 "pattern": "^design(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)*$",
-                "description": "A normalised path under files-private/design/ of the package: no . or .. segment. The CMS checks the normalised path too."
+                "description": "A normalised path under design/ of the design target's files: no . or .. segment. The CMS checks the normalised path too."
               }
             },
             "required": [
-              "package",
+              "branch",
               "path"
             ]
           },
@@ -10876,18 +10764,15 @@
           },
           "cms": {
             "endpoints": [
-              {
-                "method": "GET",
-                "path": "/devtools/packages/{name}/files-private"
-              }
+              "GET /rest/devtools/packages/design-studio/files-private?path={path}"
             ],
-            "notes": "Query parameter path; only paths under design/ are accepted, so guidelines and other internal files are out of reach. Works on the package's private storage files-private, which no URL serves (Gentics TODO G1, 10-design-studio.md §5); until it exists, on files-internal, for non-confidential sites only."
+            "notes": "Paths are mapped between design/ and files-private/branches/<branch>/design/; the REST endpoint checks the normalised path stays inside the storage."
           }
         },
         {
           "name": "read_design_file",
           "title": "Read design file",
-          "description": "Reads one design file of a design target: design.json, a revision's mapping.json or report.json, or a page. Binary files are returned as base64. GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness.",
+          "description": "Reads one design file of a design target: design.json, a revision's mapping.json or report.json, or a page. Binary files are returned as base64. GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness. The files live in a devtools package's files-private storage (cms-oss GPU-2795), served by no URL: package design-studio, directory branches/<branch>/ for the design target's branch, so design/ is files-private/branches/<branch>/design/. An administrator creates the package once.",
           "group": "design",
           "access": "read",
           "roles": [
@@ -10903,7 +10788,7 @@
             {
               "type": "devtools_packages",
               "perms": [
-                "view"
+                "readprivatefiles"
               ]
             }
           ],
@@ -10912,19 +10797,17 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "package": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               },
               "path": {
                 "type": "string",
                 "pattern": "^design(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)*$",
-                "description": "A normalised path under files-private/design/ of the package: no . or .. segment. The CMS checks the normalised path too."
+                "description": "A normalised path under design/ of the design target's files: no . or .. segment. The CMS checks the normalised path too."
               }
             },
             "required": [
-              "package",
+              "branch",
               "path"
             ]
           },
@@ -10951,18 +10834,15 @@
           },
           "cms": {
             "endpoints": [
-              {
-                "method": "GET",
-                "path": "/devtools/packages/{name}/files-private/{path}"
-                    }
+              "GET /rest/devtools/packages/design-studio/files-private/{path}"
             ],
-            "notes": "Only paths under design/. Works on the package's private storage files-private, which no URL serves (Gentics TODO G1, 10-design-studio.md §5); until it exists, on files-internal, for non-confidential sites only."
+            "notes": "Paths are mapped between design/ and files-private/branches/<branch>/design/; the REST endpoint checks the normalised path stays inside the storage."
           }
                   },
         {
           "name": "write_design_files",
           "title": "Write design files",
-          "description": "Uploads one or more files into one directory under files-private/design/ of a design target's package. A revision directory is written once and never changed; design.json is written last, after checking that its current_revision is still the one the edit started from (12-design-studio-files.md §4). GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness.",
+          "description": "Uploads one or more files into one directory under design/ of a design target's package. A revision directory is written once and never changed; design.json is written last, after checking that its current_revision is still the one the edit started from (12-design-studio-files.md §4). GenAIx's gate refuses the model's calls on evidence/ paths; the render check's evidence is written by the harness. The files live in a devtools package's files-private storage (cms-oss GPU-2795), served by no URL: package design-studio, directory branches/<branch>/ for the design target's branch, so design/ is files-private/branches/<branch>/design/. An administrator creates the package once.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -10978,7 +10858,7 @@
             {
               "type": "devtools_packages",
               "perms": [
-                "view"
+                "updateprivatefiles"
               ]
             }
           ],
@@ -10987,15 +10867,13 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "package": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               },
               "directory": {
                 "type": "string",
                 "pattern": "^design(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)*$",
-                "description": "A normalised path under files-private/design/ of the package: no . or .. segment. The CMS checks the normalised path too."
+                "description": "A normalised path under design/ of the design target's files: no . or .. segment. The CMS checks the normalised path too."
               },
               "files": {
                     "type": "array",
@@ -11023,11 +10901,11 @@
               },
               "expectCurrentRevision": {
                 "type": "string",
-                "description": "For design.json: the revision the edit started from; the write is refused when another revision is current."
+                "description": "For design.json: the revision the edit started from; the write is refused when another revision is current. Empty for a new set: the write creates design.json and is refused when it already names a current revision."
               }
             },
             "required": [
-              "package",
+              "branch",
               "directory",
               "files"
             ]
@@ -11048,16 +10926,10 @@
           },
           "cms": {
             "endpoints": [
-              {
-                "method": "GET",
-                "path": "/devtools/packages/{name}/files-private/design/design.json"
-              },
-              {
-                "method": "POST",
-                "path": "/devtools/packages/{name}/files-private/{directory}"
-              }
+              "POST /rest/devtools/packages/design-studio/files-private/{path}",
+              "GET /rest/devtools/packages/design-studio/files-private/{path}"
             ],
-            "notes": "Multipart upload, one part per file, into one directory. The package file API has no lock: the expectCurrentRevision check narrows the race, it does not close it. Works on the package's private storage files-private, which no URL serves (Gentics TODO G1, 10-design-studio.md §5); until it exists, on files-internal, for non-confidential sites only."
+            "notes": "The CMS has no conditional write (G3, drift D-260): the MCP tool checks expectCurrentRevision against design.json and writes it under one lock in the CMS process, so two MCP writers never both move the pointer; a REST upload of design.json bypasses that check until Gentics adds one."
           }
         },
         {
@@ -11095,6 +10967,9 @@
               "withFiles": {
                 "type": "boolean",
                 "default": false
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -11155,7 +11030,7 @@
         {
           "name": "read_portal_implementation_file",
           "title": "Read portal implementation file",
-          "description": "Reads one file of a portal implementation, for a design target's base, a revision's snapshot and the merge at promotion. Binary files are returned as base64.",
+          "description": "Reads one file of a portal implementation, in a branch when given.",
           "group": "design",
           "access": "read",
           "roles": [
@@ -11188,6 +11063,9 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 512
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
             },
             "required": [
@@ -11267,6 +11145,9 @@
                               },
               "base64": {
                 "type": "string"
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
                               },
             "required": [
@@ -11299,9 +11180,76 @@
                             }
         },
         {
+          "name": "delete_portal_implementation_file",
+          "title": "Delete portal implementation file",
+          "description": "Deletes one file of a portal implementation in a branch, for a block a later save no longer has.",
+          "group": "design",
+          "access": "write",
+          "roles": [
+            "chief_content_creator",
+            "cmp_admin"
+          ],
+          "scenarios": [],
+          "phase": "two",
+          "implementation": {
+            "kind": "generated"
+          },
+          "permissions": [
+            {
+              "type": "portal_implementation",
+              "perms": [
+                "update"
+              ]
+            }
+          ],
+          "idempotent": true,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "implementationId": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
+              }
+            },
+            "required": [
+              "implementationId",
+              "path"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "type": "boolean"
+              }
+            }
+          },
+          "cms": {
+            "endpoints": [
+              {
+                "method": "DELETE",
+                "path": "/portalimplementations/{id}/content/{path}"
+              }
+            ],
+            "notes": "With the branch query parameter."
+          }
+        },
+        {
           "name": "assign_portal_implementation",
           "title": "Assign portal implementation",
-          "description": "Assigns a portal implementation to a master node; its channels follow the master.",
+          "description": "Assigns a portal implementation to a node. Not branched: a portal implementation created in a branch can be assigned only after the branch is merged; GenAIx calls it after publishing when the CMS answers that one is needed.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -11362,9 +11310,9 @@
                   }
         },
         {
-          "name": "get_node_publish_status",
-          "title": "Get node publish status",
-          "description": "Says whether the node's last publish run has completed and when, so GenAIx can wait for a revision to reach the preview portal before the render check.",
+          "name": "get_branch",
+          "title": "Get branch",
+          "description": "Reads a branch: its name and description, the objects it creates, changes or deletes, and a fingerprint of their contents. GenAIx compares the fingerprint, together with the decomposition revision, before the merge to prove the branch is what was checked.",
           "group": "design",
           "access": "read",
           "roles": [
@@ -11378,10 +11326,11 @@
           },
           "permissions": [
             {
-              "type": "node",
+              "type": "branch",
               "perms": [
                 "view"
-              ]
+              ],
+              "confirm": false
                 }
           ],
           "idempotent": true,
@@ -11389,36 +11338,352 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "nodeId": {
-                "type": "integer",
-                "minimum": 1
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
               }
-              },
+            },
             "required": [
-              "nodeId"
+              "branch"
             ]
           },
           "outputSchema": {
             "type": "object",
-            "properties": {
-              "running": {
-                "type": "boolean"
-              },
-              "lastFinishedAt": {
-                  "type": "string"
-              },
-              "lastFailed": {
-                "type": "boolean"
-                }
-            },
             "required": [
-              "running"
-            ]
+              "branch",
+              "changes",
+              "fingerprint"
+            ],
+            "properties": {
+              "branch": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "globalId": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "change"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "construct",
+                        "template",
+                        "portalimplementation",
+                        "datasource",
+                        "cr_fragment",
+                        "objectproperty"
+                      ]
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "originalId": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "The default branch's object a copy was made of; null for an object created in the branch."
+                    },
+                    "change": {
+                      "type": "string",
+                      "enum": [
+                        "created",
+                        "modified",
+                        "deleted"
+                      ]
+                    },
+                    "edate": {
+                "type": "integer",
+                      "description": "Unix timestamp of the object's last edit in the branch."
+              }
+                  }
+                }
+              },
+              "fingerprint": {
+                "type": "string",
+                "description": "A hash over the contents of every object the branch creates, changes or deletes (not their edit timestamps), equal for equal contents."
+              }
+            }
           },
           "cms": {
-            "endpoints": [],
-            "notes": "No endpoint yet: Gentics TODO G4 (10-design-studio.md §5)."
+            "endpoints": [
+              {
+                "method": "GET",
+                "path": "/branch/{id}"
+              }
+            ],
+            "notes": "The list of changed objects and the content fingerprint are not REST responses of f-gpu-2793 yet: the tool composes them from the branched resources, or the CMS adds them to GET /branch/{id}."
           }
+        },
+        {
+          "name": "merge_branch",
+          "title": "Merge branch",
+          "description": "Merges a branch into the default branch in one transaction. Called only by the GenAIx harness when the designer publishes, after the gate that proves the branch is unchanged; never offered to the model.",
+          "group": "design",
+          "access": "write",
+          "roles": [
+            "chief_content_creator",
+            "cmp_admin"
+          ],
+          "scenarios": [],
+          "phase": "two",
+          "implementation": {
+            "kind": "generated"
+          },
+          "permissions": [
+            {
+              "type": "branch",
+              "perms": [
+                "edit"
+              ]
+            }
+          ],
+          "idempotent": false,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
+              }
+            },
+            "required": [
+              "branch"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "required": [
+              "merged"
+            ],
+            "properties": {
+              "merged": {
+                "type": "boolean"
+              },
+              "conflicts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "reason"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "construct",
+                        "template",
+                        "portalimplementation",
+                        "datasource",
+                        "cr_fragment",
+                        "objectproperty"
+                      ]
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "keyword": {
+                      "type": "string"
+              },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "modified",
+                        "deleted",
+                        "duplicate",
+                        "inuse"
+                      ]
+                    }
+                  }
+                },
+                "description": "When merged is false: every conflict, detected before anything is merged."
+              }
+            }
+          },
+          "cms": {
+            "endpoints": [
+              {
+                "method": "POST",
+                "path": "/branch/{id}/merge"
+              }
+            ],
+            "notes": "409 Conflict with a conflicts list maps to merged: false with the list, not to a tool error."
+          }
+        },
+        {
+          "name": "keep_branch_object",
+          "title": "Keep branch object",
+          "description": "Resolves a merge conflict of reason modified or deleted in favour of the branch: the default branch's current state becomes the base of the branch's copy (modified), or the copy becomes an object created in the branch (deleted). GenAIx calls it only for a conflict an accepted plan item names.",
+          "group": "design",
+          "access": "write",
+          "roles": [
+            "chief_content_creator",
+            "cmp_admin"
+          ],
+          "scenarios": [],
+          "phase": "two",
+          "implementation": {
+            "kind": "generated"
+          },
+          "permissions": [
+            {
+              "type": "branch",
+              "perms": [
+                "edit"
+              ]
+            }
+          ],
+          "idempotent": true,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "construct",
+                  "template",
+                  "portalimplementation",
+                  "datasource",
+                  "cr_fragment",
+                  "objectproperty"
+                ]
+              },
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "branch",
+              "type",
+              "id"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "required": [
+              "kept"
+            ],
+            "properties": {
+              "kept": {
+                "type": "boolean"
+                }
+            }
+            },
+          "cms": {
+            "endpoints": [
+              {
+                "method": "POST",
+                "path": "/{resource}/{id}/keep"
+              }
+            ],
+            "notes": "resource is construct, template, portalimplementations, datasource, cr_fragments or objectproperty, with the branch query parameter."
+          }
+        },
+        {
+          "name": "reset_branch_object",
+          "title": "Reset branch object",
+          "description": "Resets one object in a branch to the default branch: the branch's copy is discarded, an object deleted in the branch is visible again, an object created in the branch is deleted (409 while it is used). GenAIx uses it to remove what an earlier save built that the decomposition no longer holds, and to resolve a merge conflict in favour of the default branch, each only for an accepted plan item that names the object.",
+          "group": "design",
+          "access": "write",
+          "roles": [
+            "chief_content_creator",
+            "cmp_admin"
+          ],
+          "scenarios": [],
+          "phase": "two",
+          "implementation": {
+            "kind": "generated"
+          },
+          "permissions": [
+            {
+              "type": "branch",
+              "perms": [
+                "edit"
+              ]
+            }
+          ],
+          "idempotent": true,
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "$ref": "#/definitions/BranchArg"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "construct",
+                  "template",
+                  "portalimplementation",
+                  "datasource",
+                  "cr_fragment",
+                  "objectproperty"
+                ]
+              },
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "branch",
+              "type",
+              "id"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "required": [
+              "reset"
+            ],
+            "properties": {
+              "reset": {
+                "type": "boolean"
+              }
+            }
+          },
+          "cms": {
+            "endpoints": [
+              {
+                "method": "POST",
+                "path": "/{resource}/{id}/reset"
+          }
+            ],
+            "notes": "resource as for keep_branch_object, with the branch query parameter."
+        }
         }
       ]
     }
@@ -11582,6 +11847,11 @@
     }
       },
       "additionalProperties": true
+    },
+    "BranchArg": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The CMS branch (its local ID) to work in (since 1.0.0-rc.7, 10-design-studio.md §3; CMS REST query parameter branch). Without it the default branch. In a Design Studio session GenAIx sets it to the design target's branch and refuses another; the model never chooses it. A Workspace session's calls carry none."
   }
 }
 }

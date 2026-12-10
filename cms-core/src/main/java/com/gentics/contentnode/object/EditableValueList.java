@@ -7,6 +7,7 @@ package com.gentics.contentnode.object;
 
 
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.ConstructBranchHandler;
 import com.gentics.contentnode.object.parttype.PartType;
 import com.gentics.contentnode.rest.util.MiscUtils;
 import com.gentics.lib.etc.StringUtils;
@@ -211,7 +212,19 @@ public class EditableValueList implements ValueList {
 		if (partId == null) {
 			return null;
 		}
-		return partIds.get(partId);
+		Value value = partIds.get(partId);
+		if (value == null) {
+			// when rendering in a branch, the values may reference the equivalent part of the original construct (or the copy)
+			try {
+				Integer equivalentPartId = ConstructBranchHandler.getEquivalentPartId(partId);
+				if (equivalentPartId != null) {
+					value = partIds.get(equivalentPartId);
+				}
+			} catch (NodeException e) {
+				logger.error("Error while getting the equivalent part of part " + partId + " in the branch", e);
+			}
+		}
+		return value;
 	}
 
 	public Value getByKeyname(String keyname) {

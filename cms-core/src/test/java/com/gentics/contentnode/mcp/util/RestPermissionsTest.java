@@ -114,7 +114,7 @@ public class RestPermissionsTest {
 				String source = Files.readString(file);
 				Matcher matcher = NEW_RESOURCE_IMPL.matcher(source);
 				while (matcher.find()) {
-					if (!source.substring(0, matcher.start()).endsWith(".class, ")) {
+					if (!source.substring(0, matcher.start()).stripTrailing().endsWith(".class,")) {
 						unguarded.add("%s: %s".formatted(file.getFileName(), matcher.group()));
 					}
 				}

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.contentnode.exception.RestMappedException;
+import com.gentics.contentnode.mcp.util.ConflictException;
 import com.gentics.contentnode.mcp.util.ExternalFormException;
 import com.gentics.contentnode.mcp.util.SearchUnavailableException;
 import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
@@ -52,6 +53,11 @@ public record Problem(String type, String title, int status, String detail, Stri
 	 * @return problem
 	 */
 	public static Problem of(String tool, Throwable cause) {
+		ConflictException conflict = find(cause, ConflictException.class);
+		if (conflict != null) {
+			return create(Kind.CONFLICT, tool, conflict.getMessage(), null);
+		}
+
 		ExternalFormException externalForm = find(cause, ExternalFormException.class);
 		if (externalForm != null) {
 			return create(Kind.EXTERNAL_FORM, tool, externalForm.getMessage(), null);
@@ -181,6 +187,7 @@ public record Problem(String type, String title, int status, String detail, Stri
 		NOT_LICENSED("feature-not-licensed", "Feature not licensed", 403, false),
 		SEARCH_UNAVAILABLE("search-unavailable", "Search unavailable", 503, false),
 		EXTERNAL_FORM("external-form-read-only", "External form is read-only", 422, false),
+		CONFLICT("conflict", "Conflict", 409, false),
 		FAILURE("cms-failure", "CMS failure", 500, true);
 
 		private final String slug;

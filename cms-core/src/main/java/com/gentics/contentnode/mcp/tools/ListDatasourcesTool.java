@@ -11,15 +11,18 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.factory.Session;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ListResult;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ListArgs;
 import com.gentics.contentnode.mcp.util.ListResponses;
 import com.gentics.contentnode.mcp.util.RestPermissions;
 import com.gentics.contentnode.mcp.util.Slice;
+import com.gentics.contentnode.perm.PermHandler.ObjectPermission;
 import com.gentics.contentnode.rest.model.Datasource;
 import com.gentics.contentnode.rest.model.DatasourceType;
 import com.gentics.contentnode.rest.resource.DatasourceResource;
@@ -87,6 +90,8 @@ public class ListDatasourcesTool extends AbstractMcpTool {
 		properties.put(ARG_TYPE, schema("string", "Only datasources of this type.", "enum", List.of("STATIC",
 				"SITEMINDER")));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("list_datasources").title("List datasources")
 				.description("Lists the datasources in this CMS. A datasource supplies the options of a select part, "
 						+ "so call this to find the datasourceId a select part needs (type id 29 or 30) before "
@@ -111,13 +116,13 @@ public class ListDatasourcesTool extends AbstractMcpTool {
 
 		DatasourceResource resource = RestPermissions.guard(DatasourceResource.class, new DatasourceResourceImpl());
 		List<Datasource> datasources = ListResponses.items(resource.list(new SortParameterBean(),
-				new FilterParameterBean().setQuery(args.query()), new PagingParameterBean()));
+				new FilterParameterBean().setQuery(args.query()), new PagingParameterBean(), Branches.param(arguments)));
 		List<Datasource> matching = datasources.stream()
 				.filter(datasource -> datasourceType == null || datasource.getType() == datasourceType).toList();
 		Slice slice = args.slice(matching.size());
 
 		List<DatasourceInfo> items = new ArrayList<>();
-		try (Trx trx = ContentNodeHelper.trx()) {
+		try (Trx trx = ContentNodeHelper.trx(); BranchTrx branch = Branches.trx(Branches.load(arguments, ObjectPermission.view))) {
 			for (Datasource datasource : slice.apply(matching)) {
 				com.gentics.contentnode.object.Datasource object = trx.getTransaction()
 						.getObject(com.gentics.contentnode.object.Datasource.class, datasource.getId());

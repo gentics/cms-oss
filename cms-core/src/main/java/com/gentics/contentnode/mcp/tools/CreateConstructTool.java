@@ -22,6 +22,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ConstructInfo;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.Constructs;
 import com.gentics.contentnode.mcp.util.PartSpecs;
 import com.gentics.contentnode.mcp.util.PartSpecs.PartSpec;
@@ -210,6 +211,8 @@ public class CreateConstructTool extends AbstractMcpTool {
 				"Optional client-supplied key for correlating retries. Logged only, calls are not de-duplicated.",
 				"maxLength", Writes.MAX_IDEMPOTENCY_KEY_LENGTH));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name(NAME).title("Create construct")
 				.description("Creates a new construct with a Handlebars template and editable parts, and assigns it "
 						+ "to the given nodes. Pass the template as plain Handlebars source in handlebarsTemplate: the "
@@ -238,7 +241,7 @@ public class CreateConstructTool extends AbstractMcpTool {
 			PartSpecs.validate(request.parts(), request.templateKeyword(),
 					PartSpecs.existingDatasources(request.parts())::contains);
 			checkCategory(request.construct().getCategoryId());
-			existingId = Constructs.idByKeyword(keyword);
+			existingId = Constructs.idByKeyword(keyword, Branches.id(arguments));
 			trx.success();
 		}
 
@@ -249,18 +252,18 @@ public class CreateConstructTool extends AbstractMcpTool {
 						.formatted(existingId, keyword) + "to get it, or choose another keyword.");
 			}
 			ConstructLoadResponse existing = resource.get(Integer.toString(existingId),
-					new EmbedParameterBean().withEmbed("category"));
+					new EmbedParameterBean().withEmbed("category"), Branches.param(arguments));
 			requireOk(existing, "Construct %d could not be loaded".formatted(existingId));
 			return result(existing.getConstruct(), false, Constructs.nodeRefs(existingId));
 		}
 
-		ConstructLoadResponse response = resource.create(request.construct(), request.nodeIds());
+		ConstructLoadResponse response = resource.create(request.construct(), request.nodeIds(), Branches.param(arguments));
 		requireOk(response, "The construct '%s' was not created".formatted(keyword));
 		Construct created = response.getConstruct();
 		if (!keyword.equals(created.getKeyword())) {
 			// another call took the keyword meanwhile, so the CMS renamed this one
 			try {
-				resource.delete(Integer.toString(created.getId()));
+				resource.delete(Integer.toString(created.getId()), Branches.param(arguments));
 			} catch (Exception e) {
 				logger.error("Error while deleting construct %d, which got the keyword '%s' instead of '%s'"
 						.formatted(created.getId(), created.getKeyword(), keyword), e);
@@ -269,7 +272,7 @@ public class CreateConstructTool extends AbstractMcpTool {
 					.formatted(keyword));
 		}
 		ConstructLoadResponse reloaded = resource.get(Integer.toString(created.getId()),
-				new EmbedParameterBean().withEmbed("category"));
+				new EmbedParameterBean().withEmbed("category"), Branches.param(arguments));
 		requireOk(reloaded, "Construct %d could not be loaded".formatted(created.getId()));
 		return result(reloaded.getConstruct(), true, Constructs.nodeRefs(created.getId()));
 	}

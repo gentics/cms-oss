@@ -50,6 +50,19 @@ public class FormToolsTest {
 		assertDefinition(new PublishFormTool(), "publish_form", "Publish form", "formId");
 	}
 
+	/**
+	 * The tools are registered at startup, maybe before the form types are configured: the service always
+	 * lists them, and a call refuses while the feature is not available (as in this test, without a CMS)
+	 */
+	@Test
+	public void testRegisteredAlwaysCheckedPerCall() {
+		assertThat(new FormMcpToolService().tools()).extracting(tool -> tool.tool().name()).containsExactly(
+				"get_form", "list_form_types", "get_form_type", "create_form", "update_form", "delete_form",
+				"publish_form");
+		assertThatThrownBy(Forms::resource).isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("Forms are not available");
+	}
+
 	@Test
 	public void testRejectsCallWithoutCredentials() {
 		for (Call call : List.of(new Call(new GetFormTool(), Map.of("formId", 20)),

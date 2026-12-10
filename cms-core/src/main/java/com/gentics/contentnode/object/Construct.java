@@ -659,4 +659,65 @@ public abstract class Construct extends ValueContainer implements Synchronizable
 	 * @throws NodeException
 	 */
 	public abstract boolean canConvertTo(Construct other) throws NodeException;
+
+	/**
+	 * Get the ID of the branch, this construct belongs to. 0 for constructs of the default branch.
+	 * @return branch ID
+	 */
+	public abstract int getBranchId();
+
+	/**
+	 * Set the branch ID
+	 * @param branchId branch ID
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchId(int branchId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the ID of the construct in the default branch, which is overridden by this construct (in a branch).
+	 * 0 for constructs of the default branch and for constructs, which were created in a branch.
+	 * @return ID of the original construct
+	 */
+	public abstract int getBranchOriginId();
+
+	/**
+	 * Set the ID of the original construct
+	 * @param branchOriginId ID of the original construct
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Check whether this construct (in a branch) marks the original construct as deleted in the branch
+	 * @return true for deletion markers
+	 */
+	public abstract boolean isBranchDeleted();
+
+	/**
+	 * Set the deletion marker flag
+	 * @param branchDeleted flag
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the hash of the original construct at the time, it was copied into the branch. This is used to detect conflicts when merging.
+	 * @return hash
+	 */
+	public abstract String getBranchBaseHash();
+
+	/**
+	 * Set the hash of the original construct
+	 * @param branchBaseHash hash
+	 * @throws ReadOnlyException
+	 */
+	public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+		failReadOnly();
+	}
 }

@@ -21,6 +21,7 @@ import com.gentics.contentnode.etc.BiFunction;
 import com.gentics.contentnode.etc.Function;
 import com.gentics.contentnode.factory.FieldGetter;
 import com.gentics.contentnode.factory.FieldSetter;
+import com.gentics.contentnode.factory.ObjectReadOnlyException;
 import com.gentics.contentnode.factory.TType;
 import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
@@ -457,4 +458,85 @@ public interface Template extends TagContainer, GCNRenderable, ObjectTagContaine
 	 * @throws NodeException
 	 */
 	UpdatePagesResult updatePages(int commitAfter, int maxMessages, List<String> tagnames, boolean force) throws NodeException;
+
+	/**
+	 * Get the ID of the branch, this template belongs to. 0 for templates of the default branch.
+	 * @return branch ID
+	 */
+	default int getBranchId() {
+		return 0;
+	}
+
+	/**
+	 * Set the branch ID
+	 * @param branchId branch ID
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchId(int branchId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the ID of the template in the default branch, which is overridden by this template (in a branch).
+	 * 0 for templates of the default branch and for templates, which were created in a branch.
+	 * @return ID of the original template
+	 */
+	default int getBranchOriginId() {
+		return 0;
+	}
+
+	/**
+	 * Set the ID of the original template
+	 * @param branchOriginId ID of the original template
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Check whether this template marks the deletion of its original in the branch
+	 * @return true for deletion markers
+	 */
+	default boolean isBranchDeleted() {
+		return false;
+	}
+
+	/**
+	 * Set the deletion flag
+	 * @param branchDeleted flag
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the hash of the original template at the time it was copied into the branch (used to detect modifications in the default branch)
+	 * @return hash or empty string
+	 */
+	default String getBranchBaseHash() {
+		return "";
+	}
+
+	/**
+	 * Set the hash of the original template
+	 * @param branchBaseHash hash
+	 * @throws ReadOnlyException
+	 */
+	default void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+		throw new ObjectReadOnlyException(this);
+	}
+
+	/**
+	 * Get the ID of the template, which is used to check permissions and folder/node links: the original template for copies in branches,
+	 * this template otherwise
+	 * @return ID (null for a new template, which is not a copy)
+	 */
+	default Integer getLinkId() {
+		if (getBranchOriginId() > 0) {
+			return getBranchOriginId();
+		}
+		return getId();
+	}
 }

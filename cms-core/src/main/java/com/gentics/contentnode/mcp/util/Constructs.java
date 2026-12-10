@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Map;
 
 import com.gentics.api.lib.exception.NodeException;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.mcp.model.ConstructInfo;
 import com.gentics.contentnode.mcp.model.ObjectRef;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Datasource;
 import com.gentics.contentnode.object.DatasourceEntry;
@@ -39,7 +41,30 @@ public final class Constructs {
 	 * @throws NodeException
 	 */
 	public static Integer idByKeyword(String keyword) throws NodeException {
-		return DBUtils.select("SELECT id FROM construct WHERE keyword = ?", pst -> pst.setString(1, keyword),
+		return idByKeyword(keyword, null);
+	}
+
+	/**
+	 * Get the ID of the construct with the given keyword in the view of the given branch: a construct of the branch (a copy is
+	 * returned by the ID of its original, by which the branch addresses it), else the construct of the default branch.
+	 * shortcut: a keyword changed in a copy is not hidden in the default branch, so the old keyword still finds the copy.
+	 * @param keyword construct keyword
+	 * @param branchId branch ID, null for the default branch
+	 * @return ID or null
+	 * @throws NodeException
+	 */
+	public static Integer idByKeyword(String keyword, Integer branchId) throws NodeException {
+		if (branchId != null) {
+			Integer inBranch = DBUtils.select(
+					"SELECT id, branch_origin_id FROM construct WHERE keyword = ? AND branch_id = ? AND branch_deleted = 0", pst -> {
+						pst.setString(1, keyword);
+						pst.setInt(2, branchId);
+					}, rs -> rs.next() ? (rs.getInt("branch_origin_id") > 0 ? rs.getInt("branch_origin_id") : rs.getInt("id")) : null);
+			if (inBranch != null) {
+				return inBranch;
+			}
+		}
+		return DBUtils.select("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0", pst -> pst.setString(1, keyword),
 				rs -> rs.next() ? rs.getInt("id") : null);
 	}
 
@@ -52,8 +77,21 @@ public final class Constructs {
 	 * @throws NodeException
 	 */
 	public static int resolve(String keyword) throws NodeException {
+		return resolve(keyword, null);
+	}
+
+	/**
+	 * Get the ID of the construct with the given keyword in the view of the given branch, in an own transaction, without checking
+	 * any permission. The delegate called with the ID checks them.
+	 * @param keyword construct keyword
+	 * @param branchId branch ID, null for the default branch
+	 * @return ID
+	 * @throws EntityNotFoundException if no construct has the keyword
+	 * @throws NodeException
+	 */
+	public static int resolve(String keyword, Integer branchId) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
-			Integer id = idByKeyword(keyword);
+			Integer id = idByKeyword(keyword, branchId);
 			trx.success();
 			if (id == null) {
 				throw notFound(keyword);
@@ -112,11 +150,24 @@ public final class Constructs {
 	 */
 	public static Map<Integer, List<String>> optionValues(com.gentics.contentnode.rest.model.Construct construct)
 			throws NodeException {
+		return optionValues(construct, null);
+	}
+
+	/**
+	 * Get the option values of the datasources the construct's parts use, as the given branch has them
+	 * @param construct construct
+	 * @param branchId branch ID, null for the default branch
+	 * @return option values per datasource ID
+	 * @throws NodeException
+	 */
+	public static Map<Integer, List<String>> optionValues(com.gentics.contentnode.rest.model.Construct construct,
+			Integer branchId) throws NodeException {
 		Map<Integer, List<String>> options = new HashMap<>();
 		if (construct.getParts() == null) {
 			return options;
 		}
-		try (Trx trx = ContentNodeHelper.trx()) {
+		try (Trx trx = ContentNodeHelper.trx();
+				BranchTrx branch = new BranchTrx(branchId != null ? trx.getTransaction().getObject(Branch.class, branchId) : null)) {
 			for (com.gentics.contentnode.rest.model.Part part : construct.getParts()) {
 				Integer datasourceId = ConstructInfo.PartInfo.datasourceId(part);
 				if (datasourceId == null || options.containsKey(datasourceId)) {
@@ -167,7 +218,7 @@ public final class Constructs {
 	 * @param keyword keyword
 	 * @return exception
 	 */
-	private static EntityNotFoundException notFound(String keyword) {
+	public static EntityNotFoundException notFound(String keyword) {
 		return new EntityNotFoundException("No construct has the keyword '%s', see list_constructs".formatted(keyword));
 	}
 }

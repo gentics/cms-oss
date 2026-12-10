@@ -433,6 +433,9 @@ public class PortalImplementationFileFactory extends AbstractFactory {
 		@Updateable
 		protected int editorId = 0;
 
+		@DataField("branch_origin_id")
+		protected int branchOriginId;
+
 		/**
 		 * Create an empty instance
 		 * @param info info
@@ -525,7 +528,18 @@ public class PortalImplementationFileFactory extends AbstractFactory {
 		}
 
 		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
 		public void delete(boolean force) throws InsufficientPrivilegesException, NodeException {
+			if (branchOriginId > 0) {
+				// the file of a copy in a branch corresponds to a file of the original, so the deletion is recorded,
+				// which allows to distinguish files deleted in the branch from files added to the original later
+				DBUtils.update("INSERT IGNORE INTO " + C.Tables.PORTAL_IMPLEMENTATION_FILE_BRANCH_DELETED
+						+ " (portal_implementation_id, origin_file_id) VALUES (?, ?)", portalImplementationId, branchOriginId);
+			}
 			deletedFactoryObject(this);
 		}
 
@@ -616,6 +630,17 @@ public class PortalImplementationFileFactory extends AbstractFactory {
 			}
 			if (this.portalImplementationId != portalImplementationId) {
 				this.portalImplementationId = portalImplementationId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (!isEmptyId(getId())) {
+				throw new ReadOnlyException("Cannot change the original file of an existing file");
+			}
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
 				this.modified = true;
 			}
 		}

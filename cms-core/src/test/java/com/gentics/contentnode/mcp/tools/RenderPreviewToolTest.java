@@ -82,6 +82,16 @@ public class RenderPreviewToolTest {
 	}
 
 	@Test
+	public void testPreviewUrlInBranch() {
+		RenderPreviewTool.Result result = RenderPreviewTool.result(page(), 3, null, 7, null, 1000, null, 1700000000);
+
+		assertThat(result.previewUrl()).isEqualTo("/rest/page/render/content/4711?nodeId=3&branch=7");
+		assertThat(RenderPreviewTool.result(page(), null, 2000, 7, null, 1000, null, 1700000000).previewUrl())
+				.isEqualTo("/rest/page/render/content/4711?version=2000&branch=7");
+		assertAccepted(tool, Map.of("pageId", 4711, "branch", 7));
+	}
+
+	@Test
 	public void testWithoutHtml() {
 		RenderPreviewTool.Result result = RenderPreviewTool.result(page(), null, null, null, 1000, null, 1700000000);
 

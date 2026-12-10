@@ -50,6 +50,7 @@ import org.glassfish.jersey.media.sse.SseFeature;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.resolving.Resolvable;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.devtools.ChangeWatchService;
 import com.gentics.contentnode.devtools.ConstructSynchronizer;
@@ -646,6 +647,9 @@ public class PackageResourceImpl implements PackageResource {
 			return ((BodyPartEntity) entity).getInputStream();
 		} else if (entity instanceof String) {
 			return new ByteArrayInputStream(((String) entity).getBytes(StandardCharsets.UTF_8));
+		} else if (entity instanceof byte[] bytes) {
+			// binary files built in memory, e.g. by the MCP design file tools
+			return new ByteArrayInputStream(bytes);
 		}
 
 		throw new InvalidRequestException(I18NHelper.get("package.files.no_data"));
@@ -1277,7 +1281,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all construct IDs
-			List<Integer> constructIds = DBUtils.select("SELECT id FROM construct", rs -> {
+			List<Integer> constructIds = DBUtils.select("SELECT id FROM construct WHERE branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1311,7 +1315,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all template IDs
-			List<Integer> templateIds = DBUtils.select("SELECT id FROM template WHERE is_master = 1", rs -> {
+			List<Integer> templateIds = DBUtils.select("SELECT id FROM template WHERE is_master = 1 AND branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1344,7 +1348,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all datasource IDs
-			List<Integer> datasourceIds = DBUtils.select("SELECT id FROM datasource WHERE name IS NOT NULL", rs -> {
+			List<Integer> datasourceIds = DBUtils.select("SELECT id FROM datasource WHERE name IS NOT NULL AND branch_id = 0", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1377,7 +1381,7 @@ public class PackageResourceImpl implements PackageResource {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 
 			// get all objprop IDs
-			List<Integer> objectPropertyIds = DBUtils.select("SELECT id FROM objtag WHERE obj_id = 0", rs -> {
+			List<Integer> objectPropertyIds = DBUtils.select("SELECT id FROM objtag WHERE obj_id = 0 AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", rs -> {
 				List<Integer> ids = new ArrayList<>();
 				while (rs.next()) {
 					ids.add(rs.getInt("id"));
@@ -1417,7 +1421,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all construct IDs
-			Set<Integer> crFragmentIds = DBUtils.select("SELECT id FROM cr_fragment", DBUtils.IDS);
+			Set<Integer> crFragmentIds = DBUtils.select("SELECT id FROM cr_fragment WHERE branch_id = 0", DBUtils.IDS);
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 			return crFragmentIds.stream().map(id -> {
@@ -1471,7 +1475,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			String lowerCaseTerm = ObjectTransformer.getString(term, "").toLowerCase();
 			// get all IDs
-			Set<Integer> portalImplementationIds = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION, DBUtils.IDS);
+			Set<Integer> portalImplementationIds = DBUtils.select("SELECT id FROM " + C.Tables.PORTAL_IMPLEMENTATION + " WHERE branch_id = 0", DBUtils.IDS);
 
 			Transaction t = TransactionManager.getCurrentTransaction();
 			return t.getObjects(PortalImplementation.class, portalImplementationIds).stream().filter(o -> {
@@ -1553,10 +1557,11 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected Construct getConstruct(String construct) throws NodeException {
 		Construct nodeObject = TransactionManager.getCurrentTransaction().getObject(Construct.class, construct);
-		if (nodeObject != null) {
+		// constructs in branches cannot be added to packages
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
-		int constructId = DBUtils.select("SELECT id FROM construct WHERE keyword = ?", pst -> {
+		int constructId = DBUtils.select("SELECT id FROM construct WHERE keyword = ? AND branch_id = 0", pst -> {
 			pst.setString(1, construct);
 		}, rs -> {
 			if (rs.next()) {
@@ -1596,10 +1601,11 @@ public class PackageResourceImpl implements PackageResource {
 	protected Template getTemplate(String template) throws NodeException {
 		Template nodeObject = TransactionManager.getCurrentTransaction().getObject(Template.class, template);
 		if (nodeObject != null) {
-			return nodeObject;
+			// templates of branches cannot be added to packages
+			return nodeObject.getBranchId() == 0 ? nodeObject : null;
 		}
 
-		int templateId = DBUtils.select("SELECT id FROM template WHERE name = ?", pst -> {
+		int templateId = DBUtils.select("SELECT id FROM template WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, template);
 		}, rs -> {
 			if (rs.next()) {
@@ -1643,7 +1649,7 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected ObjectTagDefinition getObjectProperty(String objectProperty) throws NodeException {
 		ObjectTagDefinition nodeObject = TransactionManager.getCurrentTransaction().getObject(ObjectTagDefinition.class, objectProperty);
-		if (nodeObject != null) {
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
 		Matcher matcher = ObjectTagDefinitionSynchronizer.FOLDER_NAME_PATTERN.matcher(objectProperty);
@@ -1653,7 +1659,7 @@ public class PackageResourceImpl implements PackageResource {
 		ObjectTagDefinitionTypeModel type = ObjectTagDefinitionTypeModel.valueOf(matcher.group("type"));
 		String tagName = "object." + matcher.group("name");
 
-		int objectTagId = DBUtils.select("SELECT id FROM objtag where obj_type = ? AND obj_id = ? AND name = ?", pst -> {
+		int objectTagId = DBUtils.select("SELECT id FROM objtag where obj_type = ? AND obj_id = ? AND name = ? AND id NOT IN (" + ObjectTagDefinitionBranchHandler.DEFAULT_HIDDEN + ")", pst -> {
 			pst.setInt(1, type.getTypeValue());
 			pst.setInt(2, 0);
 			pst.setString(3, tagName);
@@ -1702,7 +1708,7 @@ public class PackageResourceImpl implements PackageResource {
 		if (nodeObject != null) {
 			return nodeObject;
 		}
-		int datasourceId = DBUtils.select("SELECT id FROM datasource WHERE name = ?", pst -> {
+		int datasourceId = DBUtils.select("SELECT id FROM datasource WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, datasource);
 		}, rs -> {
 			if (rs.next()) {
@@ -1741,10 +1747,11 @@ public class PackageResourceImpl implements PackageResource {
 	 */
 	protected CrFragment getCrFragment(String crFragment) throws NodeException {
 		CrFragment nodeObject = TransactionManager.getCurrentTransaction().getObject(CrFragment.class, crFragment);
-		if (nodeObject != null) {
+		// CR fragments in branches cannot be added to packages
+		if (nodeObject != null && nodeObject.getBranchId() == 0) {
 			return nodeObject;
 		}
-		int crFragmentId = DBUtils.select("SELECT id FROM cr_fragment WHERE name = ?", pst -> {
+		int crFragmentId = DBUtils.select("SELECT id FROM cr_fragment WHERE name = ? AND branch_id = 0", pst -> {
 			pst.setString(1, crFragment);
 		}, rs -> {
 			if (rs.next()) {

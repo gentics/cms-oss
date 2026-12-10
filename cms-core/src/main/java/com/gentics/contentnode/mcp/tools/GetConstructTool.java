@@ -15,6 +15,7 @@ import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ConstructInfo;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.util.Args;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.Constructs;
 import com.gentics.contentnode.mcp.util.RestPermissions;
 import com.gentics.contentnode.rest.model.response.ConstructLoadResponse;
@@ -51,6 +52,7 @@ public class GetConstructTool extends AbstractMcpTool {
 		properties.put(ARG_ID, schema("integer", "ID of the construct.", "minimum", 1));
 		properties.put(ARG_KEYWORD, schema("string", "Keyword of the construct.", "maxLength", 100));
 		properties.put(ARG_EMBED_CATEGORY, schema("boolean", "Whether to return the category.", "default", true));
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
 
 		return Tool.builder().name("get_construct").title("Get construct")
 				.description("Loads one construct in full, including every part and the Handlebars template source. "
@@ -75,10 +77,11 @@ public class GetConstructTool extends AbstractMcpTool {
 		boolean embedCategory = booleanArg(arguments, ARG_EMBED_CATEGORY, true);
 
 		ConstructLoadResponse response = RestPermissions.guard(ConstructResource.class, new ConstructResourceImpl())
-				.get(Integer.toString(id), new EmbedParameterBean().withEmbed(embedCategory ? "category" : null));
+				.get(Integer.toString(id), new EmbedParameterBean().withEmbed(embedCategory ? "category" : null),
+						Branches.param(arguments));
 		requireOk(response, "Construct %d could not be loaded".formatted(id));
-		return new Result(ConstructInfo.of(response.getConstruct(), Constructs.optionValues(response.getConstruct())),
-				Constructs.nodeRefs(id));
+		return new Result(ConstructInfo.of(response.getConstruct(),
+				Constructs.optionValues(response.getConstruct(), Branches.id(arguments))), Constructs.nodeRefs(id));
 	}
 
 	/**
@@ -98,7 +101,7 @@ public class GetConstructTool extends AbstractMcpTool {
 		if (keyword == null) {
 			throw new IllegalArgumentException("Argument '%s' must not be blank".formatted(keywordArg));
 		}
-		return Constructs.resolve(keyword);
+		return Constructs.resolve(keyword, Branches.id(arguments));
 	}
 
 	/**

@@ -17,6 +17,7 @@ import com.gentics.contentnode.factory.Session;
 import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ListResult;
 import com.gentics.contentnode.mcp.model.ObjectRef;
+import com.gentics.contentnode.mcp.util.Branches;
 import com.gentics.contentnode.mcp.util.ListArgs;
 import com.gentics.contentnode.mcp.util.ListResponses;
 import com.gentics.contentnode.mcp.util.RestPermissions;
@@ -101,6 +102,8 @@ public class ListTemplatesTool extends AbstractMcpTool {
 		itemProperties.put("markupLanguage", schema("string", null));
 		itemProperties.put("locked", schema("boolean", null));
 
+		properties.put(Branches.ARG_BRANCH, Branches.schemaProperty());
+
 		return Tool.builder().name("list_templates").title("List templates")
 				.description("Lists the page templates a folder or node allows, with the fields a client needs to let "
 						+ "a user choose one before a page is created. Scope it with folderId whenever the target "
@@ -121,7 +124,9 @@ public class ListTemplatesTool extends AbstractMcpTool {
 		ListArgs args = ListArgs.of(arguments, LIMITS);
 
 		List<? extends Template> templates;
-		if (folderId != null) {
+		if (Branches.id(arguments) != null) {
+			templates = inBranch(arguments, nodeId, folderId, args);
+		} else if (folderId != null) {
 			InFolderParameterBean inFolder = new InFolderParameterBean();
 			inFolder.folderId = Integer.toString(folderId);
 			LegacyFilterParameterBean filter = new LegacyFilterParameterBean();
@@ -143,6 +148,39 @@ public class ListTemplatesTool extends AbstractMcpTool {
 		}
 
 		return result(templates, nodeId, args);
+	}
+
+	/**
+	 * List the templates in the view of the branch argument: the folder and node listings of the REST API know no branch, so
+	 * the templates of the node (or all) are listed in the branch, and with a folder, only those linked to it in the branch are
+	 * kept. shortcut: one folder listing per template, fine for the templates of one node.
+	 * @param arguments tool arguments
+	 * @param nodeId node ID, may be null
+	 * @param folderId folder ID, may be null
+	 * @param args list arguments
+	 * @return templates
+	 * @throws Exception
+	 */
+	static List<? extends Template> inBranch(Map<String, Object> arguments, Integer nodeId, Integer folderId, ListArgs args)
+			throws Exception {
+		TemplateResource resource = RestPermissions.guard(TemplateResource.class, new TemplateResourceImpl());
+		List<? extends Template> templates = ListResponses.items(resource.list(
+				nodeId != null ? List.of(Integer.toString(nodeId)) : null, new FilterParameterBean().setQuery(args.query()),
+				new SortParameterBean(), new PagingParameterBean(), new PermsParameterBean(), new ReducedListParameterBean(),
+				Branches.param(arguments)));
+		if (folderId == null) {
+			return templates;
+		}
+		List<Template> linked = new ArrayList<>();
+		for (Template template : templates) {
+			List<com.gentics.contentnode.rest.model.Folder> folders = ListResponses.items(resource.folders(
+					Integer.toString(template.getId()), new SortParameterBean(), new FilterParameterBean(),
+					new PagingParameterBean(), Branches.param(arguments)));
+			if (folders.stream().anyMatch(folder -> folderId.equals(folder.getId()))) {
+				linked.add(template);
+			}
+		}
+		return linked;
 	}
 
 	/**

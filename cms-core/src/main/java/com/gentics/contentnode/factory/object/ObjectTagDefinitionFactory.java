@@ -14,12 +14,15 @@ import java.util.Vector;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
 import com.gentics.api.lib.i18n.I18nString;
+import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.etc.ContentNodeDate;
 import com.gentics.contentnode.events.Events;
@@ -38,6 +41,8 @@ import com.gentics.contentnode.factory.UniquifyHelper.SeparatorType;
 import com.gentics.contentnode.i18n.CNDictionary;
 import com.gentics.contentnode.i18n.EditableI18nString;
 import com.gentics.contentnode.log.ActionLogger;
+import com.gentics.contentnode.object.Branch;
+import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.NodeObject;
 import com.gentics.contentnode.object.NodeObjectInfo;
@@ -63,7 +68,8 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 	 * Select clause for the columns of table objprop
 	 */
 	protected final static String OBJPROP_SELECT = StringUtils.merge(
-			Arrays.asList("name_id", "description_id", "o_type", "keyword", "creator", "cdate", "editor", "edate", "objtag_id", "category_id", "sync_contentset", "sync_channelset", "sync_variants", "restricted").toArray(), ",",
+			Arrays.asList("name_id", "description_id", "o_type", "keyword", "creator", "cdate", "editor", "edate", "objtag_id", "category_id", "sync_contentset", "sync_channelset", "sync_variants", "restricted",
+					"branch_id", "branch_origin_id", "branch_deleted", "branch_base_hash").toArray(), ",",
 			"p.", "");
 
 	/**
@@ -91,12 +97,12 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 	/**
 	 * SQL Statement to insert a objprop entry
 	 */
-	protected final static String INSERT_OBJPROP_SQL = "INSERT INTO objprop (name_id, description_id, o_type, creator, cdate, editor, edate, objtag_id, category_id, sync_contentset, sync_channelset, sync_variants, restricted, uuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+	protected final static String INSERT_OBJPROP_SQL = "INSERT INTO objprop (name_id, description_id, o_type, creator, cdate, editor, edate, objtag_id, category_id, sync_contentset, sync_channelset, sync_variants, restricted, branch_id, branch_origin_id, branch_deleted, branch_base_hash, uuid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
 	/**
 	 * SQL Statement to update a objprop entry
 	 */
-	protected final static String UPDATE_OBJPROP_SQL = "UPDATE objprop SET editor = ?, edate = ?, category_id = ?, sync_contentset = ?, sync_channelset = ?, sync_variants = ?, restricted = ? WHERE id = ?";
+	protected final static String UPDATE_OBJPROP_SQL = "UPDATE objprop SET editor = ?, edate = ?, category_id = ?, sync_contentset = ?, sync_channelset = ?, sync_variants = ?, restricted = ?, branch_id = ?, branch_origin_id = ?, branch_deleted = ?, branch_base_hash = ? WHERE id = ?";
 
 	static {
 		// register the factory class
@@ -194,8 +200,13 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			boolean syncVariants = rs.getBoolean("sync_variants");
 			boolean restricted = rs.getBoolean("restricted");
 
-			return (T) new FactoryObjectTagDefinition(id, info, nameId, descriptionId, objpropId, targetType,
+			FactoryObjectTagDefinition def = new FactoryObjectTagDefinition(id, info, nameId, descriptionId, objpropId, targetType,
 					categoryId, syncContentset, syncChannelset, syncVariants, restricted, getUdate(rs), getGlobalId(rs, "objtag"));
+			def.branchId = rs.getInt("branch_id");
+			def.branchOriginId = rs.getInt("branch_origin_id");
+			def.branchDeleted = rs.getBoolean("branch_deleted");
+			def.branchBaseHash = ObjectTransformer.getString(rs.getString("branch_base_hash"), "");
+			return (T) def;
 		} else if (ObjectTagDefinitionCategory.class.equals(clazz)) {
 			return (T) new FactoryObjectTagDefinitionCategory(id, info, rs.getValues(), getUdate(rs), getGlobalId(rs, "objprop_category"));
 		} else {
@@ -224,7 +235,8 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			List<Integer> keys = DBUtils.executeInsert(INSERT_OBJPROP_SQL,
 					new Object[] {
 				def.nameId, def.descriptionId, def.targetType, def.creatorId, def.cDate.getIntTimestamp(), def.editorId, def.eDate.getIntTimestamp(),
-				def.getId(), def.categoryId, def.syncContentset, def.syncChannelset, def.syncVariants, def.restricted, ""
+				def.getId(), def.categoryId, def.syncContentset, def.syncChannelset, def.syncVariants, def.restricted,
+				def.branchId, def.branchOriginId, def.branchDeleted, def.branchBaseHash, ""
 			});
 
 			if (keys.size() != 1) {
@@ -237,7 +249,8 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			// TODO set initial permissions
 		} else {
 			DBUtils.executeUpdate(UPDATE_OBJPROP_SQL, new Object[] {
-				def.editorId, def.eDate.getIntTimestamp(), def.categoryId, def.syncContentset, def.syncChannelset, def.syncVariants, def.restricted, def.objpropId });
+				def.editorId, def.eDate.getIntTimestamp(), def.categoryId, def.syncContentset, def.syncChannelset, def.syncVariants, def.restricted,
+				def.branchId, def.branchOriginId, def.branchDeleted, def.branchBaseHash, def.objpropId });
 
 			if (def.syncChanged) {
 				DBUtils.executeUpdate("UPDATE objtag SET in_sync = 0 WHERE obj_type = ? AND name = ? AND obj_id != 0",
@@ -335,6 +348,26 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 		 * Restricted flag
 		 */
 		protected boolean restricted;
+
+		/**
+		 * ID of the branch (0 for the default branch)
+		 */
+		protected int branchId;
+
+		/**
+		 * ID of the original definition (for copies in branches)
+		 */
+		protected int branchOriginId;
+
+		/**
+		 * Flag for deletion markers in branches
+		 */
+		protected boolean branchDeleted;
+
+		/**
+		 * Hash of the original definition at the time it was copied into the branch
+		 */
+		protected String branchBaseHash = "";
 
 		/**
 		 * Create an empty instance
@@ -459,6 +492,26 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			return restricted;
 		}
 
+		@Override
+		public int getBranchId() {
+			return branchId;
+		}
+
+		@Override
+		public int getBranchOriginId() {
+			return branchOriginId;
+		}
+
+		@Override
+		public boolean isBranchDeleted() {
+			return branchDeleted;
+		}
+
+		@Override
+		public String getBranchBaseHash() {
+			return branchBaseHash;
+		}
+
 		/**
 		 * Load the node ids
 		 * @return list of node ids
@@ -468,6 +521,10 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			if (nodeIds == null) {
 				if (isEmptyId(getId())) {
 					nodeIds = new ArrayList<>();
+				} else if (branchOriginId > 0) {
+					// copies in branches have the node assignments of their original
+					nodeIds = DBUtils.select("SELECT n.node_id id FROM objprop_node n JOIN objprop p ON n.objprop_id = p.id WHERE p.objtag_id = ?",
+							ps -> ps.setInt(1, branchOriginId), DBUtils.IDLIST);
 				} else {
 					nodeIds = DBUtils.select("SELECT node_id id FROM objprop_node WHERE objprop_id = ?",
 							ps -> ps.setInt(1, objpropId), DBUtils.IDLIST);
@@ -503,6 +560,10 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 
 		@Override
 		public List<ObjectTag> getObjectTags() throws NodeException {
+			// instances (which are found by type and keyword) always belong to the definitions of the default branch
+			if (branchId != 0) {
+				return new ArrayList<>();
+			}
 			final List<Integer> objTagIds = new Vector<Integer>();
 			final ObjectTag tag = getObjectTag();
 
@@ -624,6 +685,12 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			super(asNew ? null : def.getId(), info, def.nameId, def.descriptionId, def.objpropId, def.targetType,
 					def.categoryId, def.syncContentset, def.syncChannelset, def.syncVariants, def.restricted,
 					asNew ? -1 : def.getUdate(), asNew ? null : def.getGlobalId());
+			if (!asNew) {
+				this.branchId = def.branchId;
+				this.branchOriginId = def.branchOriginId;
+				this.branchDeleted = def.branchDeleted;
+				this.branchBaseHash = def.branchBaseHash;
+			}
 			// read the names and descriptions
 			if (nameId > 0) {
 				List<FactoryDataRow> entries = CNDictionary.getDicuserEntries(nameId);
@@ -740,6 +807,41 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 		}
 
 		@Override
+		public void setBranchId(int branchId) throws ReadOnlyException {
+			if (this.branchId != branchId) {
+				this.branchId = branchId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchOriginId(int branchOriginId) throws ReadOnlyException {
+			if (this.branchOriginId != branchOriginId) {
+				this.branchOriginId = branchOriginId;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchDeleted(boolean branchDeleted) throws ReadOnlyException {
+			if (this.branchDeleted != branchDeleted) {
+				this.branchDeleted = branchDeleted;
+				this.modified = true;
+			}
+		}
+
+		@Override
+		public void setBranchBaseHash(String branchBaseHash) throws ReadOnlyException {
+			if (branchBaseHash == null) {
+				branchBaseHash = "";
+			}
+			if (!StringUtils.isEqual(this.branchBaseHash, branchBaseHash)) {
+				this.branchBaseHash = branchBaseHash;
+				this.modified = true;
+			}
+		}
+
+		@Override
 		public void setRestricted(boolean restricted) throws ReadOnlyException {
 			if (this.restricted != restricted) {
 				this.restricted = restricted;
@@ -768,6 +870,15 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 
 			boolean dicEntriesChanged = false;
 
+			// names and keywords must be unique among the definitions visible in the branch of this definition (excluding this definition and its original)
+			Pair<String, Object[]> hidden = ObjectTagDefinitionBranchHandler.getHiddenIdsSql(branchId, ObjectTransformer.getInt(getId(), -1), branchOriginId);
+
+			// a copy of a construct in a branch is replaced with its original (the copy is removed, when the branch is merged)
+			Construct construct = t.getObject(Construct.class, objectTag.getConstructId());
+			if (construct != null && construct.getBranchOriginId() > 0) {
+				objectTag.setConstructId(construct.getBranchOriginId());
+			}
+
 			// save names
 			if (nameId <= 0) {
 				nameId = CNDictionary.createNewOutputId();
@@ -782,8 +893,9 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 					// make the name unique
 					editableName.put(id,
 							UniquifyHelper.makeUnique(ObjectTransformer.getString(editableName.get(id), ""), 0,
-									"SELECT value FROM dicuser WHERE language_id = ? AND output_id != ? AND output_id IN (SELECT name_id FROM objprop LEFT JOIN objtag ON objtag_id = objtag.id WHERE obj_type = ?) AND value = ?",
-									SeparatorType.blank, id, nameId, objectTag.getObjType()));
+									"SELECT value FROM dicuser WHERE language_id = ? AND output_id != ? AND output_id IN (SELECT name_id FROM objprop LEFT JOIN objtag ON objtag_id = objtag.id WHERE obj_type = ? AND objtag_id NOT IN ("
+											+ hidden.getLeft() + ")) AND value = ?",
+									SeparatorType.blank, ArrayUtils.addAll(new Object[] { id, nameId, objectTag.getObjType() }, hidden.getRight())));
 					dicEntriesChanged |= CNDictionary.saveDicUserEntry(nameId, id, ObjectTransformer.getString(editableName.get(id), ""));
 				}
 			}
@@ -820,8 +932,8 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 
 			// make the objectTag name unique
 			objectTag.setName(UniquifyHelper.makeUnique(objectTag.getName(), ObjectTagDefinition.MAX_NAME_LENGTH,
-					"SELECT name FROM objtag WHERE obj_type = ? AND obj_id = 0 AND id != ? AND name = ?", objectTag.getObjType(),
-					ObjectTransformer.getInt(objectTag.getId(), -1)));
+					"SELECT name FROM objtag WHERE obj_type = ? AND obj_id = 0 AND id != ? AND id NOT IN (" + hidden.getLeft() + ") AND name = ?",
+					ArrayUtils.addAll(new Object[] { objectTag.getObjType(), ObjectTransformer.getInt(objectTag.getId(), -1) }, hidden.getRight())));
 
 			isModified |= objectTag.save();
 			// get the id from the objecttag
@@ -830,8 +942,8 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 			}
 			this.targetType = objectTag.getObjType();
 
-			// set the initial permissions
-			if (isNew) {
+			// set the initial permissions (copies in branches use the permissions of the original)
+			if (isNew && branchOriginId == 0) {
 				PermHandler.duplicatePermissions(ObjectTagDefinition.TYPE_OBJTAG_DEF_FOR_TYPE, targetType, ObjectTagDefinition.TYPE_OBJTAG_DEF,
 						ObjectTransformer.getInt(id, -1));
 			}
@@ -1174,6 +1286,18 @@ public class ObjectTagDefinitionFactory extends AbstractFactory {
 
 		toDelete.add(category);
 		t.addTransactional(new RecalcObjectTagDefinitionCategorySortOrderTransactional(Optional.empty()));
+	}
+
+	/**
+	 * Substitute the definition with its variant in the branch, see {@link ObjectTagDefinitionBranchHandler#renderVariant(Branch, ObjectTagDefinition)}
+	 */
+	@SuppressWarnings("unchecked")
+	@Override
+	public <T extends NodeObject> T doBranchFallback(T object, Branch branch) throws NodeException {
+		if (object instanceof ObjectTagDefinition) {
+			return (T) ObjectTagDefinitionBranchHandler.renderVariant(branch, (ObjectTagDefinition) object);
+		}
+		return object;
 	}
 
 	@Override

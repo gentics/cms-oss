@@ -12,6 +12,7 @@ import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gentics.contentnode.configuration.FormTypeConfiguration;
+import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.FormConfigProvider;
 import com.gentics.contentnode.mcp.McpArgs;
 import com.gentics.contentnode.mcp.model.ObjectRef;
@@ -91,10 +92,17 @@ final class Forms {
 	}
 
 	/**
-	 * Get the guarded form resource
+	 * Get the guarded form resource. Every form tool calls this before it reads or writes, so the
+	 * feature is checked on each call: the tools are registered at startup, possibly before the
+	 * form type configuration is loaded.
 	 * @return form resource
+	 * @throws IllegalStateException if the feature {@link Feature#FORMS} is not available
 	 */
 	static FormResource resource() {
+		if (!Feature.FORMS.isAvailable()) {
+			throw new IllegalStateException(
+					"Forms are not available in this CMS: the feature is off or no form type is configured");
+		}
 		return RestPermissions.guard(FormResource.class, new FormResourceImpl());
 	}
 

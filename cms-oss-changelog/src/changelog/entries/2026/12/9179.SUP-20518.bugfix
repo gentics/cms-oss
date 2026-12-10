@@ -1,0 +1,1 @@
+Forms: When a page embeds a form that has no translation for the page's language, the preview and edit mode now show a warning instead of a form without labels. Published pages show the "no form" replacement instead.

@@ -45,6 +45,7 @@ import com.gentics.api.lib.datasource.VersioningDatasource.Version;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
+import com.gentics.contentnode.branch.BranchTrx;
 import com.gentics.contentnode.branch.ObjectTagDefinitionBranchHandler;
 import com.gentics.contentnode.db.DBUtils;
 import com.gentics.contentnode.db.DBUtils.BatchUpdater;
@@ -85,6 +86,7 @@ import com.gentics.contentnode.log.ActionLogger;
 import com.gentics.contentnode.messaging.Message;
 import com.gentics.contentnode.messaging.MessageSender;
 import com.gentics.contentnode.object.AbstractPage;
+import com.gentics.contentnode.object.Branch;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Content;
 import com.gentics.contentnode.object.ContentFile;
@@ -3323,8 +3325,10 @@ public class PageFactory extends AbstractFactory {
 				Template newTemplate = t.getObject(Template.class, templateId);
 
 				// pages always reference templates of the default branch: a copy in a branch is replaced by its original,
-				// templates created in a branch do not exist outside of the branch
-				if (newTemplate != null && newTemplate.getBranchId() != 0 && newTemplate.getBranchOriginId() == 0) {
+				// templates created in a branch do not exist outside of the branch. They can only be used while their branch
+				// is set into the transaction (when rendering a page, which is not saved, e.g. for the preview in the branch)
+				if (newTemplate != null && newTemplate.getBranchId() != 0 && newTemplate.getBranchOriginId() == 0
+						&& !isCurrentBranch(newTemplate.getBranchId())) {
 					newTemplate = null;
 				}
 
@@ -3349,6 +3353,16 @@ public class PageFactory extends AbstractFactory {
 			} else {
 				return this.templateId;
 			}
+		}
+
+		/**
+		 * Check whether the branch with given ID is currently set into the transaction (see {@link BranchTrx})
+		 * @param branchId branch ID
+		 * @return true for the current branch
+		 */
+		protected boolean isCurrentBranch(int branchId) {
+			Branch current = BranchTrx.getCurrentBranch();
+			return current != null && current.getId() == branchId;
 		}
 
 		@Override

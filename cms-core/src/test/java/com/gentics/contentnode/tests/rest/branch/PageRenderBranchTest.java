@@ -40,11 +40,13 @@ import com.gentics.contentnode.rest.model.Construct;
 import com.gentics.contentnode.rest.model.Part;
 import com.gentics.contentnode.rest.model.Property;
 import com.gentics.contentnode.rest.model.request.PagePreviewRequest;
+import com.gentics.contentnode.rest.model.request.TemplateCreateRequest;
 import com.gentics.contentnode.rest.model.response.BranchResponse;
 import com.gentics.contentnode.rest.model.response.ConstructLoadResponse;
 import com.gentics.contentnode.rest.model.response.PageLoadResponse;
 import com.gentics.contentnode.rest.model.response.PagePreviewResponse;
 import com.gentics.contentnode.rest.model.response.PageRenderResponse;
+import com.gentics.contentnode.rest.model.response.TemplateLoadResponse;
 import com.gentics.contentnode.tests.utils.Builder;
 import com.gentics.contentnode.testutils.Creator;
 import com.gentics.contentnode.testutils.DBTestContext;
@@ -251,6 +253,40 @@ public class PageRenderBranchTest {
 			client.get().assertResponse(response);
 			return response.getPreview();
 		});
+	}
+
+	/**
+	 * Test rendering a new (not yet existing) page with POST /page/preview in a branch, when the page uses a template, which was created in the branch
+	 * @throws Exception
+	 */
+	@Test
+	public void testPreviewNewPageWithTemplateCreatedInBranch() throws Exception {
+		BranchModel branch = createBranch("Feature");
+		int folderId = supply(() -> node.getFolder().getId());
+
+		try (LoggedInClient client = restContext.client(ADMIN_LOGIN, PASSWORD)) {
+			com.gentics.contentnode.rest.model.Template template = new com.gentics.contentnode.rest.model.Template();
+			template.setName("Branch Template");
+			template.setSource("Branch template source");
+			template.setFolderId(folderId);
+			Response rawResponse = branchParam(client.get().base().path("template"), branch).request()
+					.post(Entity.json(new TemplateCreateRequest().setTemplate(template)));
+			assertStatusOk(rawResponse, "Template creation");
+			TemplateLoadResponse templateResponse = rawResponse.readEntity(TemplateLoadResponse.class);
+			client.get().assertResponse(templateResponse);
+
+			com.gentics.contentnode.rest.model.Page model = new com.gentics.contentnode.rest.model.Page();
+			model.setFolderId(folderId);
+			model.setTemplateId(templateResponse.getTemplate().getId());
+			model.setName("New Page");
+
+			rawResponse = branchParam(pageTarget(client, "preview"), branch).request()
+					.post(Entity.entity(new PagePreviewRequest(model), MediaType.APPLICATION_JSON_TYPE));
+			assertStatusOk(rawResponse, "Preview");
+			PagePreviewResponse response = rawResponse.readEntity(PagePreviewResponse.class);
+			client.get().assertResponse(response);
+			assertThat(response.getPreview()).as("Preview").contains("Branch template source");
+		}
 	}
 
 	/**
@@ -644,6 +680,18 @@ public class PageRenderBranchTest {
 		PageRenderResponse response = target.request().get(PageRenderResponse.class);
 		client.get().assertResponse(response);
 		return response.getContent();
+	}
+
+	/**
+	 * Assert that the response has status 200 (if not, the body is read and included in the failure message)
+	 * @param rawResponse response
+	 * @param description description of the request
+	 */
+	protected static void assertStatusOk(Response rawResponse, String description) {
+		if (rawResponse.getStatus() != Status.OK.getStatusCode()) {
+			String body = rawResponse.readEntity(String.class);
+			throw new AssertionError(String.format("%s failed with status %d: %s", description, rawResponse.getStatus(), body));
+		}
 	}
 
 	/**

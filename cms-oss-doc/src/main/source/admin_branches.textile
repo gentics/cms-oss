@@ -205,7 +205,8 @@ for listing their folders, nodes and tags, and for linking templates to folders 
 query parameter @branch@. The endpoints @/rest/template/{id}/tagstatus@ and @/rest/template/{id}/copy@ are not branched.
 
 * Templates created in a branch only exist in the branch. Their links to folders and nodes are written immediately, but are only visible in the branch
-  (e.g. in @GET /rest/template?nodeId=...&branch=...@). Pages cannot use them before the branch is merged.
+  (e.g. in @GET /rest/template?nodeId=...&branch=...@). Pages cannot use them before the branch is merged, except for rendering posted page data
+  in the branch (e.g. the preview of a new page with @POST /rest/page/preview?branch=...@).
 * When a template of the default branch is modified in a branch for the first time (also when it is loaded with @update=true@), it is copied into the branch
   including its template tags and object tags. The copy and its tags have their own IDs. In the branch, the copy can be addressed with its own ID or the ID
   of the original. Pages are not changed in the branch, they still use the original template (see "Rendering pages in a branch").

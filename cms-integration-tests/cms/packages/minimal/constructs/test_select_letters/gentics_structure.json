@@ -1,0 +1,47 @@
+{
+  "globalId" : "994d.32384f3d-f42d-11f1-8000-525400665914",
+  "keyword" : "test_select_letters",
+  "name" : {
+    "de" : "[Test] Buchstaben-Mehrfachauswahl",
+    "en" : "[Test] Letter Multi-Select"
+  },
+  "description" : {
+    "de" : "",
+    "en" : ""
+  },
+  "mayBeSubtag" : true,
+  "mayContainsSubtags" : false,
+  "editOnInsert" : false,
+  "editorControlStyle" : "ABOVE",
+  "editorControlsInside" : false,
+  "autoEnable" : true,
+  "externalEditorUrl" : "",
+  "parts" : [
+    {
+      "globalId" : "994d.32384f3e-f42d-11f1-8000-525400665914",
+      "name" : {
+        "de" : "Buchstaben",
+        "en" : "Letters"
+      },
+      "keyword" : "select",
+      "editable" : true,
+      "typeId" : 30,
+      "order" : 1,
+      "mlId" : 0,
+      "visible" : false,
+      "required" : false,
+      "inlineEditable" : false,
+      "hideInEditor" : false,
+      "externalEditorUrl" : "",
+      "regexId" : 0
+    }
+  ],
+  "category" : {
+    "globalId" : "57a5.00407459-3223-11ef-862c-0242ac110002",
+    "name" : {
+      "de" : "Integrations Test",
+      "en" : "Integration Test"
+    },
+    "sortOrder" : 2
+  }
+}

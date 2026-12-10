@@ -1,0 +1,1 @@
+Editor User Interface: Clicking the checkbox of an option in a multiselect part of the tag editor now toggles the option again. Previously, only clicking the option's label had an effect.

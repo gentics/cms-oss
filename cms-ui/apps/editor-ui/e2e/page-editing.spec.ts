@@ -11,6 +11,7 @@ import {
     CONSTRUCT_TEST_SELECT_COLOR_HIDDEN,
     CONSTRUCT_TEST_SELECT_COLOR_INLINE,
     CONSTRUCT_TEST_SELECT_COLOR_UNEDITABLE,
+    CONSTRUCT_TEST_SELECT_LETTERS,
     copyText,
     EntityImporter,
     findNotification,
@@ -1944,6 +1945,71 @@ test.describe('Page Editing', () => {
                 }],
             }, async ({ page }) => {
                 await testEditButton(page, CONSTRUCT_TEST_SELECT_COLOR_UNEDITABLE, false);
+            });
+
+            /** Inserts the letter multi-select tag, opens its tag-editor and the options dropdown. */
+            async function openLetterMultiSelect(page: Page): Promise<Locator> {
+                // Clear the content
+                await mainEditable.click();
+                await mainEditable.clear();
+
+                await selectEditorTab(page, 'gtx.constructs');
+                const toolbar = page.locator('content-frame gtx-editor-toolbar');
+                const controls = toolbar.locator('gtx-construct-controls');
+                const category = controls.locator(`.construct-category[data-global-id="${CONSTRUCT_CATEGORY_TESTS}"]`);
+
+                const createReq = waitForResponseFrom(page, 'POST', `/rest/page/newtag/${editingPage.id}`);
+                const renderReq = waitForResponseFrom(page, 'POST', '/rest/page/renderTag/*');
+                const dropdown = await openContext(category);
+                await dropdown.locator(`[data-global-id="${CONSTRUCT_TEST_SELECT_LETTERS}"]`).click();
+                const createResponse = await createReq;
+                const createResponseBody = await createResponse.json();
+                const tagName = createResponseBody.tag.name;
+                await renderReq;
+
+                await mainEditable.locator(`.aloha-block[data-gcn-tagname="${tagName}"] .aloha-block-handle .gcn-construct-button-edit`).click();
+
+                const modal = page.locator('gtx-tag-editor-modal');
+                await expect(modal.locator('xpath=ancestor::gtx-dynamic-modal').locator('> .gtx-modal-dialog')).toContainClass('visible');
+
+                return openContext(modal.locator('select-tag-property-editor gtx-dropdown-list'));
+            }
+
+            function findLetterOption(options: Locator, letter: string): Locator {
+                return options.locator('.select-option').filter({
+                    has: options.page().locator('.option-label', { hasText: new RegExp(`^${letter}$`) }),
+                });
+            }
+
+            test('should scroll to the first matching option when typing a letter in a multi-select', {
+                annotation: [{
+                    type: 'ticket',
+                    description: 'SUP-20523',
+                }],
+            }, async ({ page }) => {
+                const options = await openLetterMultiSelect(page);
+                const optionU = findLetterOption(options, 'U');
+                // The list is longer than the viewport, so the option is initially scrolled out of view
+                await expect(optionU).not.toBeInViewport();
+
+                await page.keyboard.press('u');
+                await expect(optionU).toBeInViewport();
+            });
+
+            test('should keep the keyboard navigation of a multi-select after clicking an option', {
+                annotation: [{
+                    type: 'ticket',
+                    description: 'SUP-20523',
+                }],
+            }, async ({ page }) => {
+                const options = await openLetterMultiSelect(page);
+                await findLetterOption(options, 'B').locator('.option-label').click();
+
+                const optionU = findLetterOption(options, 'U');
+                await expect(optionU).not.toBeInViewport();
+
+                await page.keyboard.press('u');
+                await expect(optionU).toBeInViewport();
             });
 
             test('should render the drag-handle correctly', {

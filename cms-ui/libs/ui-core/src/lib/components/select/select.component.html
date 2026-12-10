@@ -1,8 +1,10 @@
 <gtx-form-element-container
+    #container
     [disabled]="disabled"
     [focusable]="true"
     (focus)="handleFocus()"
     (blur)="handleBlur()"
+    (keydown)="handleKeydown($event)"
 >
     @if (label != null) {
         <label (click)="viewValueContainer.click()">{{ label }}</label>
@@ -17,7 +19,6 @@
         [attr.data-multiple]="multiple"
         data-context-id="select-values"
         (open)="dropdownOpened()"
-        (keydown)="handleKeydown($event)"
     >
         <gtx-dropdown-trigger>
             <div
@@ -45,7 +46,8 @@
         <gtx-dropdown-content data-context-id="select-values" class="select-context" (keydown)="handleKeydown($event)">
             <ul
                 class="select-options"
-                (click)="viewValueContainer.focus()"
+                (click)="container.focusBox()"
+                (mouseover)="deselect()"
             >
                 @for (group of optionGroups; track group.id; let groupIndex = $index) {
                     @if (!group.isDefaultGroup) {
@@ -59,6 +61,7 @@
                             [attr.data-id]="idPath ? (option.value | gtxValuePath:idPath) : option.value"
                             [class.disabled]="group.disabled || option.disabled"
                             [class.selected]="optionSelected"
+                            [class.active]="selectedIndex[0] === groupIndex && selectedIndex[1] === optionIndex"
                             (click)="selectItem(groupIndex, optionIndex)"
                         >
                             @if (multiple) {

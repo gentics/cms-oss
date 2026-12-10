@@ -339,6 +339,34 @@ describe('SelectComponent', () => {
         ),
     );
 
+    it('emits "change" once when the checkbox of a list item is clicked (multiple select)',
+        componentTest(() => TestComponent, `
+            <gtx-select multiple="true" [value]="value" (valueChange)="onChange($event)">
+                @for (option of options(); track option) {
+                    <gtx-option [value]="option">{{ option }}</gtx-option>
+                }
+            </gtx-select>
+            <gtx-overlay-host></gtx-overlay-host>`,
+        (fixture, instance) => {
+            fixture.componentInstance.value = ['Bar'];
+            fixture.detectChanges();
+            tick();
+            clickSelectAndOpen(fixture);
+
+            const listItems = getListItems(fixture);
+            const onChange = instance.onChange = jasmine.createSpy('onChange');
+
+            listItems[0].querySelector<HTMLElement>('gtx-checkbox label').click();
+            tick();
+            fixture.detectChanges();
+
+            expect(onChange).toHaveBeenCalledTimes(1);
+            expect(onChange.calls.argsFor(0)[0]).toEqual(['Bar', 'Foo']);
+            expect(getListItems(fixture)[0].classList).toContain('selected');
+        },
+        ),
+    );
+
     it('emits "change" with an empty array when a multiselect has no selected options',
         componentTest(() => TestComponent, `
             <gtx-select multiple="true" [value]="value" (valueChange)="onChange($event)">

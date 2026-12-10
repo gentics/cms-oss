@@ -65,6 +65,7 @@
                                 <gtx-checkbox
                                     [value]="optionSelected"
                                     (valueChange)="selectItem(groupIndex, optionIndex)"
+                                    (click)="$event.stopPropagation()"
                                 ></gtx-checkbox>
                             }
 

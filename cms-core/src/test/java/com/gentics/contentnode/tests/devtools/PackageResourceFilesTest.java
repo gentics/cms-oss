@@ -39,8 +39,8 @@ import com.gentics.contentnode.testutils.DBTestContext;
 import com.gentics.contentnode.testutils.GCNFeature;
 
 /**
- * Test cases for managing the files and files-internal storages of a devtool package. Parameterized to run the
- * same set of checks against both storages, which are selected by the mode parameter of the REST methods.
+ * Test cases for managing the files, files-internal and files-private storages of a devtool package. Parameterized to run the
+ * same set of checks against all storages, which are selected by the mode parameter of the REST methods.
  */
 @RunWith(Parameterized.class)
 @GCNFeature(set = { Feature.DEVTOOLS })
@@ -49,7 +49,8 @@ public class PackageResourceFilesTest {
 
 	@Parameters(name = "{0}")
 	public static Collection<Object[]> data() {
-		return Arrays.asList(new Object[] { PackageSynchronizer.FILES_DIR }, new Object[] { PackageSynchronizer.FILES_INTERNAL_DIR });
+		return Arrays.asList(new Object[] { PackageSynchronizer.FILES_DIR }, new Object[] { PackageSynchronizer.FILES_INTERNAL_DIR },
+				new Object[] { PackageSynchronizer.FILES_PRIVATE_DIR });
 	}
 
 	@Parameter(0)

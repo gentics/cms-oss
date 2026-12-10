@@ -29,8 +29,11 @@ export class RestService {
   languageParam: string | null | undefined;
   FORMS_DATA_COOKIE: string = "forms-data";
 
-  constructor(meshPath: string, pluginName: PluginNameEnum, apiToken?: string, cultureParam?: string, languageParam?: string) {
+  channelName?: string;
+
+  constructor(meshPath: string, pluginName: PluginNameEnum, apiToken?: string, cultureParam?: string, languageParam?: string, channelName?: string) {
     this.pluginName = pluginName;
+    this.channelName = channelName;
     this.anBasePath = this.initBasePath(meshPath);
     this.apiToken = apiToken;
     this.axiosClient = createAxiosClient(this.anBasePath);
@@ -59,12 +62,27 @@ export class RestService {
     return meshHost + '/api/' + this.pluginName + '/';
   }
 
-  private appendLangParam(url: string): string {
-    if (this.pluginName === PluginNameEnum.CMS_FORMS && this.languageParam) {
+  private appendParams(url: string): string {
+    return this.appendLanguageParam(this.appendProjectParam(url));
+  }
+
+  private appendLanguageParam(url: string): string {
+    if (
+      this.pluginName === PluginNameEnum.CMS_FORMS && this.languageParam
+      && !(url.includes('&lang=') || url.includes('?lang='))
+    ) {
       const separator = url.includes('?') ? '&' : '?';
       return url + separator + 'lang=' + this.languageParam;
     }
     return url;
+  }
+  
+  private appendProjectParam(url: string): string {
+    if (this.channelName && !(url.includes('&project=') || url.includes('?project='))) {
+      const separator = url.includes('?') ? '&' : '?';
+      return url + separator + 'project=' + this.channelName;
+    }
+    return url;  
   }
 
   /**
@@ -91,7 +109,7 @@ export class RestService {
     requestHeader?: any,
     formState?: FormState,
   ): Promise<ApiResponse> {
-    url = this.appendLangParam(url);
+    url = this.appendParams(url);
     //TODO v8.2 - compress logic
     //a few calls are never compressed
     let bodyForRequest: any;
@@ -214,7 +232,7 @@ export class RestService {
     requestHeader?: any,
     formId?: string,
   ): Promise<ApiResponse> {
-    url = this.appendLangParam(url);
+    url = this.appendParams(url);
     let headers = { ...requestHeader }; // if requestHeader -> headers with empty object
 
     if (formId && this.fullCulture && this.pluginName === PluginNameEnum.ACTA_NOVA) {
@@ -361,6 +379,7 @@ export class RestService {
       const uuid = this.readCookie(this.FORMS_DATA_COOKIE);
       if (uuid) url += '?formDataUuid=' + encodeURIComponent(uuid);
     }
+    url = this.appendProjectParam(url);
     if (
       initializeData &&
       initializeData != null &&

@@ -13,6 +13,8 @@ import com.gentics.contentnode.rest.resource.impl.internal.JobStatus;
 import com.gentics.contentnode.rest.resource.impl.internal.wastebin.WastebinResource;
 import com.gentics.contentnode.tests.utils.ContentNodeRESTUtils;
 import com.gentics.contentnode.tests.utils.ContentNodeTestDataUtils;
+import com.gentics.contentnode.tests.utils.FormTypeConfigurationModifier;
+import com.gentics.contentnode.testutils.ConfigBy;
 import com.gentics.contentnode.testutils.DBTestContext;
 import com.gentics.contentnode.testutils.GCNFeature;
 import org.junit.BeforeClass;
@@ -30,7 +32,8 @@ import static org.junit.Assert.*;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(value = Parameterized.class)
-@GCNFeature(set = { Feature.WASTEBIN })
+@GCNFeature(set = { Feature.WASTEBIN, Feature.FORMS })
+@ConfigBy(FormTypeConfigurationModifier.class)
 public class PurgeFormWastebinTest {
     @ClassRule
     public static DBTestContext testContext = new DBTestContext();
@@ -52,6 +55,7 @@ public class PurgeFormWastebinTest {
             for (PurgeFormWastebinTest.MaxAge maxAge : PurgeFormWastebinTest.MaxAge.values()) {
                 String name = maxAge.toString();
                 Node node = ContentNodeTestDataUtils.createNode(name, name, ContentNodeTestDataUtils.PublishTarget.NONE);
+                node.activateFeature(Feature.FORMS);
                 nodes.put(maxAge, node);
 
                 switch (maxAge) {

@@ -97,6 +97,7 @@ import com.gentics.contentnode.perm.TypePerms;
 import com.gentics.contentnode.rest.exceptions.CannotModifySubpackageException;
 import com.gentics.contentnode.rest.exceptions.DuplicateEntityException;
 import com.gentics.contentnode.rest.exceptions.EntityNotFoundException;
+import com.gentics.contentnode.rest.exceptions.InsufficientPrivilegesException;
 import com.gentics.contentnode.rest.filters.Authenticated;
 import com.gentics.contentnode.rest.filters.RequiredFeature;
 import com.gentics.contentnode.rest.filters.RequiredPerm;
@@ -109,6 +110,7 @@ import com.gentics.contentnode.rest.model.devtools.SyncInfo;
 import com.gentics.contentnode.rest.model.devtools.dependency.PackageDependency;
 import com.gentics.contentnode.rest.model.devtools.dependency.ReferenceDependency;
 import com.gentics.contentnode.rest.model.devtools.dependency.Type;
+import com.gentics.contentnode.rest.model.perm.PermType;
 import com.gentics.contentnode.rest.model.response.ConstructLoadResponse;
 import com.gentics.contentnode.rest.model.response.ContentRepositoryFragmentResponse;
 import com.gentics.contentnode.rest.model.response.ContentRepositoryResponse;
@@ -391,6 +393,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			MainPackageSynchronizer packageSynchronizer = getPackage(name);
 			java.nio.file.Path base = getFilesRoot(packageSynchronizer, mode);
+			checkFilesPermission(name, mode, PermType.readprivatefiles, "package.files.private.read.nopermission");
 			java.nio.file.Path dir = resolveFilesPath(base, path);
 
 			PackageFileListResponse response = new PackageFileListResponse();
@@ -431,6 +434,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			MainPackageSynchronizer packageSynchronizer = getPackage(name);
 			java.nio.file.Path base = getFilesRoot(packageSynchronizer, mode);
+			checkFilesPermission(name, mode, PermType.readprivatefiles, "package.files.private.read.nopermission");
 			java.nio.file.Path target = resolveFilesPath(base, path);
 
 			if (!Files.isRegularFile(target)) {
@@ -462,6 +466,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			MainPackageSynchronizer packageSynchronizer = getPackage(name);
 			java.nio.file.Path base = getFilesRoot(packageSynchronizer, mode);
+			checkFilesPermission(name, mode, PermType.updateprivatefiles, "package.files.private.update.nopermission");
 			java.nio.file.Path dir = resolveFilesPath(base, path);
 
 			try {
@@ -496,6 +501,7 @@ public class PackageResourceImpl implements PackageResource {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			MainPackageSynchronizer packageSynchronizer = getPackage(name);
 			java.nio.file.Path base = getFilesRoot(packageSynchronizer, mode);
+			checkFilesPermission(name, mode, PermType.updateprivatefiles, "package.files.private.update.nopermission");
 			java.nio.file.Path target = resolveFilesPath(base, path);
 
 			if (!Files.exists(target)) {
@@ -520,15 +526,34 @@ public class PackageResourceImpl implements PackageResource {
 	 * Get the root directory of the package's given files storage (may not exist on disk yet)
 	 * @param packageSynchronizer package synchronizer
 	 * @param mode files storage, which is also the name of the package subdirectory backing it
-	 *        ({@link PackageSynchronizer#FILES_DIR} or {@link PackageSynchronizer#FILES_INTERNAL_DIR})
+	 *        ({@link PackageSynchronizer#FILES_DIR}, {@link PackageSynchronizer#FILES_INTERNAL_DIR} or {@link PackageSynchronizer#FILES_PRIVATE_DIR})
 	 * @return files storage root directory
 	 * @throws EntityNotFoundException if mode is not a known files storage
 	 */
 	private java.nio.file.Path getFilesRoot(MainPackageSynchronizer packageSynchronizer, String mode) throws NodeException {
-		if (!PackageSynchronizer.FILES_DIR.equals(mode) && !PackageSynchronizer.FILES_INTERNAL_DIR.equals(mode)) {
+		if (!PackageSynchronizer.FILES_DIR.equals(mode) && !PackageSynchronizer.FILES_INTERNAL_DIR.equals(mode)
+				&& !PackageSynchronizer.FILES_PRIVATE_DIR.equals(mode)) {
 			throw new EntityNotFoundException(I18NHelper.get("package.files.storage_notfound", mode));
 		}
 		return packageSynchronizer.getPackagePath().resolve(mode).normalize();
+	}
+
+	/**
+	 * Check whether the current user has the given permission for the package's given files storage. Only the files storage
+	 * {@link PackageSynchronizer#FILES_PRIVATE_DIR} requires a permission in addition to the permissions required for the resource.
+	 * @param name package name
+	 * @param mode files storage
+	 * @param permType permission required for {@link PackageSynchronizer#FILES_PRIVATE_DIR}
+	 * @param messageKey key of the error message, which gets the package name as parameter
+	 * @throws InsufficientPrivilegesException if the current user does not have the required permission
+	 */
+	private void checkFilesPermission(String name, String mode, PermType permType, String messageKey) throws NodeException {
+		if (!PackageSynchronizer.FILES_PRIVATE_DIR.equals(mode)) {
+			return;
+		}
+		if (!TransactionManager.getCurrentTransaction().getPermHandler().checkPermissionBit(PermHandler.TYPE_DEVTOOLS_PACKAGES, null, permType.getBit())) {
+			throw new InsufficientPrivilegesException(I18NHelper.get(messageKey, name), null, permType);
+		}
 	}
 
 	/**

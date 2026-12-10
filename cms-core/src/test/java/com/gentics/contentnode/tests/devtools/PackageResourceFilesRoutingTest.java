@@ -48,7 +48,7 @@ import com.gentics.contentnode.testutils.RESTAppContext;
 import com.gentics.contentnode.testutils.RESTAppContext.LoggedInClient;
 
 /**
- * Test cases for the HTTP routing of the endpoints managing the files and files-internal storages of a devtool package.
+ * Test cases for the HTTP routing of the endpoints managing the files, files-internal and files-private storages of a devtool package.
  * Requests are sent to a running REST application, so that the path templates of the endpoints are resolved by Jersey.
  */
 @RunWith(Parameterized.class)
@@ -70,7 +70,8 @@ public class PackageResourceFilesRoutingTest {
 
 	@Parameters(name = "{0}")
 	public static Collection<Object[]> data() {
-		return Arrays.asList(new Object[] { PackageSynchronizer.FILES_DIR }, new Object[] { PackageSynchronizer.FILES_INTERNAL_DIR });
+		return Arrays.asList(new Object[] { PackageSynchronizer.FILES_DIR }, new Object[] { PackageSynchronizer.FILES_INTERNAL_DIR },
+				new Object[] { PackageSynchronizer.FILES_PRIVATE_DIR });
 	}
 
 	@Parameter(0)

@@ -1,5 +1,7 @@
 package com.gentics.contentnode.factory.object;
 
+import java.util.Collection;
+
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.OpResult;

@@ -188,6 +188,11 @@ export class FormReportsListComponent implements OnInit, OnChanges, OnDestroy {
         this.selected.set(new Set(newSelection));
     }
 
+    public handleLinkClick(event: Event): void {
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+    }
+
     protected loadPage(page: number): void {
         if (this.loadingReport() || !this.form() || !this.formConfig()) {
             return;

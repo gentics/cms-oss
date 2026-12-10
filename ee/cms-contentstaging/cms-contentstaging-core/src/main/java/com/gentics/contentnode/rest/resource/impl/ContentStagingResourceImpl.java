@@ -1819,6 +1819,13 @@ public class ContentStagingResourceImpl implements ContentStagingResource {
 	 * @throws NodeException
 	 */
 	public static void fillContentPackageStatistic(Path path, StagedContentPackage cp, boolean throwOnDuplications) throws NodeException {
+		cp.setPages(0);
+		cp.setFolders(0);
+		cp.setFiles(0);
+		cp.setImages(0);
+		cp.setForms(0);
+		cp.setNodes(0);
+		cp.setChannels(0);
 		processContentPackageItems(
 				path, cp, false,
 				page -> cp.setPages(ObjectTransformer.getInt(cp.getPages(), 0) + 1),

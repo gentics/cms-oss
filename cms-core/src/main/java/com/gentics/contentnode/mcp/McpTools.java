@@ -17,6 +17,7 @@ import com.gentics.contentnode.mcp.tools.CreateTemplateTool;
 import com.gentics.contentnode.mcp.tools.CreateUserTool;
 import com.gentics.contentnode.mcp.tools.DeleteGuidelineTool;
 import com.gentics.contentnode.mcp.tools.DeletePageTool;
+import com.gentics.contentnode.mcp.tools.DesignFileTool;
 import com.gentics.contentnode.mcp.tools.EnsureConstructCategoryTool;
 import com.gentics.contentnode.mcp.tools.GetBranchTool;
 import com.gentics.contentnode.mcp.tools.GetConstructTool;
@@ -86,14 +87,16 @@ public final class McpTools {
 			new GetGuidelineTool(), new CreateGuidelineTool(), new UpdateGuidelineTool(), new DeleteGuidelineTool());
 
 	/**
-	 * The Design Studio tools (contract group design): templates, portal implementation files and branches, registered
+	 * The Design Studio tools (contract group design): templates, portal implementation files, branches and design files, registered
 	 * after {@link #GUIDELINE_TOOLS}.
 	 */
 	private static final List<AbstractMcpTool> DESIGN_TOOLS = List.of(new CreateTemplateTool(), new UpdateTemplateTool(),
 			new LinkTemplateToFoldersTool(), new ListPortalImplementationsTool(),
 			new PortalImplementationFileTool(Operation.READ), new PortalImplementationFileTool(Operation.WRITE),
 			new PortalImplementationFileTool(Operation.DELETE), new AssignPortalImplementationTool(), new GetBranchTool(),
-			new MergeBranchTool(), new ResolveBranchObjectTool(true), new ResolveBranchObjectTool(false));
+			new MergeBranchTool(), new ResolveBranchObjectTool(true), new ResolveBranchObjectTool(false),
+			new DesignFileTool(DesignFileTool.Operation.LIST), new DesignFileTool(DesignFileTool.Operation.READ),
+			new DesignFileTool(DesignFileTool.Operation.WRITE));
 
 	/**
 	 * Every tool of this module, in registration order.

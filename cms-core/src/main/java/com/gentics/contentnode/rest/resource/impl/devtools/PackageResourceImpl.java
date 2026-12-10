@@ -647,6 +647,9 @@ public class PackageResourceImpl implements PackageResource {
 			return ((BodyPartEntity) entity).getInputStream();
 		} else if (entity instanceof String) {
 			return new ByteArrayInputStream(((String) entity).getBytes(StandardCharsets.UTF_8));
+		} else if (entity instanceof byte[] bytes) {
+			// binary files built in memory, e.g. by the MCP design file tools
+			return new ByteArrayInputStream(bytes);
 		}
 
 		throw new InvalidRequestException(I18NHelper.get("package.files.no_data"));

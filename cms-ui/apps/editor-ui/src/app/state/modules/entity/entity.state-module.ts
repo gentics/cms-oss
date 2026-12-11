@@ -92,7 +92,7 @@ export class EntityStateModule {
     @ActionDefinition(ResetPageLockAction)
     handleResetPageLockAction(ctx: StateContext<EntityState>, action: ResetPageLockAction): void {
         ctx.setState(patch({
-            page: patch({
+            [action.itemType]: patch({
                 [action.pageId]: patch({
                     lockedBy: null,
                     locked: false,

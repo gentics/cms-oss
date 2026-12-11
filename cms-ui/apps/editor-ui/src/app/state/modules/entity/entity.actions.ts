@@ -43,6 +43,7 @@ export class ClearEntitiesAction {
 export class ResetPageLockAction {
     constructor(
         public pageId: number,
+        public itemType: 'page' | 'form' = 'page',
     ) {}
 }
 

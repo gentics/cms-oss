@@ -47,7 +47,7 @@
     {
       "version": "1.0.0-rc.7",
       "summary": "Draft. The design group for the Design Studio pilot. Forms: get_form_type, the form definition, generated names, versions.",
-      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md. Forms (2026-11-26): new get_form_type in forms_read, the form type's configuration; the FormDefinition definition, the shape the CMS form editor saves; create_form and update_form check data against the type and refuse with invalid-data listing every reason; new:<anything> placeholders are named <control or block key>_<UUID v4 without dashes> by the server and existing names are kept; get_form, create_form and update_form return the form's version. A control's settings are checked where the form editor keeps them (propertyPath, else formGridOptions.<id>, in the schema property for a backend setting, else in the ui-schema element), options as [{value, label}], and every page needs its pagename. Guidelines (2026-12-03): list_guidelines also returns packages, the names of the devtools packages assigned to the node, so the package of a node's first guideline can be chosen from a list instead of typed. Design Studio on CMS branches (2026-12-07): the design target is a CMS branch (cms-oss f-gpu-2793); a branch argument (BranchArg) on the construct, template, portal implementation and render_preview tools, set by GenAIx, never by the model; new get_branch (with a content fingerprint), merge_branch, keep_branch_object, reset_branch_object and delete_portal_implementation_file; a branch argument on list_datasources and get_datasource; the template tools state the branch limits (master templates only, folder links only for templates created in the branch); list_package_objects, add_template_to_package and get_node_publish_status are removed with the preview node; the design file tools use the CMS's API-only file storage (G1). render_preview with branch answers branch and template {id, edited}, what the render was made from (2026-12-08). render_preview with branch answers branch and template {id, edited}, what the render was made from (2026-12-08). Design files on files-private (2026-12-10): the design file tools read and write package design-studio's files-private storage (GPU-2795) under branches/<branch>/, need the devtools permissions readprivatefiles or updateprivatefiles, and answer a stale expectCurrentRevision with the new problem type conflict (409)."
+      "detail": "(1) design: create_template, update_template and link_template_to_folders move to phase two; new get_template_usage, list_package_objects, add_template_to_package, list_design_files, read_design_file, write_design_files, list_portal_implementations, read_portal_implementation_file, write_portal_implementation_file, assign_portal_implementation and get_node_publish_status. (2) decompose_design is removed: decomposition is GenAIx's own work. render_diff stays future. (3) No tool uses devtools package synchronisation. See 15-design-studio-cms-and-si.md. Forms (2026-11-26): new get_form_type in forms_read, the form type's configuration; the FormDefinition definition, the shape the CMS form editor saves; create_form and update_form check data against the type and refuse with invalid-data listing every reason; new:<anything> placeholders are named <control or block key>_<UUID v4 without dashes> by the server and existing names are kept; get_form, create_form and update_form return the form's version. A control's settings are checked where the form editor keeps them (propertyPath, else formGridOptions.<id>, in the schema property for a backend setting, else in the ui-schema element), options as [{value, label}], and every page needs its pagename. Guidelines (2026-12-03): list_guidelines also returns packages, the names of the devtools packages assigned to the node, so the package of a node's first guideline can be chosen from a list instead of typed. Design Studio on CMS branches (2026-12-07): the design target is a CMS branch (cms-oss f-gpu-2793); a branch argument (BranchArg) on the construct, template, portal implementation and render_preview tools, set by GenAIx, never by the model; new get_branch (with a content fingerprint), merge_branch, keep_branch_object, reset_branch_object and delete_portal_implementation_file; a branch argument on list_datasources and get_datasource; the template tools state the branch limits (master templates only, folder links only for templates created in the branch); list_package_objects, add_template_to_package and get_node_publish_status are removed with the preview node; the design file tools use the CMS's API-only file storage (G1). render_preview with branch answers branch and template {id, edited}, what the render was made from (2026-12-08). Design files on files-private (2026-12-10): the design file tools read and write package design-studio's files-private storage (GPU-2795) under branches/<branch>/, need the devtools permissions readprivatefiles or updateprivatefiles, and answer a stale expectCurrentRevision with the new problem type conflict (409). Unsaved page preview (2026-12-10): render_preview takes page {templateId, folderId, language?, name?, tags?} instead of pageId and renders it with sample content without saving, through POST /page/preview; the answer then has html and no ref or previewUrl, and previewUrl is no longer required. A template created in a branch is refused until the merge, as the CMS refuses it."
     }
   ],
   "status": "1.0.0-rc.6 draft, proposed for agreement; 1.0.0-rc.5 stays agreed until then; 1.0.0 at the demo-readiness checkpoint",
@@ -3025,7 +3025,7 @@
         {
           "name": "render_preview",
           "title": "Render page preview",
-          "description": "Renders a saved page the way the CMS will publish it, and returns a preview URL plus optionally the HTML. Use it to check that content and constructs actually render, and give the URL to the user so they can look at the page. Request html only when you need to inspect the output yourself: rendered HTML is large. Preview covers pages only; there is no template or construct preview. With branch, the page is rendered with the branch's tag types and templates, and the returned preview URL is for the branch (pages themselves are not branched); the answer then names the branch and the template version it rendered with.",
+          "description": "Renders a saved page the way the CMS will publish it, and returns a preview URL plus optionally the HTML. Use it to check that content and constructs actually render, and give the URL to the user so they can look at the page. Request html only when you need to inspect the output yourself: rendered HTML is large. Preview covers pages only; there is no template or construct preview. With branch, the page is rendered with the branch's tag types and templates, and the returned preview URL is for the branch (pages themselves are not branched); the answer then names the branch and the template version it rendered with. To render a template with sample content instead of a saved page's, pass an unsaved page instead of pageId (since 1.0.0-rc.7): nothing is saved, the HTML is always returned and there is no preview URL. Templates created in the branch cannot be rendered before the merge: the CMS lets pages, unsaved ones too, use only templates of the default branch.",
           "group": "content_read",
           "access": "read",
           "roles": [
@@ -3041,6 +3041,7 @@
             "composes": [
               "GET /page/render/{id}",
               "GET /devtools/preview/page/{id}",
+              "POST /page/preview",
               "truncation"
             ],
             "transaction": "single"
@@ -3051,6 +3052,13 @@
               "perms": [
                 "view"
               ]
+            },
+            {
+              "type": "folder",
+              "perms": [
+                "view"
+              ],
+              "note": "For an unsaved page: the folder it would be in, and the template must be readable (in the branch)."
             }
           ],
           "idempotent": true,
@@ -3060,7 +3068,57 @@
             "properties": {
               "pageId": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "description": "ID of the page. Exactly one of pageId and page."
+              },
+              "page": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "An unsaved page to render instead of pageId (since 1.0.0-rc.7). The CMS renders it without saving it (POST /page/preview); with branch the template renders as changed in the branch. A template created in the branch is refused (problem invalid-data) until the merge.",
+                "properties": {
+                  "templateId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Template to render, as the branch holds it. Not one created in the branch."
+                  },
+                  "folderId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Folder the page would be in; needs view permission."
+                  },
+                  "language": {
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "tags": {
+                    "type": "object",
+                    "maxProperties": 100,
+                    "description": "Sample values for the template's editable tags, keyed by tag name, shaped like update_page_tags' tags without constructKeyword. Tags not given render with the template's values. A tag the template does not make editable is refused.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "properties"
+                      ],
+                      "properties": {
+                        "properties": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "additionalProperties": true,
+                          "description": "partKeyword -> value, as in update_page_tags."
+                        }
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "templateId",
+                  "folderId"
+                ]
               },
               "nodeId": {
                 "type": "integer",
@@ -3091,19 +3149,22 @@
               "branch": {
                 "$ref": "#/definitions/BranchArg"
               }
-            },
-            "required": [
-              "pageId"
-            ]
+            }
           },
           "outputSchema": {
             "type": "object",
             "properties": {
               "ref": {
-                "$ref": "#/definitions/ObjectRef"
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/ObjectRef"
+                  }
+                ],
+                "description": "Absent for an unsaved page."
               },
               "previewUrl": {
-                "type": "string"
+                "type": "string",
+                "description": "Absent for an unsaved page."
               },
               "html": {
                 "type": "string"
@@ -3151,10 +3212,7 @@
               }
                 }
               }
-            },
-            "required": [
-              "previewUrl"
-            ]
+            }
           },
           "cms": {
             "endpoints": [
@@ -3165,9 +3223,13 @@
               {
                 "method": "GET",
                 "path": "/devtools/preview/page/{id}"
+              },
+              {
+                "method": "POST",
+                "path": "/page/preview"
               }
             ],
-            "notes": "GET /page/render/{id} returns PageRenderResponse {content, inheritedContent, properties, tags, metaeditables, time} and accepts nodeId, template, edit, proxyprefix, links (backend|frontend), tagmap, inherited, publish, version. GET /devtools/preview/page/{id}?nodeId= returns raw text/html and is the cheaper source for html. To be confirmed: availability of the devtools preview route for a non-Editor-UI client, and the lifetime and auth model of previewUrl."
+            "notes": "GET /page/render/{id} returns PageRenderResponse {content, inheritedContent, properties, tags, metaeditables, time} and accepts nodeId, template, edit, proxyprefix, links (backend|frontend), tagmap, inherited, publish, version. GET /devtools/preview/page/{id}?nodeId= returns raw text/html and is the cheaper source for html. To be confirmed: availability of the devtools preview route for a non-Editor-UI client, and the lifetime and auth model of previewUrl. POST /page/preview?branch= renders an unsaved page {page: {templateId, folderId, language, name, tags}, nodeId} and returns {preview}; ModelBuilder.getPage creates the page in memory; PageFactory.setTemplateId refuses a template created in a branch (\"Template does not exist\"), also for an unsaved page, so only templates of the default branch, in the branch's version, render (cms-oss f-gpu-2793, checked 2026-12-10)."
           }
         },
         {

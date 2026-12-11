@@ -30,7 +30,7 @@ public class RenderPreviewToolTest {
 
 	@Test
 	public void testDefinition() {
-		assertDefinition(tool, "render_preview", "Render page preview", "pageId");
+		assertDefinition(tool, "render_preview", "Render page preview");
 	}
 
 	@Test

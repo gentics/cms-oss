@@ -1,0 +1,1 @@
+Editor User Interface: Forms are now locked while they are being edited, like pages. A form that is locked by another user shows the lock in the item list, cannot be edited from there, and opens in preview mode with a notice instead of in the editor. The lock is released when the editor is closed.

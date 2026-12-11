@@ -26,6 +26,8 @@ import {
     getExamplePageData,
     getExamplePageDataNormalized,
 } from '@gentics/cms-models/testing';
+import { GCMSRestClientRequestError } from '@gentics/cms-rest-client';
+import { TestRequest } from '@gentics/cms-rest-client/testing';
 import { GCMSRestClientService } from '@gentics/cms-rest-client-angular';
 import { GCMSTestRestClientService } from '@gentics/cms-rest-client-angular/testing';
 import { GenticsUICoreModule, ModalService } from '@gentics/ui-core';
@@ -669,6 +671,66 @@ describe('ContentFrameComponent', () => {
             }));
 
         });
+    });
+
+    describe('form editing', () => {
+
+        let client: GCMSTestRestClientService;
+
+        function lockCalls(method: string): TestRequest[] {
+            return client.calls().filter((req) => req.method === method && req.url.endsWith(`form/${ITEM_ID}/lock`));
+        }
+
+        beforeEach(() => {
+            client = TestBed.inject(GCMSRestClientService) as GCMSTestRestClientService;
+            client.reset();
+        });
+
+        it('locks the form when opening it for editing', componentTest(() => TestComponent, (fixture) => {
+            openEditModeOfAForm(fixture, ITEM_ID);
+            tick();
+
+            expect(lockCalls('PUT').length).toEqual(1);
+        }));
+
+        it('unlocks the form when closing the editor', componentTest(() => TestComponent, (fixture) => {
+            openEditModeOfAForm(fixture, ITEM_ID);
+            tick();
+            fixture.detectChanges();
+
+            fixture.destroy();
+            tick();
+
+            expect(lockCalls('DELETE').length).toEqual(1);
+
+            const form = appState.now.entities.form[ITEM_ID];
+            expect(form.locked).toBeFalse();
+            expect(form.lockedBy).toBeNull();
+            expect(form.lockedSince).toEqual(-1);
+        }));
+
+        it('opens the preview instead, if the form is locked by another user', componentTest(() => TestComponent, (fixture) => {
+            const navigate = jasmine.createSpy('navigate');
+            const detailOrModal = spyOn(TestBed.inject(NavigationService), 'detailOrModal').and.returnValue({ navigate } as any);
+            (TestBed.inject(I18nNotificationService) as any).show = jasmine.createSpy('show');
+            client.setResponder((req: TestRequest) => {
+                if (req.method === 'PUT' && req.url.endsWith(`form/${ITEM_ID}/lock`)) {
+                    return Promise.reject(new GCMSRestClientRequestError('locked', req, 409));
+                }
+                return Promise.resolve(null);
+            });
+
+            openEditModeOfAForm(fixture, ITEM_ID);
+            tick();
+
+            expect(detailOrModal).toHaveBeenCalledWith(ITEM_NODE, 'form', ITEM_ID, EditMode.PREVIEW);
+            expect(navigate).toHaveBeenCalled();
+
+            fixture.destroy();
+            tick();
+
+            expect(lockCalls('DELETE').length).toEqual(0);
+        }));
     });
 
     describe('save button', () => {

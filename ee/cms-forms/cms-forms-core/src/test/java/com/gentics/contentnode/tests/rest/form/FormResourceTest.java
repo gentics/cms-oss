@@ -174,6 +174,9 @@ public class FormResourceTest {
 		testGroup = supply(() -> createUserGroup("Testgroup", NODE_GROUP_ID));
 		testUser = supply(() -> createSystemUser("formtester", "formtester", null, "formtester", "formtester",
 				Arrays.asList(testGroup)));
+		// second user, used to check that forms are not left locked for the first user
+		supply(() -> createSystemUser("formtester2", "formtester2", null, "formtester2", "formtester2",
+				Arrays.asList(testGroup)));
 	}
 
 	@Before
@@ -1694,6 +1697,105 @@ public class FormResourceTest {
 		assertRequiredPermissions(testGroup, "formtester", "formtester", restContext, target -> {
 			return target.path("form").path(formId).path("online").request().delete(FormResponse.class);
 		}, perm(testFolder, PermType.read), perm(testFolder, PermType.viewform), perm(testFolder, PermType.publishform));
+	}
+
+	/**
+	 * Test that taking a form offline does not leave it locked, so that another user can publish it afterwards
+	 * @throws NodeException
+	 */
+	@Test
+	public void testPublishByOtherUserAfterTakeOffline() throws NodeException, RestException {
+		Form form = supply(() -> create(Form.class, f -> {
+			f.setFormType(FormTypeConfigurationModifier.GENERIC_TYPE);
+			f.setName("Test Form");
+			f.setFolderId(testFolder.getId());
+		}));
+		String formId = Integer.toString(form.getId());
+		consume(Form::publish, form);
+
+		// grant the group the permissions to view and publish forms in the folder
+		operate(() -> executeUpdate("DELETE FROM perm WHERE usergroup_id = ?", new Object[] { testGroup.getId() }));
+		operate(() -> PermissionStore.getInstance().refreshGroupLocal(testGroup.getId()));
+		operate(() -> setPermissions(Folder.TYPE_FOLDER, testFolder.getId(), Arrays.asList(testGroup),
+				new Permission(PermType.read.getBit(), PermType.viewform.getBit(), PermType.publishform.getBit()).toString()));
+
+		// first user takes the form offline
+		FormResponse response = null;
+		try (LoggedInClient client = restContext.client("formtester", "formtester")) {
+			response = client.get().base().path("form").path(formId).path("online").request().delete(FormResponse.class);
+		}
+		assertResponseOK(response);
+		assertThat(response.getItem()).as("Offline form").isNotNull().isOffline().isNotLocked();
+
+		// other user publishes the form
+		try (LoggedInClient client = restContext.client("formtester2", "formtester2")) {
+			response = client.get().base().path("form").path(formId).path("online").request().put(Entity.json(""), FormResponse.class);
+		}
+		assertResponseOK(response);
+		assertThat(response.getItem()).as("Published form").isNotNull().isOnline().isNotLocked();
+	}
+
+	/**
+	 * Test that taking forms with an external ID offline does not leave any of them locked, so that another user can publish them afterwards
+	 * @throws NodeException
+	 */
+	@Test
+	public void testPublishByOtherUserAfterTakeOfflineWithExternalId() throws NodeException, RestException {
+		Form form1 = supply(() -> create(Form.class, f -> {
+			f.setFormType(FormTypeConfigurationModifier.GENERIC_TYPE);
+			f.setExternalId(EXTERNAL_FORM_ID);
+			f.setName("Test Form 1");
+			f.setFolderId(testFolder.getId());
+		}));
+		consume(Form::publish, form1);
+
+		Form form2 = supply(() -> create(Form.class, f -> {
+			f.setFormType(FormTypeConfigurationModifier.GENERIC_TYPE);
+			f.setExternalId(EXTERNAL_FORM_ID);
+			f.setName("Test Form 2");
+			f.setFolderId(otherNodeTestFolder.getId());
+		}));
+		consume(Form::publish, form2);
+
+		// grant the group the permissions to view the node and to view and publish forms in the folder
+		operate(() -> executeUpdate("DELETE FROM perm WHERE usergroup_id = ?", new Object[] { testGroup.getId() }));
+		operate(() -> PermissionStore.getInstance().refreshGroupLocal(testGroup.getId()));
+		// permissions on the root folder are set on the node (like ContentNodeTestUtils.perm() does)
+		operate(() -> setPermissions(Node.TYPE_NODE, nodeRootFolder.getId(), Arrays.asList(testGroup),
+				new Permission(PermType.read.getBit()).toString()));
+		operate(() -> setPermissions(Folder.TYPE_FOLDER, testFolder.getId(), Arrays.asList(testGroup),
+				new Permission(PermType.read.getBit(), PermType.viewform.getBit(), PermType.publishform.getBit()).toString()));
+
+		// first user takes the forms offline
+		FormResponse response = null;
+		try (LoggedInClient client = restContext.client("formtester", "formtester")) {
+			response = client.get().base().path("form").path(EXTERNAL_FORM_ID).path("online")
+					.queryParam("nodeId", Integer.toString(node.getId())).request().delete(FormResponse.class);
+		}
+		assertResponseOK(response);
+
+		form1 = execute(Form::reload, form1);
+		form2 = execute(Form::reload, form2);
+		try (Trx trx = new Trx()) {
+			assertThat(form1).as("Offline form 1").isNotNull().isOffline().isNotLocked();
+			assertThat(form2).as("Offline form 2").isNotNull().isOffline().isNotLocked();
+			trx.success();
+		}
+
+		// other user publishes the forms
+		try (LoggedInClient client = restContext.client("formtester2", "formtester2")) {
+			response = client.get().base().path("form").path(EXTERNAL_FORM_ID).path("online")
+					.queryParam("nodeId", Integer.toString(node.getId())).request().put(Entity.json(""), FormResponse.class);
+		}
+		assertResponseOK(response);
+
+		form1 = execute(Form::reload, form1);
+		form2 = execute(Form::reload, form2);
+		try (Trx trx = new Trx()) {
+			assertThat(form1).as("Published form 1").isNotNull().isOnline().isNotLocked();
+			assertThat(form2).as("Published form 2").isNotNull().isOnline().isNotLocked();
+			trx.success();
+		}
 	}
 
 	@Test

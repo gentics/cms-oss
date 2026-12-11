@@ -207,8 +207,9 @@ spec:
                         sh "npm run report:outdated"
                     }
 
-                    dir(path: 'workspace-ui') {
-                        // Install the dependencies and build dist/, which the workspace-ui Maven module packages
+                    dir(path: 'cms-genaix-ui') {
+                        // Install the dependencies of all npm workspaces and build the dist/ of each app,
+                        // which the Maven modules in cms-genaix-ui/apps package (workspace-ui, design-studio)
                         sh "npm ci --no-audit --no-fund"
                         sh "npm run build"
                     }

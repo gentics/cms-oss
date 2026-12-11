@@ -1,0 +1,25 @@
+/* The session's guidelines in the plan card: the guidelines as tokens, then "Add guideline" as a
+   secondary button, no overline (design.md §12 "`@`-Token / Referenz", "Buttons", "Popover / Menü"). */
+.guidelines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}

@@ -1,0 +1,23 @@
+/* The start page: one column on the canvas. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100svh;
+  padding: min(12vh, 120px) 28px 60px;
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: 500;
+}
+
+.intro {
+  margin: 0;
+  color: var(--fg-secondary);
+}

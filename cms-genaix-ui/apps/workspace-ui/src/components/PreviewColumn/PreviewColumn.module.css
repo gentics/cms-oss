@@ -1,0 +1,98 @@
+/* Right column content: head with the title, the URL, "Open" and the widths, then the page as a white
+   sheet on the preview stage (design.md §11 "Vorschau-Bühne"). */
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Full screen: the column over the whole window, below the layer's popups (z-50). */
+.fullScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg-surface);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  background: var(--bg-preview-stage);
+}
+
+.page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(var(--fg-primary-rgb), 0.15);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-1);
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* A new page loads on top of the one shown, invisible, and fades in once loaded (design.md §10, card duration). */
+.frameLoading {
+  opacity: 0;
+}
+
+.frameShown {
+  animation: frame-in var(--duration-card) var(--easing);
+}
+
+@keyframes frame-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* GenAIx is still at work on the page: a skeleton strip runs along the page's bottom edge, more may come (§8 "Lädt"). */
+.building {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(var(--interactive-rgb), .1) 0%,
+    rgba(var(--interactive-rgb), .45) 50%,
+    rgba(var(--interactive-rgb), .1) 100%
+  ) 0 0 / 200% 100%;
+  animation: building var(--duration-skeleton) linear infinite;
+  pointer-events: none;
+}
+
+@keyframes building {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Mobile: the page 390 px wide in a device frame (design.md §11 "Vorschau-Bühne", §6.1). */
+.mobile {
+  justify-content: center;
+}
+
+.mobile .page {
+  flex: 0 1 390px;
+  border: 6px solid rgba(var(--fg-primary-rgb), 0.34);
+  border-radius: 22px;
+}

@@ -1,0 +1,165 @@
+/* The page after publishing (design.md §12 "Erfolg nach dem Veröffentlichen"): under the topbar one
+   centred column, max. 660 px like the dashboard's (§11), the outcome above the next session's prompt. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+  text-align: left;
+}
+
+/* Below the topbar; places the tasks button (`.todos`), as on the dashboard. */
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: min(12vh, 120px) 28px 60px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+/* What went out: mark, headline, pages, actions, centred; a line below it (§6.2). */
+.outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+/* §12: 72 px, radius 24 px, `--success-bg` / `--success`, an 8 px ring; §10 "Erfolg": it springs in. */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 4px;
+  border-radius: var(--corner-mark);
+  background: var(--success-bg);
+  box-shadow: 0 0 0 8px rgba(var(--success-rgb), .06);
+  color: var(--success);
+  animation: spring var(--duration-success) var(--easing-success);
+}
+
+.headline {
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: var(--font-size-2xl);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.pages {
+  max-width: 460px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: var(--font-size-base);
+}
+
+/* A published page's name among several: a link to it on the website (design.md §4.1, links in `--interactive`,
+   underlined on hover and focus). */
+.pageLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--interactive);
+  text-decoration: none;
+  text-underline-offset: 2px;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.state {
+  margin: 0;
+  padding: 26px 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+
+  & a {
+    color: var(--interactive);
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
+}
+
+/* The plan could not be read: why, and a button to try again below it. */
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+
+  & p {
+    margin: 0;
+  }
+}
+
+.next {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overline {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-overline);
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+/* The tasks button top right, against `.body`, so it stays put while the column scrolls (design.md
+   §11 "Dashboard", as there). */
+.todos {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
+}
+
+@keyframes spring {
+  from {
+    transform: scale(.6);
+  }
+}

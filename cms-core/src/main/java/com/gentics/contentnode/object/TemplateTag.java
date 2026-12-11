@@ -5,7 +5,11 @@
  */
 package com.gentics.contentnode.object;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.api.lib.exception.ReadOnlyException;
@@ -16,7 +20,13 @@ import com.gentics.contentnode.events.Events;
 import com.gentics.contentnode.factory.FieldGetter;
 import com.gentics.contentnode.factory.FieldSetter;
 import com.gentics.contentnode.factory.TType;
+import com.gentics.contentnode.factory.Transaction;
 import com.gentics.contentnode.factory.TransactionManager;
+import com.gentics.contentnode.object.parttype.JSONPartType;
+import com.gentics.contentnode.object.parttype.PartType;
+import com.gentics.contentnode.object.parttype.TextPartType;
+import com.gentics.contentnode.object.parttype.groovy.GroovyPartType;
+import com.gentics.contentnode.object.parttype.handlebars.HandlebarsPartType;
 
 /**
  * The Templatetag is a special tag which is linked to templates.
@@ -35,6 +45,28 @@ public abstract class TemplateTag extends Tag {
 		Tag.NODE2DEVTOOL.apply(from, to);
 		to.setEditableInPage(from.isPublic());
 		to.setMandatory(from.getMandatory());
+
+		Map<Integer, Set<Integer>> allowedConstructs = from.getAllowedConstructs();
+		if (!allowedConstructs.isEmpty()) {
+			Transaction t = TransactionManager.getCurrentTransaction();
+			Map<String, List<String>> allowedConstructsModel = new TreeMap<>();
+			// only export restrictions for parts of the current construct
+			for (Part part : from.getConstruct().getParts()) {
+				Set<Integer> constructIds = allowedConstructs.get(part.getId());
+				if (constructIds == null) {
+					continue;
+				}
+				List<String> constructGlobalIds = new ArrayList<>();
+				for (Construct construct : t.getObjects(Construct.class, constructIds)) {
+					constructGlobalIds.add(construct.getGlobalId().toString());
+				}
+				constructGlobalIds.sort(null);
+				allowedConstructsModel.put(part.getKeyname(), constructGlobalIds);
+			}
+			if (!allowedConstructsModel.isEmpty()) {
+				to.setAllowedConstructs(allowedConstructsModel);
+			}
+		}
 
 		return to;
 	};
@@ -87,6 +119,43 @@ public abstract class TemplateTag extends Tag {
 	 */
 	@FieldSetter("mandatory")
 	public void setMandatory(boolean mandatory) throws ReadOnlyException {
+		failReadOnly();
+	}
+
+	/**
+	 * Get the restrictions for constructs, which may be embedded into parts of this template tag.
+	 * The keys of the map are the IDs of the restricted parts, the values are the IDs of the constructs, which are allowed
+	 * to be embedded into the part. Parts, which are not contained in the map, are not restricted. If the set of construct IDs
+	 * for a part is empty, no tags may be embedded into the part at all.
+	 * @return unmodifiable map of part IDs to sets of allowed construct IDs (never null)
+	 * @throws NodeException
+	 */
+	public abstract Map<Integer, Set<Integer>> getAllowedConstructs() throws NodeException;
+
+	/**
+	 * Check whether embedding of constructs can be restricted for the given part.
+	 * This is the case for the text based parts (text, html, ...), which can contain embedded tags in the
+	 * notation &lt;node tagname&gt;, but not for JSON, Handlebars or Groovy parts.
+	 * @param part part
+	 * @return true iff embedding can be restricted
+	 * @throws NodeException
+	 */
+	public static boolean isEmbeddingRestrictable(Part part) throws NodeException {
+		if (part == null || part.isValueless(false)) {
+			return false;
+		}
+		PartType partType = part.getPartType(part.getDefaultValue());
+		return partType instanceof TextPartType && !(partType instanceof JSONPartType) && !(partType instanceof HandlebarsPartType)
+				&& !(partType instanceof GroovyPartType);
+	}
+
+	/**
+	 * Set the restrictions for constructs, which may be embedded into parts of this template tag.
+	 * See {@link #getAllowedConstructs()} for the semantics of the map.
+	 * @param allowedConstructs map of part IDs to sets of allowed construct IDs. null or an empty map removes all restrictions
+	 * @throws NodeException
+	 */
+	public void setAllowedConstructs(Map<Integer, Set<Integer>> allowedConstructs) throws NodeException {
 		failReadOnly();
 	}
 

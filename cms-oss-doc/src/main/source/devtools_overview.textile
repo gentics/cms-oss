@@ -281,7 +281,10 @@ Example @gentics_structure.json@:
     "active" : true,
     "constructId" : "A547.75403",
     "editableInPage" : true,
-    "mandatory" : false
+    "mandatory" : false,
+    "allowedConstructs" : {
+      "text" : [ "A547.69478", "A547.75404" ]
+    }
   } ],
   "objectTags" : [ {
     "globalId" : "3D6C.a2ba43c0-d80d-11e6-8b5d-ea5d8efab9e8",
@@ -291,6 +294,11 @@ Example @gentics_structure.json@:
   } ]
 }
 </shell>
+
+The optional attribute @allowedConstructs@ of a template tag restricts the constructs, which may be embedded into the text parts of the tag
+(when the page is saved and in the Aloha Editor). It maps the keywords of the restricted parts to lists of global IDs of the allowed constructs.
+Parts, which are not listed, are not restricted. An empty list means that no tags may be embedded into the part. Tags of the magic link construct
+(used for links created in the Aloha Editor) are always allowed. If a listed construct does not exist when synchronizing into the CMS, the synchronization of the template fails.
 
 h4. ContentRepository Fragments
 

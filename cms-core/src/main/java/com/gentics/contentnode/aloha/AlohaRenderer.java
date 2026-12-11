@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -57,6 +58,7 @@ import com.gentics.contentnode.object.ContentTag;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.Part;
 import com.gentics.contentnode.object.Tag;
+import com.gentics.contentnode.object.TemplateTag;
 import com.gentics.contentnode.object.Value;
 import com.gentics.contentnode.object.ValueContainer;
 import com.gentics.contentnode.object.parttype.PartType;
@@ -684,7 +686,12 @@ public class AlohaRenderer implements TemplateRenderer {
 			settings.put("deleted", true);
 		}
 
+		// restrictions for embedded constructs of editables (selector -> allowed construct keywords)
+		Map<String, List<String>> editableConstructRestrictions = Collections.emptyMap();
+
 		if (!readonly) {
+			editableConstructRestrictions = getEditableConstructRestrictions(gcnPage, renderResult);
+
 			// Add editables to CN integration plugin
 			ArrayNode editablesNode = mapper.createArrayNode();
 			List<JsonNode> editables = getEditables(renderResult, mapper);
@@ -915,7 +922,109 @@ public class AlohaRenderer implements TemplateRenderer {
 
 		setSettingMapPropertyWithKeyName("sanitizeCharacters", node, mapper, t, settings, "sanitize_character");
 
+		applyEditableConstructRestrictions(settings, editableConstructRestrictions, mapper);
+
 		return settings;
+	}
+
+	/**
+	 * Get the restrictions for embedded constructs for the editables of the rendered page.
+	 * Restrictions come from the template tags (with the same name as the content tag) and are defined per part.
+	 * @param page rendered page
+	 * @param renderResult render result containing the editables
+	 * @return map of editable selectors ("#" + HTML ID) to lists of keywords of allowed constructs
+	 * @throws NodeException
+	 */
+	protected static Map<String, List<String>> getEditableConstructRestrictions(com.gentics.contentnode.object.Page page, RenderResult renderResult)
+			throws NodeException {
+		Transaction t = TransactionManager.getCurrentTransaction();
+		String[] editableHtmlIds = (String[]) renderResult.getParameters().get(PARAM_EDITABLE_HTML_IDS);
+		String[] editableValueIds = (String[]) renderResult.getParameters().get(PARAM_EDITABLE_VALUE_IDS);
+		if (page == null || editableHtmlIds == null || editableValueIds == null) {
+			return Collections.emptyMap();
+		}
+
+		Map<String, TemplateTag> templateTags = page.getTemplate().getTemplateTags();
+		Map<String, List<String>> restrictions = new LinkedHashMap<>();
+		for (int i = 0; i < editableHtmlIds.length && i < editableValueIds.length; i++) {
+			Value value = t.getObject(Value.class, ObjectTransformer.getInteger(editableValueIds[i], null));
+			if (value == null || !(value.getContainer() instanceof ContentTag)) {
+				continue;
+			}
+			ContentTag contentTag = (ContentTag) value.getContainer();
+			TemplateTag templateTag = templateTags.get(contentTag.getName());
+			if (templateTag == null) {
+				continue;
+			}
+			Set<Integer> allowedConstructIds = templateTag.getAllowedConstructs().get(value.getPartId());
+			if (allowedConstructIds == null) {
+				continue;
+			}
+			List<String> keywords = t.getObjects(Construct.class, allowedConstructIds).stream().map(Construct::getKeyword).sorted()
+					.collect(Collectors.toList());
+			restrictions.put("#" + editableHtmlIds[i], keywords);
+		}
+		return restrictions;
+	}
+
+	/**
+	 * Apply the given restrictions for embedded constructs as "tagtypeWhitelist" to the editable specific configuration
+	 * (plugins.gcn.editables[selector]). If the configuration already contains a whitelist for the editable (or a global whitelist
+	 * in plugins.gcn.config), the restriction is intersected with it, so that configuration can only further narrow the restriction.
+	 * @param settings aloha settings (after merging the configured settings)
+	 * @param restrictions map of editable selectors to keywords of allowed constructs
+	 * @param mapper object mapper
+	 */
+	protected static void applyEditableConstructRestrictions(ObjectNode settings, Map<String, List<String>> restrictions, ObjectMapper mapper) {
+		if (restrictions.isEmpty()) {
+			return;
+		}
+		ObjectNode gcn = getOrCreateObjectNode(getOrCreateObjectNode(settings, "plugins", mapper), "gcn", mapper);
+		ObjectNode editablesConfig = getOrCreateObjectNode(gcn, "editables", mapper);
+		JsonNode globalWhitelist = gcn.path("config").path("tagtypeWhitelist");
+
+		for (Map.Entry<String, List<String>> entry : restrictions.entrySet()) {
+			ObjectNode editableConfig = getOrCreateObjectNode(editablesConfig, entry.getKey(), mapper);
+			JsonNode configuredWhitelist = editableConfig.path("tagtypeWhitelist");
+			if (!configuredWhitelist.isArray()) {
+				configuredWhitelist = globalWhitelist;
+			}
+
+			ArrayNode whitelist = mapper.createArrayNode();
+			for (String keyword : entry.getValue()) {
+				if (configuredWhitelist.isArray()) {
+					boolean configured = false;
+					for (JsonNode configuredKeyword : configuredWhitelist) {
+						if (keyword.equals(configuredKeyword.asText())) {
+							configured = true;
+							break;
+						}
+					}
+					if (!configured) {
+						continue;
+					}
+				}
+				whitelist.add(keyword);
+			}
+			editableConfig.set("tagtypeWhitelist", whitelist);
+		}
+	}
+
+	/**
+	 * Get the child object node with given name, create it if it does not exist (or is not an object)
+	 * @param parent parent node
+	 * @param name child name
+	 * @param mapper object mapper
+	 * @return child object node
+	 */
+	private static ObjectNode getOrCreateObjectNode(ObjectNode parent, String name, ObjectMapper mapper) {
+		JsonNode child = parent.get(name);
+		if (child instanceof ObjectNode) {
+			return (ObjectNode) child;
+		}
+		ObjectNode created = mapper.createObjectNode();
+		parent.set(name, created);
+		return created;
 	}
 
 	/**

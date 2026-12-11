@@ -20,6 +20,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.Vector;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.Level;
 
@@ -33,6 +34,7 @@ import com.gentics.contentnode.etc.Feature;
 import com.gentics.contentnode.etc.Function;
 import com.gentics.contentnode.etc.NodePreferences;
 import com.gentics.contentnode.etc.ServiceLoaderUtil;
+import com.gentics.contentnode.exception.RestMappedException;
 import com.gentics.contentnode.factory.PublishCacheTrx;
 import com.gentics.contentnode.factory.RenderTypeTrx;
 import com.gentics.contentnode.factory.Transaction;
@@ -45,6 +47,7 @@ import com.gentics.contentnode.factory.object.TagFactory;
 import com.gentics.contentnode.factory.url.StaticUrlFactory;
 import com.gentics.contentnode.messaging.Message;
 import com.gentics.contentnode.msg.NodeMessage;
+import com.gentics.contentnode.i18n.I18NHelper;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ContentLanguage;
 import com.gentics.contentnode.object.ContentRepository;
@@ -117,6 +120,7 @@ import com.gentics.contentnode.rest.model.response.Message.Type;
 import com.gentics.contentnode.rest.model.response.PolicyGroupResponse;
 import com.gentics.contentnode.rest.model.response.PolicyGroupResponse.GroupPolicyResponse;
 import com.gentics.contentnode.rest.model.response.PolicyResponse;
+import com.gentics.contentnode.rest.model.response.ResponseCode;
 import com.gentics.contentnode.rest.model.response.ValidationResultResponse;
 import com.gentics.contentnode.rest.model.response.ValidationResultResponse.ValidationMessageResponse;
 import com.gentics.contentnode.rest.model.response.admin.CustomTool;
@@ -130,6 +134,7 @@ import com.gentics.lib.etc.StringUtils;
 import com.gentics.lib.log.NodeLogger;
 
 import io.reactivex.Flowable;
+import jakarta.ws.rs.core.Response.Status;
 
 /**
  * Helper class for building the REST Model (ouf of Node objects)
@@ -842,8 +847,80 @@ public class ModelBuilder {
 		applyTagProperties(templateTag, restTemplateTag, addConstruct, addPrivateData);
 		restTemplateTag.setEditableInPage(templateTag.isPublic());
 		restTemplateTag.setMandatory(templateTag.getMandatory());
+		Map<String, List<Integer>> allowedConstructs = getAllowedConstructs(templateTag);
+		restTemplateTag.setAllowedConstructs(allowedConstructs.isEmpty() ? null : allowedConstructs);
 
 		return restTemplateTag;
+	}
+
+	/**
+	 * Get the restrictions for embedded constructs of the template tag in the REST format (part keyword -> construct IDs).
+	 * Only restrictions for parts of the current construct of the tag are returned.
+	 * @param templateTag template tag
+	 * @return map of restrictions (may be empty, but never null)
+	 * @throws NodeException
+	 */
+	public static Map<String, List<Integer>> getAllowedConstructs(TemplateTag templateTag) throws NodeException {
+		Map<String, List<Integer>> restAllowedConstructs = new HashMap<>();
+		Map<Integer, Set<Integer>> allowedConstructs = templateTag.getAllowedConstructs();
+		if (allowedConstructs.isEmpty()) {
+			return restAllowedConstructs;
+		}
+		for (Part part : templateTag.getConstruct().getParts()) {
+			Set<Integer> constructIds = allowedConstructs.get(part.getId());
+			if (constructIds != null) {
+				restAllowedConstructs.put(part.getKeyname(), constructIds.stream().sorted().collect(Collectors.toList()));
+			}
+		}
+		return restAllowedConstructs;
+	}
+
+	/**
+	 * Set the restrictions for embedded constructs given in the REST format (part keyword -> construct IDs) to the template tag.
+	 * If the given map is null, nothing is changed, otherwise the given restrictions replace the existing ones.
+	 * The construct of the template tag must already be set.
+	 * @param templateTag editable template tag
+	 * @param restAllowedConstructs restrictions in REST format
+	 * @throws NodeException if a part does not exist or cannot be restricted or a construct does not exist
+	 */
+	public static void setAllowedConstructs(TemplateTag templateTag, Map<String, List<Integer>> restAllowedConstructs) throws NodeException {
+		if (restAllowedConstructs == null) {
+			return;
+		}
+		Transaction t = TransactionManager.getCurrentTransaction();
+		Map<String, Part> partsByKeyword = new HashMap<>();
+		for (Part part : templateTag.getConstruct().getParts()) {
+			if (!StringUtils.isEmpty(part.getKeyname())) {
+				partsByKeyword.put(part.getKeyname(), part);
+			}
+		}
+
+		Map<Integer, Set<Integer>> allowedConstructs = new HashMap<>();
+		for (Map.Entry<String, List<Integer>> entry : restAllowedConstructs.entrySet()) {
+			if (entry.getValue() == null) {
+				// part is not restricted
+				continue;
+			}
+			Part part = partsByKeyword.get(entry.getKey());
+			if (part == null) {
+				throw new RestMappedException(I18NHelper.get("templatetag.allowedconstructs.part.notfound", templateTag.getName(), entry.getKey()))
+						.setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.BAD_REQUEST);
+			}
+			if (!TemplateTag.isEmbeddingRestrictable(part)) {
+				throw new RestMappedException(I18NHelper.get("templatetag.allowedconstructs.part.notrestrictable", templateTag.getName(), entry.getKey()))
+						.setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.BAD_REQUEST);
+			}
+			Set<Integer> constructIds = new HashSet<>();
+			for (Integer constructId : entry.getValue()) {
+				if (constructId == null || t.getObject(Construct.class, constructId) == null) {
+					throw new RestMappedException(I18NHelper.get("templatetag.allowedconstructs.construct.notfound", templateTag.getName(),
+							String.valueOf(constructId))).setResponseCode(ResponseCode.INVALIDDATA).setStatus(Status.BAD_REQUEST);
+				}
+				constructIds.add(constructId);
+			}
+			allowedConstructs.put(part.getId(), constructIds);
+		}
+		templateTag.setAllowedConstructs(allowedConstructs);
 	}
 
 	/**
@@ -2235,6 +2312,7 @@ public class ModelBuilder {
 					if (restTag.getMandatory() != null) {
 						templateTag.setMandatory(restTag.getMandatory());
 					}
+					setAllowedConstructs(templateTag, restTag.getAllowedConstructs());
 				}
 			}
 		}

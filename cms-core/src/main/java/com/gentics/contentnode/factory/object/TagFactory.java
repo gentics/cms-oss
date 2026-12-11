@@ -561,6 +561,11 @@ public class TagFactory extends AbstractFactory {
 
 		protected List<Integer> valueIds;
 
+		/**
+		 * Restrictions for embedded constructs (part ID -> allowed construct IDs). null if not yet loaded
+		 */
+		protected Map<Integer, Set<Integer>> allowedConstructs;
+
 		protected FactoryTemplateTag(NodeObjectInfo info) {
 			super(null, info);
 		}
@@ -673,6 +678,14 @@ public class TagFactory extends AbstractFactory {
 			return isPublic;
 		}
 
+		@Override
+		public Map<Integer, Set<Integer>> getAllowedConstructs() throws NodeException {
+			if (allowedConstructs == null) {
+				allowedConstructs = loadAllowedConstructs(getId());
+			}
+			return Collections.unmodifiableMap(allowedConstructs);
+		}
+
 		/*
 		 * (non-Javadoc)
 		 * @see java.lang.Object#toString()
@@ -721,6 +734,11 @@ public class TagFactory extends AbstractFactory {
 		private ValueList editableValueList;
 
 		/**
+		 * Flag to mark whether the restrictions for embedded constructs were modified
+		 */
+		private boolean allowedConstructsModified = false;
+
+		/**
 		 * Create an empty instance for a new contenttag
 		 * @param info info about the new tag
 		 */
@@ -728,6 +746,7 @@ public class TagFactory extends AbstractFactory {
 			super(info);
 			modified = true;
 			enabled = 3;
+			allowedConstructs = new HashMap<>();
 		}
 
 		/**
@@ -742,7 +761,14 @@ public class TagFactory extends AbstractFactory {
 					asNewTemplateTag ? -1 : tag.getUdate(), asNewTemplateTag ? null : tag.getGlobalId(), asNewTemplateTag ? false : tag.getMandatory());
 
 			if (asNewTemplateTag) {
+				allowedConstructs = copyAllowedConstructs(tag.getAllowedConstructs());
+			} else if (tag.allowedConstructs != null) {
+				allowedConstructs = copyAllowedConstructs(tag.allowedConstructs);
+			}
+
+			if (asNewTemplateTag) {
 				modified = true;
+				allowedConstructsModified = !allowedConstructs.isEmpty();
 
 				// copy the values
 				Transaction t = TransactionManager.getCurrentTransaction();
@@ -802,6 +828,15 @@ public class TagFactory extends AbstractFactory {
 			}
 		}
 
+		@Override
+		public void setAllowedConstructs(Map<Integer, Set<Integer>> allowedConstructs) throws NodeException {
+			Map<Integer, Set<Integer>> newAllowedConstructs = copyAllowedConstructs(allowedConstructs);
+			if (!Objects.equals(getAllowedConstructs(), newAllowedConstructs)) {
+				this.allowedConstructs = newAllowedConstructs;
+				this.allowedConstructsModified = true;
+			}
+		}
+
 		/* (non-Javadoc)
 		 * @see com.gentics.contentnode.object.AbstractContentObject#save()
 		 */
@@ -823,6 +858,13 @@ public class TagFactory extends AbstractFactory {
 			}
 
 			Transaction t = TransactionManager.getCurrentTransaction();
+
+			if (allowedConstructsModified) {
+				saveAllowedConstructs(getId(), allowedConstructs);
+				allowedConstructsModified = false;
+				isModified = true;
+				t.dirtObjectCache(TemplateTag.class, getId());
+			}
 
 			// save all values and check which values no longer exist (and need to be removed)
 			ValueList values = getValues();
@@ -1894,6 +1936,64 @@ public class TagFactory extends AbstractFactory {
 
 			// and dirt the cache for the updated object
 			t.clearCache(ContentTag.class, tag.getId());
+		}
+	}
+
+	/**
+	 * Load the restrictions for embedded constructs of the template tag with given ID
+	 * @param templateTagId template tag ID (may be null for new tags)
+	 * @return modifiable map of part IDs to sets of allowed construct IDs
+	 * @throws NodeException
+	 */
+	private static Map<Integer, Set<Integer>> loadAllowedConstructs(Integer templateTagId) throws NodeException {
+		Map<Integer, Set<Integer>> allowed = new HashMap<>();
+		if (Tag.isEmptyId(templateTagId)) {
+			return allowed;
+		}
+		DBUtils.select("SELECT part_id, construct_id FROM templatetag_part_construct WHERE templatetag_id = ?", ps -> ps.setInt(1, templateTagId), rs -> {
+			while (rs.next()) {
+				Set<Integer> constructIds = allowed.computeIfAbsent(rs.getInt("part_id"), k -> new HashSet<>());
+				int constructId = rs.getInt("construct_id");
+				if (!rs.wasNull()) {
+					constructIds.add(constructId);
+				}
+			}
+			return null;
+		});
+		return allowed;
+	}
+
+	/**
+	 * Make a modifiable deep copy of the given restrictions for embedded constructs (null is treated as empty map)
+	 * @param allowedConstructs restrictions
+	 * @return copy
+	 */
+	private static Map<Integer, Set<Integer>> copyAllowedConstructs(Map<Integer, Set<Integer>> allowedConstructs) {
+		Map<Integer, Set<Integer>> copy = new HashMap<>();
+		if (allowedConstructs != null) {
+			for (Map.Entry<Integer, Set<Integer>> entry : allowedConstructs.entrySet()) {
+				copy.put(entry.getKey(), entry.getValue() != null ? new HashSet<>(entry.getValue()) : new HashSet<>());
+			}
+		}
+		return copy;
+	}
+
+	/**
+	 * Replace the stored restrictions for embedded constructs of the template tag
+	 * @param templateTagId template tag ID
+	 * @param allowedConstructs restrictions to store
+	 * @throws NodeException
+	 */
+	private static void saveAllowedConstructs(Integer templateTagId, Map<Integer, Set<Integer>> allowedConstructs) throws NodeException {
+		DBUtils.update("DELETE FROM templatetag_part_construct WHERE templatetag_id = ?", templateTagId);
+		for (Map.Entry<Integer, Set<Integer>> entry : allowedConstructs.entrySet()) {
+			// the row without construct_id marks the existence of the restriction (which might be empty)
+			DBUtils.update("INSERT INTO templatetag_part_construct (templatetag_id, part_id, construct_id) VALUES (?, ?, NULL)", templateTagId,
+					entry.getKey());
+			for (Integer constructId : entry.getValue()) {
+				DBUtils.update("INSERT INTO templatetag_part_construct (templatetag_id, part_id, construct_id) VALUES (?, ?, ?)", templateTagId,
+						entry.getKey(), constructId);
+			}
 		}
 	}
 

@@ -27,7 +27,6 @@ import {
     getExamplePageDataNormalized,
 } from '@gentics/cms-models/testing';
 import { GCMSRestClientRequestError } from '@gentics/cms-rest-client';
-import { TestRequest } from '@gentics/cms-rest-client/testing';
 import { GCMSRestClientService } from '@gentics/cms-rest-client-angular';
 import { GCMSTestRestClientService } from '@gentics/cms-rest-client-angular/testing';
 import { GenticsUICoreModule, ModalService } from '@gentics/ui-core';
@@ -58,7 +57,7 @@ import { CustomerScriptService } from '../../providers/customer-script/customer-
 import { CombinedPropertiesEditorComponent } from '../combined-properties-editor/combined-properties-editor.component';
 import { NodePropertiesComponent } from '../node-properties/node-properties.component';
 import { ContentFrameComponent } from './content-frame.component';
-import { DEFAULT_RESPONDER } from '@gentics/cms-rest-client/testing';
+import { DEFAULT_RESPONDER, TestRequestData } from '@gentics/cms-rest-client/testing';
 import { AlohaIntegrationService, AlohaModule } from '@gentics/cms-components/aloha';
 import { provideTranslateService } from '@ngx-translate/core';
 
@@ -677,7 +676,7 @@ describe('ContentFrameComponent', () => {
 
         let client: GCMSTestRestClientService;
 
-        function lockCalls(method: string): TestRequest[] {
+        function lockCalls(method: string): TestRequestData[] {
             return client.calls().filter((req) => req.method === method && req.url.endsWith(`form/${ITEM_ID}/lock`));
         }
 
@@ -713,7 +712,7 @@ describe('ContentFrameComponent', () => {
             const navigate = jasmine.createSpy('navigate');
             const detailOrModal = spyOn(TestBed.inject(NavigationService), 'detailOrModal').and.returnValue({ navigate } as any);
             (TestBed.inject(I18nNotificationService) as any).show = jasmine.createSpy('show');
-            client.setResponder((req: TestRequest) => {
+            client.setResponder((req: TestRequestData) => {
                 if (req.method === 'PUT' && req.url.endsWith(`form/${ITEM_ID}/lock`)) {
                     return Promise.reject(new GCMSRestClientRequestError('locked', req, 409));
                 }

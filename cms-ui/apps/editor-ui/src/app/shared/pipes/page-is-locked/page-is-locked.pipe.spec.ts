@@ -1,5 +1,8 @@
 import { Form, Page } from '@gentics/cms-models';
-import { ApplicationStateService } from '../../../state';
+// The state has to be loaded before the pipe, because of the circular import
+// page-is-locked.pipe -> state -> ... -> shared.module -> page-is-locked.pipe
+import '../../../state';
+import type { ApplicationStateService } from '../../../state';
 import { PageIsLockedPipe } from './page-is-locked.pipe';
 
 const CURRENT_USER_ID = 1;

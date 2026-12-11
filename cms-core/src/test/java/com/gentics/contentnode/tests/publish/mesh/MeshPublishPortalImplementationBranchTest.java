@@ -40,7 +40,6 @@ import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.PortalImplementation;
 import com.gentics.contentnode.object.PortalImplementationFile;
 import com.gentics.contentnode.publish.mesh.MeshPortalImplementationPublisher;
-import com.gentics.contentnode.publish.mesh.MeshPublisher;
 import com.gentics.contentnode.rest.model.ContentRepositoryModel;
 import com.gentics.contentnode.rest.model.ContentRepositoryModel.PasswordType;
 import com.gentics.contentnode.rest.model.ContentRepositoryModel.Status;
@@ -54,17 +53,15 @@ import com.gentics.contentnode.testutils.DBTestContext;
 import com.gentics.contentnode.testutils.GCNFeature;
 import com.gentics.contentnode.testutils.mesh.MeshContext;
 import com.gentics.contentnode.testutils.mesh.MeshTestRule;
-import com.gentics.mesh.core.rest.branch.BranchResponse;
 import com.gentics.mesh.core.rest.node.NodeListResponse;
 import com.gentics.mesh.core.rest.node.NodeResponse;
+import com.gentics.mesh.core.rest.node.field.impl.StringFieldImpl;
 import com.gentics.mesh.core.rest.project.ProjectResponse;
-import com.gentics.mesh.core.rest.tag.TagReference;
 import com.gentics.mesh.parameter.client.NodeParametersImpl;
-import com.gentics.mesh.parameter.client.VersioningParametersImpl;
 import com.gentics.mesh.rest.client.MeshBinaryResponse;
 
 /**
- * Test cases for publishing the versions of Portal Implementations in CMS branches into separate Mesh branches
+ * Test cases for publishing the versions of Portal Implementations in CMS branches as separate nodes with the field "branch"
  */
 @GCNFeature(set = { Feature.MESH_CONTENTREPOSITORY })
 @Category(MeshTest.class)
@@ -159,19 +156,22 @@ public class MeshPublishPortalImplementationBranchTest {
 	}
 
 	/**
-	 * Test that no Mesh branch is created for a CMS branch, which does not change any assigned portal implementation
+	 * Test that only the node of the default branch is published for a CMS branch, which does not change the portal implementation
 	 * @throws Exception
 	 */
 	@Test
-	public void testNoMeshBranchWithoutChanges() throws Exception {
+	public void testNoBranchNodeWithoutChanges() throws Exception {
 		publish();
 
-		assertThat(getCmsBranchMeshBranches()).as("Mesh branches for CMS branches").isEmpty();
-		assertThat(downloadPackage(null, impl)).as("Package in default branch").containsExactlyEntriesOf(Map.of("index.php", "original"));
+		String uuid = getMeshUuid(impl, null);
+		assertThat(getRootChildren()).as("Children of the root node").containsOnly(uuid);
+		assertThat(downloadPackage(uuid)).as("Package").containsExactlyEntriesOf(Map.of("index.php", "original"));
+		assertThat(getBranchField(uuid)).as("Branch of the node").isNullOrEmpty();
 	}
 
 	/**
-	 * Test that a portal implementation modified in the CMS branch is published into a separate, tagged Mesh branch, and the default branch is unchanged
+	 * Test that a portal implementation modified in the CMS branch is published as additional node with the global ID of the branch,
+	 * into the same Mesh branch, and that the node of the default branch is unchanged
 	 * @throws Exception
 	 */
 	@Test
@@ -180,22 +180,25 @@ public class MeshPublishPortalImplementationBranchTest {
 		publish();
 
 		String globalId = supply(() -> cmsBranch.getGlobalId().toString());
-		BranchResponse meshBranch = getMeshBranch();
-		assertThat(meshBranch.getName()).as("Name of Mesh branch").isEqualTo(MESH_PROJECT_NAME + " cmsbranch " + globalId);
-		assertThat(meshBranch.getLatest()).as("Latest flag").isFalse();
-		assertThat(meshBranch.getTags().stream().map(tag -> tag.getTagFamily() + ":" + tag.getName()).collect(Collectors.toList())).as("Tags of Mesh branch")
-				.containsOnly(MeshPublisher.CMS_BRANCH_TAGFAMILY + ":" + globalId,
-						MeshPublisher.CHANNEL_UUID_TAGFAMILY + ":" + MeshPublisher.CMS_BRANCH_CHANNEL_PREFIX + globalId);
+		String uuid = getMeshUuid(impl, null);
+		String branchUuid = getMeshUuid(impl, cmsBranch);
+		assertThat(branchUuid).as("Uuid of the branch node").isNotEqualTo(uuid);
+		assertThat(getRootChildren()).as("Children of the root node").containsOnly(uuid, branchUuid);
 
-		assertThat(downloadPackage(meshBranch.getName(), impl)).as("Package in Mesh branch").containsExactlyEntriesOf(Map.of("index.php", "changed"));
-		assertThat(downloadPackage(null, impl)).as("Package in default branch").containsExactlyEntriesOf(Map.of("index.php", "original"));
+		assertThat(getBranchField(branchUuid)).as("Branch of the branch node").isEqualTo(globalId);
+		assertThat(findNode(branchUuid).getFields().getStringField(MeshPortalImplementationPublisher.KEYWORD_FIELD).getString())
+				.as("Keyword of the branch node").isEqualTo(impl.getKeyword());
+		assertThat(downloadPackage(branchUuid)).as("Package of the branch node").containsExactlyEntriesOf(Map.of("index.php", "changed"));
 
-		// the default branch of the project is still the default branch
+		assertThat(getBranchField(uuid)).as("Branch of the default node").isNullOrEmpty();
+		assertThat(downloadPackage(uuid)).as("Package of the default node").containsExactlyEntriesOf(Map.of("index.php", "original"));
+
+		assertThat(mesh.client().findBranches(MESH_PROJECT_NAME).blockingGet().getData()).as("Mesh branches").hasSize(1);
 		assertThat(check().getContentRepository().getCheckStatus()).as("Check status after publishing").isEqualTo(Status.ok);
 	}
 
 	/**
-	 * Test that a portal implementation deleted in the CMS branch is removed from the Mesh branch only
+	 * Test that no branch node is published for a portal implementation deleted in the CMS branch
 	 * @throws Exception
 	 */
 	@Test
@@ -203,76 +206,67 @@ public class MeshPublishPortalImplementationBranchTest {
 		operate(() -> PortalImplementationBranchHandler.delete(cmsBranch, impl));
 		publish();
 
-		// the node is deleted in the Mesh branch only, so it still exists in the project, but is no child of the root node in the Mesh branch
-		BranchResponse meshBranch = getMeshBranch();
-		String uuid = getMeshUuid(impl);
-		assertThat(getRootChildren(meshBranch.getName())).as("Children of the root node in Mesh branch").doesNotContain(uuid);
-		assertThat(getRootChildren(null)).as("Children of the root node in default branch").contains(uuid);
-		assertThat(findNode(null, impl)).as("Node in default branch").isNotNull();
+		assertThat(getRootChildren()).as("Children of the root node").containsOnly(getMeshUuid(impl, null));
 	}
 
 	/**
-	 * Test that after resetting the portal implementation in the CMS branch, the existing Mesh branch gets the version of the default branch again
+	 * Test that the branch node is removed, after the portal implementation was reset in the CMS branch
 	 * @throws Exception
 	 */
 	@Test
 	public void testResetInBranch() throws Exception {
 		changeInBranch("changed");
 		publish();
-		BranchResponse meshBranch = getMeshBranch();
-		assertThat(downloadPackage(meshBranch.getName(), impl)).as("Package in Mesh branch before reset").containsExactlyEntriesOf(Map.of("index.php", "changed"));
+		String branchUuid = getMeshUuid(impl, cmsBranch);
+		assertThat(getRootChildren()).as("Children of the root node before reset").contains(branchUuid);
 
 		operate(() -> PortalImplementationBranchHandler.reset(cmsBranch, Integer.toString(impl.getId())));
 		publish();
 
-		assertThat(downloadPackage(meshBranch.getName(), impl)).as("Package in Mesh branch after reset").containsExactlyEntriesOf(Map.of("index.php", "original"));
+		assertThat(getRootChildren()).as("Children of the root node after reset").containsOnly(getMeshUuid(impl, null));
 	}
 
 	/**
-	 * Test that the check (without repair) reports an outdated portal implementation in the Mesh branch and a missing Mesh branch
+	 * Test that the check (without repair) reports a missing and an outdated branch node, and that the repair fixes them
 	 * @throws Exception
 	 */
 	@Test
 	public void testCheck() throws Exception {
 		repair();
 		changeInBranch("changed");
+		String label = String.format("Portal implementation %s (branch %s)", impl.getKeyword(), cmsBranch.getName());
 
 		ContentRepositoryResponse response = check();
-		assertThat(response.getContentRepository().getCheckStatus()).as("Check status with missing Mesh branch").isEqualTo(Status.error);
-		assertThat(response.getContentRepository().getCheckResult()).as("Check result with missing Mesh branch")
-				.contains("Branch for CMS branch " + cmsBranch.getName());
+		assertThat(response.getContentRepository().getCheckStatus()).as("Check status with missing branch node").isEqualTo(Status.error);
+		assertThat(response.getContentRepository().getCheckResult()).as("Check result with missing branch node").contains(label + " is missing");
 
 		repair();
 		assertThat(check().getContentRepository().getCheckStatus()).as("Check status after repair").isEqualTo(Status.ok);
-		BranchResponse meshBranch = getMeshBranch();
 
 		changeInBranch("changed again");
 		response = check();
-		assertThat(response.getContentRepository().getCheckStatus()).as("Check status with outdated node").isEqualTo(Status.error);
-		assertThat(response.getContentRepository().getCheckResult()).as("Check result with outdated node")
-				.contains(String.format("Portal implementation %s is outdated in project %s, branch %s", impl.getKeyword(), MESH_PROJECT_NAME,
-						meshBranch.getName()));
+		assertThat(response.getContentRepository().getCheckStatus()).as("Check status with outdated branch node").isEqualTo(Status.error);
+		assertThat(response.getContentRepository().getCheckResult()).as("Check result with outdated branch node").contains(label + " is outdated");
 
 		repair();
-		assertThat(downloadPackage(meshBranch.getName(), impl)).as("Package in Mesh branch after repair")
+		assertThat(downloadPackage(getMeshUuid(impl, cmsBranch))).as("Package of the branch node after repair")
 				.containsExactlyEntriesOf(Map.of("index.php", "changed again"));
 	}
 
 	/**
-	 * Test that publishing still works after the CMS branch was deleted, and that the Mesh branch is left unchanged
+	 * Test that the branch node is removed, after the CMS branch was deleted
 	 * @throws Exception
 	 */
 	@Test
 	public void testBranchDeleted() throws Exception {
 		changeInBranch("changed");
 		publish();
-		BranchResponse meshBranch = getMeshBranch();
+		assertThat(getRootChildren()).as("Children of the root node before deleting the branch").contains(getMeshUuid(impl, cmsBranch));
 
 		operate(t -> t.getObject(Branch.class, cmsBranch.getId(), true).delete(true));
 		publish();
 
-		assertThat(getCmsBranchMeshBranches()).as("Mesh branches for CMS branches").extracting(BranchResponse::getUuid).containsExactly(meshBranch.getUuid());
-		assertThat(downloadPackage(meshBranch.getName(), impl)).as("Package in Mesh branch").containsExactlyEntriesOf(Map.of("index.php", "changed"));
+		assertThat(getRootChildren()).as("Children of the root node after deleting the branch").containsOnly(getMeshUuid(impl, null));
 		assertThat(check().getContentRepository().getCheckStatus()).as("Check status").isEqualTo(Status.ok);
 	}
 
@@ -289,29 +283,6 @@ public class MeshPublishPortalImplementationBranchTest {
 			file.setContents(new ByteArrayInputStream(contents.getBytes(StandardCharsets.UTF_8)));
 			file.save();
 		});
-	}
-
-	/**
-	 * Get the Mesh branches, which are tagged for CMS branches
-	 * @return list of branches
-	 */
-	protected List<BranchResponse> getCmsBranchMeshBranches() {
-		return mesh.client().findBranches(MESH_PROJECT_NAME).blockingGet().getData().stream()
-				.filter(b -> b.getTags().stream().map(TagReference::getTagFamily).anyMatch(MeshPublisher.CMS_BRANCH_TAGFAMILY::equals))
-				.collect(Collectors.toList());
-	}
-
-	/**
-	 * Get the single Mesh branch for the CMS branch
-	 * @return Mesh branch
-	 * @throws NodeException
-	 */
-	protected BranchResponse getMeshBranch() throws NodeException {
-		String globalId = supply(() -> cmsBranch.getGlobalId().toString());
-		List<BranchResponse> branches = getCmsBranchMeshBranches().stream()
-				.filter(b -> b.getTags().stream().anyMatch(tag -> globalId.equals(tag.getName()))).collect(Collectors.toList());
-		assertThat(branches).as("Mesh branches for CMS branch " + globalId).hasSize(1);
-		return branches.get(0);
 	}
 
 	/**
@@ -374,60 +345,60 @@ public class MeshPublishPortalImplementationBranchTest {
 	}
 
 	/**
-	 * Get the uuid of the Mesh node for the portal implementation
+	 * Get the uuid of the Mesh node for the portal implementation in the given branch
 	 * @param impl portal implementation
+	 * @param branch CMS branch (null for the default branch)
 	 * @return uuid
 	 * @throws NodeException
 	 */
-	protected String getMeshUuid(PortalImplementation impl) throws NodeException {
+	protected String getMeshUuid(PortalImplementation impl, Branch branch) throws NodeException {
 		ProjectResponse project = mesh.client().findProjectByName(MESH_PROJECT_NAME).blockingGet();
-		return supply(() -> MeshPortalImplementationPublisher.getMeshUuid(impl, project.getUuid()));
+		return supply(() -> MeshPortalImplementationPublisher.getMeshUuid(impl, project.getUuid(), branch));
 	}
 
 	/**
-	 * Find the Mesh node of the portal implementation
-	 * @param branchName Mesh branch name (null for the default branch)
-	 * @param impl portal implementation
+	 * Find the Mesh node with given uuid
+	 * @param uuid uuid
 	 * @return node or null
-	 * @throws NodeException
 	 */
-	protected NodeResponse findNode(String branchName, PortalImplementation impl) throws NodeException {
-		String uuid = getMeshUuid(impl);
-		if (branchName != null) {
-			return mesh.client().findNodeByUuid(MESH_PROJECT_NAME, uuid, new NodeParametersImpl().setLanguages("en"),
-					new VersioningParametersImpl().setBranch(branchName)).toMaybe().onErrorComplete().blockingGet();
-		} else {
-			return mesh.client().findNodeByUuid(MESH_PROJECT_NAME, uuid, new NodeParametersImpl().setLanguages("en")).toMaybe().onErrorComplete()
-					.blockingGet();
-		}
+	protected NodeResponse findNode(String uuid) {
+		return mesh.client().findNodeByUuid(MESH_PROJECT_NAME, uuid, new NodeParametersImpl().setLanguages("en")).toMaybe().onErrorComplete()
+				.blockingGet();
 	}
 
 	/**
-	 * Get the uuids of the children of the project root node
-	 * @param branchName Mesh branch name (null for the default branch)
+	 * Get the value of the field "branch" of the Mesh node
+	 * @param uuid uuid of the node
+	 * @return field value (null if the field is not set)
+	 */
+	protected String getBranchField(String uuid) {
+		NodeResponse node = findNode(uuid);
+		assertThat(node).as("Node " + uuid).isNotNull();
+		StringFieldImpl field = node.getFields().getStringField(MeshPortalImplementationPublisher.BRANCH_FIELD);
+		return field != null ? field.getString() : null;
+	}
+
+	/**
+	 * Get the uuids of the children of the project root node, which are portal implementations
 	 * @return list of uuids
 	 */
-	protected List<String> getRootChildren(String branchName) {
+	protected List<String> getRootChildren() {
 		ProjectResponse project = mesh.client().findProjectByName(MESH_PROJECT_NAME).blockingGet();
-		NodeListResponse children = branchName != null
-				? mesh.client().findNodeChildren(MESH_PROJECT_NAME, project.getRootNode().getUuid(), new VersioningParametersImpl().setBranch(branchName),
-						new NodeParametersImpl().setLanguages("en")).blockingGet()
-				: mesh.client().findNodeChildren(MESH_PROJECT_NAME, project.getRootNode().getUuid(), new NodeParametersImpl().setLanguages("en")).blockingGet();
-		return children.getData().stream().map(NodeResponse::getUuid).collect(Collectors.toList());
+		NodeListResponse children = mesh.client().findNodeChildren(MESH_PROJECT_NAME, project.getRootNode().getUuid(),
+				new NodeParametersImpl().setLanguages("en")).blockingGet();
+		return children.getData().stream().filter(child -> child.getSchema() != null
+				&& child.getSchema().getName().endsWith("_" + MeshPortalImplementationPublisher.SCHEMA_SUFFIX)).map(NodeResponse::getUuid)
+				.collect(Collectors.toList());
 	}
 
 	/**
-	 * Download and unzip the package of the portal implementation
-	 * @param branchName Mesh branch name (null for the default branch)
-	 * @param impl portal implementation
+	 * Download and unzip the package of the Mesh node
+	 * @param uuid uuid of the node
 	 * @return sorted map of paths to contents
 	 * @throws Exception
 	 */
-	protected Map<String, String> downloadPackage(String branchName, PortalImplementation impl) throws Exception {
-		String uuid = getMeshUuid(impl);
-		MeshBinaryResponse response = branchName != null
-				? mesh.client().downloadBinaryField(MESH_PROJECT_NAME, uuid, "en", "package", new VersioningParametersImpl().setBranch(branchName)).blockingGet()
-				: mesh.client().downloadBinaryField(MESH_PROJECT_NAME, uuid, "en", "package").blockingGet();
+	protected Map<String, String> downloadPackage(String uuid) throws Exception {
+		MeshBinaryResponse response = mesh.client().downloadBinaryField(MESH_PROJECT_NAME, uuid, "en", "package").blockingGet();
 		Map<String, String> contents = new TreeMap<>();
 		try (InputStream in = response.getStream(); ZipInputStream zip = new ZipInputStream(in)) {
 			ZipEntry entry;

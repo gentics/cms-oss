@@ -105,6 +105,16 @@ public class PortalStaticFileTest {
 	private static List<String> portalReceivedCookies = Collections.synchronizedList(new ArrayList<>());
 
 	/**
+	 * Conditional request headers (If-Modified-Since, If-None-Match), the fake portal received with requests to {@link #CACHED_PATH}
+	 */
+	private static List<String> portalReceivedConditionals = Collections.synchronizedList(new ArrayList<>());
+
+	/**
+	 * Path of the static file, which the fake portal returns with caching headers (like a web server)
+	 */
+	private static final String CACHED_PATH = "/static/cached.css";
+
+	/**
 	 * Node with mesh preview URL
 	 */
 	private static Node portalNode;
@@ -246,6 +256,15 @@ public class PortalStaticFileTest {
 			exchange.getResponseHeaders().add("Content-Type", "text/css");
 			exchange.getResponseHeaders().add("X-Portal", "true");
 			exchange.getResponseHeaders().add("Set-Cookie", "portalcookie=bla; Path=/");
+			if (uri.startsWith(CACHED_PATH)) {
+				for (String name : Arrays.asList("If-Modified-Since", "If-None-Match")) {
+					exchange.getRequestHeaders().getOrDefault(name, Collections.emptyList()).forEach(value -> portalReceivedConditionals.add(name + ": " + value));
+				}
+				exchange.getResponseHeaders().add("Cache-Control", "public, max-age=3600");
+				exchange.getResponseHeaders().add("Expires", "Thu, 01 Jan 2099 00:00:00 GMT");
+				exchange.getResponseHeaders().add("Last-Modified", "Mon, 07 Dec 2026 10:00:00 GMT");
+				exchange.getResponseHeaders().add("ETag", "\"portal\"");
+			}
 		} else {
 			exchange.sendResponseHeaders(404, -1);
 			exchange.close();
@@ -266,6 +285,7 @@ public class PortalStaticFileTest {
 	@Before
 	public void setup() throws Exception {
 		portalReceivedCookies.clear();
+		portalReceivedConditionals.clear();
 		client = new OkHttpClient.Builder()
 			.callTimeout(Duration.ofSeconds(10))
 			.cookieJar(new CookieJar() {
@@ -667,6 +687,69 @@ public class PortalStaticFileTest {
 			assertThat(response.code()).as("Response code").isEqualTo(403);
 		}
 		assertThat(portalReceivedCookies).as("Requests to the portal").isEmpty();
+	}
+
+	/**
+	 * Static files proxied to the portal must not be cached by the browser and conditional request headers must not be proxied, because the same URL
+	 * returns the file of the branch or of the default branch, depending on the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testStaticFileNotCacheable() throws Exception {
+		for (String branchValue : Arrays.asList(null, branch.getGlobalId())) {
+			List<String> cookies = new ArrayList<>(Arrays.asList(RenderUtils.PORTAL_PREVIEW_NODE_COOKIE + "=" + portalNode.getId(),
+					SessionToken.SESSION_SECRET_COOKIE_NAME + "=" + sessionSecret));
+			if (branchValue != null) {
+				cookies.add(RenderUtils.PORTAL_PREVIEW_BRANCH_COOKIE + "=" + branchValue);
+			}
+			Request request = conditional(new Request.Builder().url(String.format("http://localhost:%d%s", OSSRunner.getPort(), CACHED_PATH)))
+					.header("Cookie", String.join("; ", cookies)).build();
+			try (Response response = new OkHttpClient().newCall(request).execute()) {
+				assertNotCacheable(response, "branch cookie " + branchValue);
+			}
+		}
+	}
+
+	/**
+	 * Requests through the node preview proxy must not be cached by the browser and conditional request headers must not be proxied, because the same URL
+	 * returns the file of the branch or of the default branch, depending on the branch cookie
+	 * @throws Exception
+	 */
+	@Test
+	public void testProxyNotCacheable() throws Exception {
+		for (String branchValue : Arrays.asList(null, branch.getGlobalId())) {
+			if (branchValue != null) {
+				storedCookies.add(branchCookie(branchValue));
+			}
+			Request request = conditional(new Request.Builder().url(url("/rest/node/" + portalNode.getId() + "/preview/proxy" + CACHED_PATH).build()))
+					.build();
+			try (Response response = client.newCall(request).execute()) {
+				assertNotCacheable(response, "branch cookie " + branchValue);
+			}
+		}
+	}
+
+	/**
+	 * Add conditional request headers (as a browser does for a cached response) to the request builder
+	 * @param builder request builder
+	 * @return request builder
+	 */
+	private Request.Builder conditional(Request.Builder builder) {
+		return builder.header("If-Modified-Since", "Mon, 07 Dec 2026 10:00:00 GMT").header("If-None-Match", "\"portal\"");
+	}
+
+	/**
+	 * Assert that the response was proxied without conditional request headers and must not be stored by the browser
+	 * @param response response
+	 * @param description description of the request
+	 * @throws IOException
+	 */
+	private void assertNotCacheable(Response response, String description) throws IOException {
+		assertThat(response.code()).as("Response code, " + description).isEqualTo(200);
+		assertThat(response.body().string()).as("Response body, " + description).startsWith(PORTAL_STATIC_PREFIX + CACHED_PATH);
+		assertThat(portalReceivedConditionals).as("Conditional headers received by the portal, " + description).isEmpty();
+		assertThat(response.headers("Cache-Control")).as("Cache-Control, " + description).containsExactly("no-store");
+		assertThat(response.headers("Expires")).as("Expires, " + description).isEmpty();
 	}
 
 	/**

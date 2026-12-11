@@ -92,16 +92,19 @@ public class NodePreviewProxyResourceImpl implements NodePreviewProxyResource {
 	protected static NodeLogger logger = NodeLogger.getNodeLogger(NodePreviewProxyResourceImpl.class);
 
 	/**
-	 * Lowercase names of request headers, which will not be forwarded
+	 * Lowercase names of request headers, which will not be forwarded. Conditional request headers are not forwarded, because the same URL returns
+	 * different responses with and without branch (see {@link RenderUtils#PORTAL_PREVIEW_BRANCH_COOKIE})
 	 */
 	protected final static List<String> IGNORED_REQUEST_HEADERS = Arrays
-			.asList(StringUtils.lowerCase(HttpHeaders.CONTENT_LENGTH));
+			.asList(StringUtils.lowerCase(HttpHeaders.CONTENT_LENGTH), StringUtils.lowerCase(HttpHeaders.IF_MODIFIED_SINCE),
+					StringUtils.lowerCase(HttpHeaders.IF_NONE_MATCH));
 
 	/**
 	 * Lowercase names of response headers, which will not be forwarded
 	 */
 	protected final static List<String> IGNORED_RESPONSE_HEADERS = Arrays.asList(
-			StringUtils.lowerCase(HttpHeaders.CONTENT_LENGTH));
+			StringUtils.lowerCase(HttpHeaders.CONTENT_LENGTH), StringUtils.lowerCase(HttpHeaders.CACHE_CONTROL),
+			StringUtils.lowerCase(HttpHeaders.EXPIRES));
 
 	protected static final Pattern URL_PATTERN
 			= Pattern.compile("(?<protocol>(http://|https://|//))?(?<host>[^\\:]+)(\\:(?<port>[0-9]+))?/(?<path>.+)");
@@ -359,6 +362,8 @@ public class NodePreviewProxyResourceImpl implements NodePreviewProxyResource {
 				}
 				responseBuilder.header(name, value);
 			}
+			// the same URL returns different responses with and without branch, so the browser must not store the response
+			responseBuilder.header(HttpHeaders.CACHE_CONTROL, "no-store");
 
 			// add new StreamingResource implementation, that closes the response after streaming everything (or when streaming fails)
 			StreamingOutput streamingOutput = new StreamingOutput() {

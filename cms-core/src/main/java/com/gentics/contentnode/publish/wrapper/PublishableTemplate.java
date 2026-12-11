@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +28,7 @@ import com.gentics.contentnode.object.NodeObject;
 import com.gentics.contentnode.object.NodeObjectInfo;
 import com.gentics.contentnode.object.ObjectTag;
 import com.gentics.contentnode.object.Page;
+import com.gentics.contentnode.object.Part;
 import com.gentics.contentnode.object.SystemUser;
 import com.gentics.contentnode.object.Template;
 import com.gentics.contentnode.object.TemplateTag;
@@ -500,6 +502,22 @@ public class PublishableTemplate extends AbstractTemplate {
 		@Override
 		public boolean getMandatory() {
 			return ObjectTransformer.getBoolean(tag.getMandatory(), false);
+		}
+
+		@Override
+		public Map<Integer, Set<Integer>> getAllowedConstructs() throws NodeException {
+			Map<String, List<Integer>> restAllowedConstructs = tag.getAllowedConstructs();
+			if (restAllowedConstructs == null || restAllowedConstructs.isEmpty()) {
+				return Collections.emptyMap();
+			}
+			Map<Integer, Set<Integer>> allowedConstructs = new HashMap<>();
+			for (Part part : getConstruct().getParts()) {
+				List<Integer> constructIds = restAllowedConstructs.get(part.getKeyname());
+				if (constructIds != null) {
+					allowedConstructs.put(part.getId(), Collections.unmodifiableSet(new HashSet<>(constructIds)));
+				}
+			}
+			return Collections.unmodifiableMap(allowedConstructs);
 		}
 
 		@Override

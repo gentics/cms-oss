@@ -97,6 +97,14 @@ export interface TemplateTag extends Tag {
 
     /** True if the Tag has to be filled in by all Pages. */
     mandatory: boolean;
+
+    /**
+     * Restrictions for constructs, which may be embedded into text parts of the tag.
+     * Keys are the part keywords, values are the IDs of the constructs, which may be embedded into the part.
+     * Parts, which are not contained, are not restricted. An empty array means that no tags may be embedded at all.
+     * When saving, omitting the property leaves the restrictions unchanged, setting it replaces all restrictions.
+     */
+    allowedConstructs?: Record<string, number[]>;
 }
 
 /**

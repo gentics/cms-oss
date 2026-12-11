@@ -2,9 +2,12 @@ package com.gentics.contentnode.rest.resource.impl.devtools.resolver;
 
 import com.gentics.api.lib.exception.NodeException;
 import com.gentics.contentnode.devtools.PackageObject;
+import com.gentics.contentnode.factory.Transaction;
+import com.gentics.contentnode.factory.TransactionManager;
 import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ObjectTag;
 import com.gentics.contentnode.object.ObjectTagDefinition;
+import com.gentics.contentnode.object.Part;
 import com.gentics.contentnode.object.Template;
 import com.gentics.contentnode.object.TemplateTag;
 import com.gentics.contentnode.rest.model.devtools.dependency.PackageDependency;
@@ -12,6 +15,8 @@ import com.gentics.contentnode.rest.model.devtools.dependency.ReferenceDependenc
 import com.gentics.contentnode.rest.model.devtools.dependency.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class TemplateResolver extends AbstractDependencyResolver {
 
@@ -74,20 +79,38 @@ public class TemplateResolver extends AbstractDependencyResolver {
 			throws NodeException {
 		List<ReferenceDependency> referencedDependencies = new ArrayList<>();
 
+		Transaction t = TransactionManager.getCurrentTransaction();
 		for (TemplateTag tag : templateTags) {
-			Construct construct = tag.getConstruct();
+			referencedDependencies.add(getConstructDependency(tag.getConstruct()));
 
-			ReferenceDependency dependency = new PackageDependency.Builder<>(
-					ReferenceDependency.class).withGlobalId(
-							construct.getGlobalId().toString()).withName(construct.getName().toString())
-					.withType(Type.CONSTRUCT)
-					.build()
-					.withIsInPackage(isInPackage(Construct.class, construct.getGlobalId().toString()));
-
-			referencedDependencies.add(dependency);
+			// constructs, which are allowed to be embedded into parts (of the current construct) of the template tag
+			Map<Integer, Set<Integer>> allowedConstructs = tag.getAllowedConstructs();
+			for (Part part : tag.getConstruct().getParts()) {
+				Set<Integer> constructIds = allowedConstructs.get(part.getId());
+				if (constructIds != null) {
+					for (Construct allowedConstruct : t.getObjects(Construct.class, constructIds)) {
+						referencedDependencies.add(getConstructDependency(allowedConstruct));
+					}
+				}
+			}
 		}
 
 		return referencedDependencies;
+	}
+
+	/**
+	 * Create the dependency on the given construct
+	 * @param construct construct
+	 * @return dependency
+	 * @throws NodeException
+	 */
+	private ReferenceDependency getConstructDependency(Construct construct) throws NodeException {
+		return new PackageDependency.Builder<>(
+				ReferenceDependency.class).withGlobalId(
+						construct.getGlobalId().toString()).withName(construct.getName().toString())
+				.withType(Type.CONSTRUCT)
+				.build()
+				.withIsInPackage(isInPackage(Construct.class, construct.getGlobalId().toString()));
 	}
 
 }

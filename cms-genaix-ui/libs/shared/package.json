@@ -1,0 +1,37 @@
+{
+  "name": "genaix-ui-shared",
+  "private": true,
+  "version": "9.0.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Shared code of the GenAIx UIs: component layer, design tokens, CMS and GenAIx clients, login, i18n. Imported as source through the @shared/ alias.",
+  "engines": {
+    "node": ">=26.4.0",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "generate:api": "openapi-typescript ../../.claude/contracts/openapi.yaml -o src/services/apiService/genaix/schema.d.ts",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm run test:run"
+  },
+  "author": "Gentics PSC",
+  "dependencies": {
+    "@base-ui/react": "^1.8.0",
+    "@tanstack/react-query": "^5.103.2",
+    "@tanstack/react-router": "^1.170.40",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "i18next": "^26.4.2",
+    "keycloak-js": "^26.2.4",
+    "lucide-react": "^1.49.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-i18next": "^17.0.15",
+    "tailwind-merge": "^3.7.0",
+    "zustand": "^5.0.15"
+  }
+}

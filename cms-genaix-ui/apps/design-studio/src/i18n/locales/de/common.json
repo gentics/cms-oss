@@ -1,0 +1,11 @@
+{
+    "topbar": {
+        "brand": "Gentics Design Studio"
+    },
+    "studio": {
+        "start": {
+            "title": "Design Studio",
+            "intro": "Hier entsteht das Design Studio."
+        }
+    }
+}

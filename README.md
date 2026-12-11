@@ -33,7 +33,7 @@ getting-started guide.
   clean URLs.
 * **Publishing into Mesh.** Pages, files, images and structured objects are published into Gentics Mesh and
   are available there through REST and GraphQL.
-* **Workspace.** The AI co-pilot for editors ([`workspace-ui`](workspace-ui)): a chat-based assistant
+* **Workspace.** The AI co-pilot for editors ([`cms-genaix-ui/apps/workspace-ui`](cms-genaix-ui/apps/workspace-ui)): a chat-based assistant
   that works on the content of the CMS, with every action bound to the user's CMS permissions. AI calls go
   through GenAIx, the Gentics-hosted AI service, via the CMS proxy, so no key ever reaches the browser.
 * **MCP tools.** The CMS exposes its content operations through the Model Context Protocol
@@ -53,7 +53,7 @@ cms-oss/
 ├── cms-core                  the server: publishing, permissions, rendering, MCP tools
 ├── cms-oss-server            server distribution (Docker image gentics/cms-oss)
 ├── cms-ui                    editor and admin UI, NX monorepo (Angular)
-├── workspace-ui              Workspace, the AI co-pilot for editors (React/Vite)
+├── cms-genaix-ui             GenAIx UIs, npm workspaces (React/Vite): Workspace, Design Studio, shared library
 ├── cms-aloha-*               Aloha Editor bundle and plugins
 ├── cms-cache, cms-cluster, cms-search, cms-linkchecker, cms-translation
 ├── cms-oss-doc, cms-oss-changelog
@@ -87,8 +87,8 @@ mvn clean install -DskipTests
 ```
 
 The reactor builds the core and the `ee/` modules. The UIs have their own tooling, see
-[`cms-ui/README.md`](cms-ui/README.md) (NX) and [`workspace-ui/README.md`](workspace-ui/README.md) (Vite,
-with a local GenAIx mock for development).
+[`cms-ui/README.md`](cms-ui/README.md) (NX) and [`cms-genaix-ui/README.md`](cms-genaix-ui/README.md) (npm workspaces,
+Vite; the Workspace with a local GenAIx mock for development).
 
 ### Talk to it
 

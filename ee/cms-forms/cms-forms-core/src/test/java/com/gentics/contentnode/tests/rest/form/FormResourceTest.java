@@ -1760,7 +1760,8 @@ public class FormResourceTest {
 		// grant the group the permissions to view the node and to view and publish forms in the folder
 		operate(() -> executeUpdate("DELETE FROM perm WHERE usergroup_id = ?", new Object[] { testGroup.getId() }));
 		operate(() -> PermissionStore.getInstance().refreshGroupLocal(testGroup.getId()));
-		operate(() -> setPermissions(Folder.TYPE_FOLDER, nodeRootFolder.getId(), Arrays.asList(testGroup),
+		// permissions on the root folder are set on the node (like ContentNodeTestUtils.perm() does)
+		operate(() -> setPermissions(Node.TYPE_NODE, nodeRootFolder.getId(), Arrays.asList(testGroup),
 				new Permission(PermType.read.getBit()).toString()));
 		operate(() -> setPermissions(Folder.TYPE_FOLDER, testFolder.getId(), Arrays.asList(testGroup),
 				new Permission(PermType.read.getBit(), PermType.viewform.getBit(), PermType.publishform.getBit()).toString()));

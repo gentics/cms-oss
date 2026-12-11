@@ -7,14 +7,14 @@ Configuration:
       name: STDOUT
       target: SYSTEM_OUT
       PatternLayout:
-        Pattern: "%d [%t] %-5p %c - %m%n"
+        Pattern: "%d [%t] %-5p %c%replace{ trace_id=%X{trace_id}:%X{trace_flags}}{ trace_id=(:|[0-9a-f]*:[0-9a-f][02468ace])$|:([0-9a-f][13579bdf])?$}{} - %m%n"
     File:
       name: LOGFILE
       fileName: "/cms/logs/full.log"
       append: true
       createOnDemand: true
       PatternLayout:
-        Pattern: "%d [%t] %-5p %c - %m%n"
+        Pattern: "%d [%t] %-5p %c%replace{ trace_id=%X{trace_id}:%X{trace_flags}}{ trace_id=(:|[0-9a-f]*:[0-9a-f][02468ace])$|:([0-9a-f][13579bdf])?$}{} - %m%n"
   Loggers:
     logger:
       -

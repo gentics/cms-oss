@@ -6,7 +6,7 @@
 	<parent>
 		<groupId>com.gentics.cms-oss</groupId>
 		<artifactId>cms-genaix-ui</artifactId>
-		<version>9.0.0-SNAPSHOT</version>
+		<version>ci-devtest-SNAPSHOT</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
 

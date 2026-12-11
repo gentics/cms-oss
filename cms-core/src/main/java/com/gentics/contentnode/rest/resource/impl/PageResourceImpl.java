@@ -58,6 +58,7 @@ import com.gentics.contentnode.job.MultiPagePublishJob;
 import com.gentics.contentnode.messaging.MessageSender;
 import com.gentics.contentnode.msg.NodeMessage;
 import com.gentics.contentnode.object.ContentLanguage;
+import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.ContentTag;
 import com.gentics.contentnode.object.File;
 import com.gentics.contentnode.object.Folder;
@@ -74,6 +75,7 @@ import com.gentics.contentnode.object.PublishWorkflowStep;
 import com.gentics.contentnode.object.SystemUser;
 import com.gentics.contentnode.object.Tag;
 import com.gentics.contentnode.object.Template;
+import com.gentics.contentnode.object.TemplateTag;
 import com.gentics.contentnode.object.UserGroup;
 import com.gentics.contentnode.object.Value;
 import com.gentics.contentnode.object.ValueList;
@@ -1202,6 +1204,12 @@ public class PageResourceImpl implements PageResource {
 
 			// delete the tags, which are requested to be deleted
 			ModelBuilder.deleteTags(tagsToDelete, page);
+
+			// check whether the posted tags only embed allowed constructs
+			GenericResponse restrictionViolation = checkEmbeddedTagRestrictions(restPage, page);
+			if (restrictionViolation != null) {
+				return restrictionViolation;
+			}
 
 			// save the page
 			page.save(request.isCreateVersion());
@@ -3567,6 +3575,75 @@ public class PageResourceImpl implements PageResource {
 		}
 
 		return prefixedPath.toString();
+	}
+
+	/**
+	 * Check whether the posted tags, which come from template tags with restrictions for embedded constructs, only embed tags of
+	 * allowed constructs into the restricted parts. Only tags directly embedded into the restricted parts are checked. Tags of the
+	 * magic link construct are always allowed.
+	 * @param restPage posted page
+	 * @param page page (with the posted data already applied)
+	 * @return null if all embedded tags are allowed, otherwise a response with response code {@link ResponseCode#INVALIDDATA} and the message
+	 * @throws NodeException
+	 */
+	protected GenericResponse checkEmbeddedTagRestrictions(com.gentics.contentnode.rest.model.Page restPage, Page page) throws NodeException {
+		Map<String, com.gentics.contentnode.rest.model.Tag> restTags = restPage.getTags();
+		if (restTags == null || restTags.isEmpty()) {
+			return null;
+		}
+
+		Map<String, TemplateTag> templateTags = page.getTemplate().getTemplateTags();
+		Map<String, ContentTag> contentTags = page.getContentTags();
+		String magicLinkKeyword = null;
+
+		for (String tagName : restTags.keySet()) {
+			TemplateTag templateTag = templateTags.get(tagName);
+			if (templateTag == null) {
+				continue;
+			}
+			Map<Integer, Set<Integer>> allowedConstructs = templateTag.getAllowedConstructs();
+			if (allowedConstructs.isEmpty()) {
+				continue;
+			}
+			ContentTag contentTag = contentTags.get(tagName);
+			if (contentTag == null) {
+				continue;
+			}
+
+			for (Value value : contentTag.getValues()) {
+				Set<Integer> allowedConstructIds = allowedConstructs.get(value.getPartId());
+				String text = value.getValueText();
+				if (allowedConstructIds == null || StringUtils.isEmpty(text)) {
+					continue;
+				}
+
+				for (ContentTag embeddedTag : contentTags.values()) {
+					String embeddedName = embeddedTag.getName();
+					// same notation as in MiscUtils.getEmbeddedTagNames()
+					if (StringUtils.isEqual(embeddedName, tagName) || !text.contains("<node " + embeddedName + ">")) {
+						continue;
+					}
+					Construct embeddedConstruct = embeddedTag.getConstruct();
+					if (allowedConstructIds.contains(embeddedConstruct.getId())) {
+						continue;
+					}
+					if (magicLinkKeyword == null) {
+						magicLinkKeyword = ObjectTransformer.getString(AlohaRenderer.getMagicLinkConstructKeyword(page.getOwningNode()), "");
+					}
+					if (StringUtils.isEqual(magicLinkKeyword, embeddedConstruct.getKeyword())) {
+						continue;
+					}
+
+					// like the other validation errors when saving a page, this is returned as response (and not thrown as exception, which
+					// would be mapped to an HTTP error status), so that clients like the Aloha Editor can show the message
+					String message = I18NHelper.get("page.embeddedtag.notallowed", embeddedName, embeddedConstruct.getName().toString(),
+							value.getPart().getKeyname(), tagName);
+					return new GenericResponse(new Message(Message.Type.CRITICAL, message), new ResponseInfo(ResponseCode.INVALIDDATA, message));
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**

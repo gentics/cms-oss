@@ -45,6 +45,7 @@ export class EditTemplateTagModalComponent extends BaseModal<TemplateTag> implem
             editableInPage: this.tag.editableInPage ?? true,
             mandatory: this.tag.mandatory ?? false,
             properties: this.tag.properties ?? {},
+            allowedConstructs: this.tag.allowedConstructs ?? {},
         }, Validators.required);
     }
 

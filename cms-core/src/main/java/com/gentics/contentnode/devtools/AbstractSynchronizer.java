@@ -19,6 +19,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -882,6 +883,38 @@ public abstract class AbstractSynchronizer <T extends SynchronizableNodeObject, 
 
 		to.setPublic(from.isEditableInPage());
 		to.setMandatory(from.isMandatory());
+
+		Map<Integer, Set<Integer>> allowedConstructs = new HashMap<>();
+		if (from.getAllowedConstructs() != null) {
+			Transaction t = TransactionManager.getCurrentTransaction();
+			Map<String, Part> partsByKeyword = new HashMap<>();
+			for (Part part : to.getConstruct().getParts()) {
+				partsByKeyword.put(part.getKeyname(), part);
+			}
+
+			for (Map.Entry<String, List<String>> entry : from.getAllowedConstructs().entrySet()) {
+				if (entry.getValue() == null) {
+					continue;
+				}
+				Part part = partsByKeyword.get(entry.getKey());
+				if (part == null) {
+					throw new NodeException("Part " + entry.getKey() + " restricted in templatetag " + from.getName() + " does not exist");
+				}
+				if (!TemplateTag.isEmbeddingRestrictable(part)) {
+					throw new NodeException("Embedding cannot be restricted for part " + entry.getKey() + " of templatetag " + from.getName());
+				}
+				Set<Integer> constructIds = new HashSet<>();
+				for (String constructGlobalId : entry.getValue()) {
+					Construct construct = t.getObject(Construct.class, constructGlobalId);
+					if (construct == null) {
+						throw new NodeException("Construct " + constructGlobalId + " does not exist");
+					}
+					constructIds.add(construct.getId());
+				}
+				allowedConstructs.put(part.getId(), constructIds);
+			}
+		}
+		to.setAllowedConstructs(allowedConstructs);
 
 		return to;
 	}

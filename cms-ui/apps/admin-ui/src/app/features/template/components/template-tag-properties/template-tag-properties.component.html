@@ -46,6 +46,37 @@
           formControlName="mandatory"
         ></gtx-checkbox>
       </div>
+      @if (restrictableParts.length > 0) {
+        <div class="input-container small-12 medium-12 columns embedding-restrictions">
+          <h5 class="restrictions-title">{{ 'template_tag.allowedConstructs' | gtxI18n }}</h5>
+          @for (part of restrictableParts; track part.keyword) {
+            <div class="restriction-part" [attr.data-part]="part.keyword">
+              <gtx-checkbox
+                class="restriction-toggle"
+                [label]="'template_tag.restrictEmbedding' | gtxI18n:{ part: (part.name || part.keyword) }"
+                [value]="isRestricted(part.keyword)"
+                [disabled]="disabled"
+                (valueChange)="setRestricted(part.keyword, $event)"
+              ></gtx-checkbox>
+              @if (isRestricted(part.keyword)) {
+                <gtx-select
+                  class="restriction-constructs"
+                  [multiple]="true"
+                  [label]="'template_tag.allowedConstructsForPart' | gtxI18n:{ part: (part.name || part.keyword) }"
+                  [placeholder]="'template_tag.noConstructsAllowed' | gtxI18n"
+                  [value]="getAllowedConstructIds(part.keyword)"
+                  [disabled]="disabled"
+                  (valueChange)="setAllowedConstructIds(part.keyword, $event)"
+                >
+                  @for (construct of embeddableConstructs; track construct.id) {
+                    <gtx-option [value]="construct.id">{{ construct.name }}</gtx-option>
+                  }
+                </gtx-select>
+              }
+            </div>
+          }
+        </div>
+      }
       @if (mode === TemplateTagPropertiesMode.UPDATE) {
         <div class="input-container small-12 medium-12 columns">
           <gtx-tag-editor-wrapper

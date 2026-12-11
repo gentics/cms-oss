@@ -33,6 +33,7 @@ import {
     Tags,
     User,
 } from '@gentics/cms-models';
+import { GCMSRestClientRequestError } from '@gentics/cms-rest-client';
 import { GCMSRestClientService } from '@gentics/cms-rest-client-angular';
 import { FilePickerComponent, ModalService } from '@gentics/ui-core';
 import { debounce, isEqual } from 'lodash-es';
@@ -81,6 +82,7 @@ import { PublishableStateUtil } from '../../../shared/util/entity-states';
 import {
     AddEditedEntityToRecentItemsAction,
     ApplicationStateService,
+    CancelEditingAction,
     CloseEditorAction,
     ComparePageVersionSourcesAction,
     ComparePageVersionsAction,
@@ -92,6 +94,7 @@ import {
     MarkContentAsModifiedAction,
     MarkObjectPropertiesAsModifiedAction,
     PreviewPageVersionAction,
+    ResetPageLockAction,
     SaveErrorAction,
     SaveSuccessAction,
     StartSavingAction,
@@ -190,6 +193,8 @@ export class ContentFrameComponent implements OnInit, AfterViewInit, OnDestroy {
     saveButtonVisible = true;
     saveButtonIsDisabled = false;
     isLocked = false;
+    /** IDs of the forms, which have been locked on the server by this editor and have to be unlocked again. */
+    private lockedFormIds = new Set<number>();
 
     /** If has permission to publish and state is planned return true */
     isInQueue$: Observable<boolean> = undefined;
@@ -205,9 +210,11 @@ export class ContentFrameComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // eslint-disable-next-line no-underscore-dangle
     private cancelEditingDebounced: (item: Page | FileModel | Folder | Form | Image | Node) => void = ContentFrameComponent._debounce(
-        (item: Page | FileModel | Folder | Image | Node) => {
+        (item: Page | FileModel | Folder | Form | Image | Node) => {
             if (item && item.type === 'page') {
                 this.editorActions.cancelEditing(item.id);
+            } else if (item && item.type === 'form' && this.lockedFormIds.has(item.id)) {
+                this.unlockForm(item.id);
             }
         }, 250, { leading: true, trailing: false },
     );
@@ -343,20 +350,32 @@ export class ContentFrameComponent implements OnInit, AfterViewInit, OnDestroy {
                     }
                 };
 
-                return this.folderActions.getItem(params.itemId, params.type, options, true)
-                    .then(itemLoaded)
-                    .catch((error) => {
-                        // If there is an error, the user might not have edit permissions, so we try loading again without update=true.
-                        // This MUST be changed after the REST API can deliver all object property definitions without using update=true.
-                        if (!options['update']) {
-                            this.errorHandler.catch(error);
-                            return;
-                        }
+                // Forms are not locked by loading them with update=true, so they have to be locked explicitly
+                const editable = params.type === 'form' && requireLoadForUpdate
+                    ? this.lockForm(reqItemId)
+                    : Promise.resolve(true);
 
-                        delete options['update'];
-                        return this.folderActions.getItem(params.itemId, params.type, options)
-                            .then(itemLoaded);
-                    });
+                return editable.then((canEdit) => {
+                    if (!canEdit) {
+                        this.openLockedFormPreview(reqNodeId, reqItemId);
+                        return false;
+                    }
+
+                    return this.folderActions.getItem(params.itemId, params.type, options, true)
+                        .then(itemLoaded)
+                        .catch((error) => {
+                            // If there is an error, the user might not have edit permissions, so we try loading again without update=true.
+                            // This MUST be changed after the REST API can deliver all object property definitions without using update=true.
+                            if (!options['update']) {
+                                this.errorHandler.catch(error);
+                                return;
+                            }
+
+                            delete options['update'];
+                            return this.folderActions.getItem(params.itemId, params.type, options)
+                                .then(itemLoaded);
+                        });
+                });
             }),
         ).subscribe((params) => {
             if (typeof params !== 'boolean') {
@@ -893,6 +912,55 @@ span.diff-html-added {
         return typeof item.lockedBy === 'number'
             ? item.lockedBy !== currentUserId
             : (item.lockedBy as User)?.id !== currentUserId;
+    }
+
+    /**
+     * Locks the form on the server.
+     * Resolves to false if the form is locked by another user, otherwise to true.
+     */
+    private lockForm(formId: number): Promise<boolean> {
+        return this.client.form.lock(formId).toPromise()
+            .then(() => {
+                this.lockedFormIds.add(formId);
+                return true;
+            })
+            .catch((error) => {
+                if (error instanceof GCMSRestClientRequestError && error.responseCode === 409) {
+                    return false;
+                }
+                // Other errors (e.g. missing permissions) are handled when loading the form
+                return true;
+            });
+    }
+
+    /**
+     * Opens the preview of a form, which could not be edited because it is locked by another user.
+     */
+    private openLockedFormPreview(nodeId: number, formId: number): void {
+        this.notification.show({
+            type: 'warning',
+            message: 'message.form_locked_by_other',
+        });
+        this.navigationService.detailOrModal(nodeId, 'form', formId, EditMode.PREVIEW).navigate();
+    }
+
+    /**
+     * Unlocks a form, which has been locked by this editor.
+     */
+    private unlockForm(formId: number): void {
+        this.lockedFormIds.delete(formId);
+        this.client.form.unlock(formId).pipe(
+            catchError((error) => {
+                if (error instanceof GCMSRestClientRequestError && error.responseCode === 404) {
+                    // We tried to unlock a form that was deleted. We can ignore the error
+                    return of(null);
+                }
+                return throwError(error);
+            }),
+        ).subscribe(() => {
+            this.appState.dispatch(new CancelEditingAction());
+            this.appState.dispatch(new ResetPageLockAction(formId, 'form'));
+        });
     }
 
     public handleItemSave(behaviour: SaveBehaviour): Promise<any> | undefined {

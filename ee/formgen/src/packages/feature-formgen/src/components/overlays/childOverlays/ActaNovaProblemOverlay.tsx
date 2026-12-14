@@ -31,7 +31,6 @@ const ActaNovaProblemOverlay: React.FC<ICommonOverlayProps> = (
       {...props}
       showRetry={!isRestartOnlyProblem(getActaNovaProblemType(response))}
       closeAble={true}
-      onClose={() => formEventsUtils.cancelRedirect(props.uiState, mainFormState.returnUrl)}
     />
   );
 };

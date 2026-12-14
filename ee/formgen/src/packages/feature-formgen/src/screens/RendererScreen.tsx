@@ -366,7 +366,8 @@ const RendererScreen: React.FC<{
     }
   };
 
-  let FlowPage = ScreenComponents[flowPageReactClass];
+  // A reload (initForm with newFormId) resets the form state but not flowPageReactClass: render no screen until the form is loaded again.
+  let FlowPage = uiState.initDone ? ScreenComponents[flowPageReactClass] : undefined;
   let OverlayComponent;
   //if mock => mockType
   useEffect(() => {

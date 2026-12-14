@@ -1,0 +1,1 @@
+As the environment variable ADD_JAVA_OPTS of the CMS Docker image / `cms.addJavaOpts` of Helm chart no longer exist, use JAVA_TOOL_OPTIONS or `cms.javaToolOptions` respectively (default -Xmx1g) with the same values instead.

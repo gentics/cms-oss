@@ -5,28 +5,16 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 import { devCmsStub } from '../../libs/shared/vite/devCmsStub.ts';
+import { genaixDevProxy } from '../../libs/shared/vite/genaixDevProxy.ts';
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
     // Only GENAIX_* and CMS_* variables, read here on the dev server. They have no VITE_ prefix, so
     // they never reach the browser bundle. None has a default; see `.env.example`.
     const env = loadEnv(mode, import.meta.dirname, ['GENAIX_', 'CMS_']);
-    const genaixApiUrl = env.GENAIX_API_URL;
-    const genaixApiToken = env.GENAIX_API_TOKEN;
-    const genaixSubject = env.GENAIX_SUBJECT;
     const cmsProxyTarget = env.CMS_PROXY_TARGET;
-    // Proxied mode: /rest/proxy/genaix goes to the custom proxy of the CMS at CMS_PROXY_TARGET, which
-    // adds the installation token and the identity assertion, as in production. Needed for a GenAIx
-    // installation with a CMS key, which refuses direct mode (09-integration-guide.md, section 3).
-    const genaixViaCms = !!cmsProxyTarget && env.GENAIX_VIA_CMS === 'true';
-    // Direct mode only with a GenAIx URL; without one there is no /rest/proxy/genaix, so the dev
-    // server (and Playwright, which starts it) still runs without GenAIx.
-    const genaixDirect = !genaixViaCms && !!genaixApiUrl;
-    if (genaixDirect && (!genaixApiToken || !genaixSubject)) {
-        // Fail at startup rather than send `Bearer undefined` on every request.
-        const missing = [!genaixApiToken && 'GENAIX_API_TOKEN', !genaixSubject && 'GENAIX_SUBJECT'].filter(Boolean);
-        throw new Error(`GENAIX_API_URL is set, but not ${missing.join(' and ')} (see .env.example).`);
-    }
+    // /rest/proxy/genaix, shared with the Design Studio; throws at startup when a GENAIX_ value is missing.
+    const genaixProxy = genaixDevProxy(env);
 
     return {
         // Relative asset URLs in the build, so the CMS can serve `dist/` under any path (for example
@@ -55,30 +43,8 @@ export default defineConfig(({ mode }) => {
 
         server: {
             proxy: {
-                // Stands in for the CMS proxy in direct mode (09-integration-guide.md, section 3,
-                // "a development proxy in direct mode"): forward all of /rest/proxy/genaix, drop the
-                // browser's credentials and identity, and set the installation token and
-                // X-GCMS-Subject server-side. X-GenAIx-Installation is cleared, since it would switch
-                // the request into proxied mode. Listed before /rest, so it wins over the CMS forward below.
-                // With GENAIX_VIA_CMS it is left out, and the /rest forward sends it to the CMS proxy;
-                // without GENAIX_API_URL as well.
-                ...(!genaixDirect
-                    ? {}
-                    : {
-                        '/rest/proxy/genaix/': {
-                            target: genaixApiUrl,
-                            changeOrigin: true,
-                            rewrite: (path) => path.replace(/^\/rest\/proxy\/genaix/, ''),
-                            configure: (proxy) => {
-                                proxy.on('proxyReq', (proxyReq) => {
-                                    proxyReq.removeHeader('Cookie');
-                                    proxyReq.removeHeader('X-GenAIx-Installation');
-                                    proxyReq.setHeader('Authorization', `Bearer ${genaixApiToken}`);
-                                    proxyReq.setHeader('X-GCMS-Subject', genaixSubject);
-                                });
-                            },
-                        },
-                    }),
+                // GenAIx (libs/shared/vite/genaixDevProxy.ts). Listed before /rest, so it wins over the CMS forward below.
+                ...genaixProxy,
 
                 // In production the UI is served from the CMS host, so /rest is same-origin. In
                 // development the dev server forwards it to a CMS and keeps the CMS cookies on localhost.

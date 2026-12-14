@@ -1,0 +1,1 @@
+The environment variable ADD_JAVA_OPTS of the CMS Docker image is no longer documented, use JAVA_TOOL_OPTIONS (default -Xmx1g) with the same values instead.

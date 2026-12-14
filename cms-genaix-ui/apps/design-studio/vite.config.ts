@@ -5,13 +5,16 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 import { devCmsStub } from '../../libs/shared/vite/devCmsStub.ts';
+import { genaixDevProxy } from '../../libs/shared/vite/genaixDevProxy.ts';
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-    // Only CMS_* variables, read here on the dev server. They have no VITE_ prefix, so they never
-    // reach the browser bundle. See `.env.example`.
-    const env = loadEnv(mode, import.meta.dirname, ['CMS_']);
+    // Only GENAIX_* and CMS_* variables, read here on the dev server. They have no VITE_ prefix, so
+    // they never reach the browser bundle. None has a default; see `.env.example`.
+    const env = loadEnv(mode, import.meta.dirname, ['GENAIX_', 'CMS_']);
     const cmsProxyTarget = env.CMS_PROXY_TARGET;
+    // /rest/proxy/genaix, shared with the Workspace; throws at startup when a GENAIX_ value is missing.
+    const genaixProxy = genaixDevProxy(env);
 
     return {
         // Relative asset URLs in the build, so the CMS can serve `dist/` under `/studio/`, like the
@@ -47,6 +50,9 @@ export default defineConfig(({ mode }) => {
             // In production the Studio is served from the CMS host, so /rest is same-origin. In
             // development the dev server forwards it to a CMS and keeps the CMS cookies on localhost.
             proxy: {
+                // GenAIx (libs/shared/vite/genaixDevProxy.ts). Listed before /rest, so it wins over the CMS forward below.
+                ...genaixProxy,
+
                 ...(cmsProxyTarget
                     ? {
                         '/rest': {

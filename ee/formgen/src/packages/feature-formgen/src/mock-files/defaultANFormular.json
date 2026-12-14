@@ -47,7 +47,7 @@
         "updateOnChange": false,
         "validation": {
           "minValue": 10.5,
-          "maxValue": 200.3
+          "maxValue": 111111111111111111111.5
         },
         "mandatory": false,
         "isList": false,
@@ -1180,7 +1180,7 @@
             "type": "property",
             "id": "7EF4CA2A-DADD-4B9D-A2AD-A622F9A606DC",
             "label": {
-              "de": "Input Nummer Kommazahl"
+              "de": "Nummer Kommazahl mit Tausendendertrennzeichen"
             },
             "description": {},
             "formGridOptions": {
@@ -5447,7 +5447,7 @@
         "id": "e25b2776-56b3-43a0-a786-0ad43fc36b2c",
         "visible": true,
         "editable": true,
-        "name": "Input Nummer Kommazahl"
+        "name": "Nummer Kommazahl mit Tausendendertrennzeichen"
       },
       "7EF4CA2A-DADD-4B9D-A2AD-A622F9A606DA": {
         "id": "e25b2776-56b3-43a0-a786-0ad43fc36b2a",

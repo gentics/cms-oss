@@ -98,6 +98,11 @@ public class MapPreferences implements NodePreferences {
 		set(name, map);
 	}
 
+	@Override
+	public void setPropertyObject(String name, Object value) {
+		set(name, value);
+	}
+
 	@SuppressWarnings("unchecked")
 	@Override
 	public <T> T getPropertyObject(String name) {

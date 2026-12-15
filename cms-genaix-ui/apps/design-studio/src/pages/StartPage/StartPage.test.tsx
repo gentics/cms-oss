@@ -7,7 +7,7 @@ import { createWrapper } from '@shared/test/renderWithProviders';
 
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
-import { fetchTemplateSets, importTemplateSet, resetLocalTemplateSets } from '@/services/templateSetService/templateSetService';
+import { fetchTemplateSets, importTemplateSet } from '@/services/templateSetService/templateSetService';
 
 import { StartPage } from './StartPage';
 
@@ -21,50 +21,89 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
 
 const hour = 3_600_000;
 
-// Four design targets (`design.json` in files-internal), changed 2 hours to 6 days ago, and a package that is none.
-function designs(now: number): Record<string, object> {
-    const design = (targetId: string, status: string, hoursAgo: number, revisionCount: number) => {
+// Four design targets, each in its branch's directory of files-private (`design.json` and the page files of the current
+// revision), changed 2 hours to 6 days ago, and a branch directory that is none.
+function designFiles(now: number): Record<string, string> {
+    const design = (branch: string, targetId: string, status: string, hoursAgo: number, revisionCount: number, pages: string[]) => {
         const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status, by: 'genaix', at: new Date(now - (hoursAgo + i) * hour).toISOString() }));
+        const dir = `branches/${branch}/design`;
 
-        return { target_id: targetId, source_node_id: 3, node_id: 41, base: 'base/', current_revision: revisions[0]!.id, revisions };
+        return {
+            [`${dir}/design.json`]: JSON.stringify({ target_id: targetId, source_node_id: 3, node_id: 41, base: 'base/', current_revision: revisions[0]!.id, revisions }),
+            ...Object.fromEntries(pages.map((page) => [`${dir}/revisions/${revisions[0]!.id}/pages/${page}`, '<html></html>'])),
+        };
     };
 
     return {
-        s1: design('Stadtwerke relaunch', 'draft', 2, 2),
-        s2: design('Messe 2027 microsite', 'verified', 5, 2),
-        s3: design('Agentur Nordlicht import', 'approved', 72, 1),
-        s4: design('Karriereportal', 'draft', 144, 1),
+        ...design('s1', 'Stadtwerke relaunch', 'draft', 2, 2, ['home.de.html', 'home.en.html', 'news.de.html']),
+        ...design('s2', 'Messe 2027 microsite', 'verified', 5, 2, []),
+        ...design('s3', 'Agentur Nordlicht import', 'approved', 72, 1, ['home.de.html']),
+        ...design('s4', 'Karriereportal', 'draft', 144, 1, []),
+        'branches/s5/notes.txt': 'no design here',
     };
 }
 
+// The files-private storage of the package `design-studio`.
+const ROOT = '/rest/devtools/packages/design-studio/files-private';
+
 /**
- * The CMS: the packages and their design.json. Deleting a package answers `deleteStatus`; once it succeeds, the
- * package is gone.
+ * The CMS: the files of `designFiles`, listed and read. Deleting a file or a branch (`/rest/branch/{id}`) answers
+ * `deleteStatus`; once it succeeds, a file is gone. Creating a branch answers branch 21, or `409` for the name of a
+ * set; an upload stores its files.
  */
 function stubCms(deleteStatus = 204) {
-    const files = designs(Date.now());
+    const files = designFiles(Date.now());
+    const names = Object.values(files).flatMap((text) => {
+        try {
+            return [(JSON.parse(text) as { target_id: string }).target_id];
+        } catch {
+            return [];
+        }
+    });
 
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input) => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
-        const file = /^\/rest\/devtools\/packages\/([^/]+)\/files-internal\/design\/design\.json$/.exec(url);
 
-        if (url === '/rest/devtools/packages') {
-            return Response.json({ items: [{ name: 'corporate' }, ...Object.keys(files).map((name) => ({ name }))] });
+        if (url === '/rest/branch' && init?.method === 'POST') {
+            const { name } = JSON.parse(String(init.body)) as { name: string };
+
+            return names.includes(name) ? Response.json({}, { status: 409 }) : Response.json({ branch: { id: 21, name } });
         }
 
-        if (file) {
-            const design = files[file[1]!];
+        if (url.startsWith(`${ROOT}/`) && init?.method === 'POST') {
+            for (const part of (init.body as FormData).getAll('file') as File[]) {
+                files[`${decodeURIComponent(url.slice(ROOT.length + 1))}${part.name}`] = await part.text();
+            }
 
-            return design ? Response.json(design) : Response.json({}, { status: 404 });
+            return new Response(null, { status: 201 });
         }
 
-        const deleted = /^\/rest\/devtools\/packages\/([^/]+)$/.exec(url);
+        if (init?.method === 'DELETE') {
+            if (deleteStatus === 204 && url.startsWith(`${ROOT}/`)) {
+                delete files[decodeURIComponent(url.slice(ROOT.length + 1))];
+            }
 
-        if (deleted && deleteStatus === 204) {
-            delete files[deleted[1]!];
+            return new Response(deleteStatus === 204 ? null : '{}', { status: deleteStatus });
         }
 
-        return new Response(deleteStatus === 204 ? null : '{}', { status: deleteStatus });
+        if (url.startsWith(`${ROOT}?`)) {
+            const dir = new URL(url, 'http://cms').searchParams.get('path')!;
+            const entries = new Map<string, boolean>();
+
+            for (const path of Object.keys(files).filter((key) => key.startsWith(`${dir}/`))) {
+                const [name, ...rest] = path.slice(dir.length + 1).split('/');
+
+                entries.set(name!, rest.length > 0 || entries.get(name!) === true);
+            }
+
+            const items = [...entries].map(([name, directory]) => ({ path: `${dir}/${name}`, name, directory, size: 0, lastModified: 0 }));
+
+            return items.length ? Response.json({ items }) : Response.json({}, { status: 404 });
+        }
+
+        const file = url.startsWith(`${ROOT}/`) ? files[decodeURIComponent(url.slice(ROOT.length + 1))] : undefined;
+
+        return file === undefined ? Response.json({}, { status: 404 }) : new Response(file);
     }));
 }
 
@@ -83,7 +122,6 @@ describe('StartPage', () => {
 
     afterEach(async () => {
         vi.unstubAllGlobals();
-        resetLocalTemplateSets();
         vi.mocked(fetchTemplateSets).mockClear();
         vi.mocked(importTemplateSet).mockClear();
         await i18n.changeLanguage('en');
@@ -106,6 +144,16 @@ describe('StartPage', () => {
         expect(within(cards[0]!).getByText('2 hr. ago')).toBeInTheDocument();
         expect(within(cards[1]!).getByText('Verified')).toBeInTheDocument();
         expect(within(cards[2]!).getByText('3 days ago')).toBeInTheDocument();
+    });
+
+    it('shows each set\'s number of page files', async () => {
+        renderStartPage();
+
+        const cards = await screen.findAllByRole('article');
+
+        expect(within(cards[0]!).getByText('3 pages')).toBeInTheDocument();
+        expect(within(cards[1]!).getByText('0 pages')).toBeInTheDocument();
+        expect(within(cards[2]!).getByText('1 page')).toBeInTheDocument();
     });
 
     it('says when there are no sets yet', async () => {
@@ -141,7 +189,8 @@ describe('StartPage', () => {
         await vi.waitFor(() => expect(screen.queryByRole('article', { name: 'Messe 2027 microsite' })).not.toBeInTheDocument());
         expect(screen.getAllByRole('article')).toHaveLength(3);
         expect(screen.getByText('3')).toBeInTheDocument();
-        expect(fetch).toHaveBeenCalledWith('/rest/devtools/packages/s2', expect.objectContaining({ method: 'DELETE' }));
+        expect(fetch).toHaveBeenCalledWith('/rest/branch/s2', expect.objectContaining({ method: 'DELETE' }));
+        expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/s2/design/design.json`, expect.objectContaining({ method: 'DELETE' }));
         expect(await screen.findByText('Set “Messe 2027 microsite” deleted')).toBeInTheDocument();
     });
 
@@ -155,7 +204,7 @@ describe('StartPage', () => {
         await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/rest/devtools/packages/s2', expect.objectContaining({ method: 'DELETE' })));
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/rest/branch/s2', expect.objectContaining({ method: 'DELETE' })));
         await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(screen.getAllByRole('article')).toHaveLength(4);
         expect(screen.queryByText('Set “Messe 2027 microsite” deleted')).not.toBeInTheDocument();
@@ -203,30 +252,46 @@ describe('StartPage', () => {
         expect(fetch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'DELETE' }));
     });
 
-    // TODO: the import is not saved yet; the set stays only until a reload.
-    it('imports a set from the tile: the new card comes first, with a toast, and nothing is sent', async () => {
+    it('imports a set from the tile: a CMS branch and its design.json, then the new card comes first, with a toast', async () => {
         const user = userEvent.setup();
 
         renderStartPage();
         await screen.findAllByRole('article');
-        vi.mocked(fetch).mockClear();
 
         await user.click(screen.getByRole('button', { name: 'New template set' }));
         await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Import templates' }));
-        const file = new File(['<html></html>'], 'Startseite.html', { type: 'text/html' });
-
-        await user.upload(screen.getByLabelText('Template file'), file);
+        await user.upload(screen.getByLabelText('Template file'), new File(['<html></html>'], 'Startseite.html', { type: 'text/html' }));
         await screen.findByRole('region', { name: 'Import overview · Startseite.html' });
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
         expect(await screen.findByText('Imported · design lock active')).toBeInTheDocument();
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         await vi.waitFor(() => expect(screen.getAllByRole('article')[0]).toHaveAccessibleName('Startseite'));
         expect(within(screen.getAllByRole('article')[0]!).getByText('Draft')).toBeInTheDocument();
         expect(screen.getByText('5')).toBeInTheDocument();
-        expect(fetch).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'POST' }));
-        // The chosen file reaches the service, where the request will go.
-        expect(importTemplateSet).toHaveBeenCalledWith('Startseite', file);
-        expect(vi.mocked(importTemplateSet).mock.calls[0]![1]).toBe(file);
+        expect(fetch).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ method: 'POST' }));
+        expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/21/design/`, expect.objectContaining({ method: 'POST' }));
+        expect(importTemplateSet).toHaveBeenCalledWith('Startseite', expect.objectContaining({ fileName: 'Startseite.html' }));
+    });
+
+    it('keeps the dialog open and marks the name when a set has it already', async () => {
+        const user = userEvent.setup();
+
+        renderStartPage();
+        await screen.findAllByRole('article');
+
+        await user.click(screen.getByRole('button', { name: 'New template set' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Import templates' }));
+        await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Karriereportal');
+        await user.upload(screen.getByLabelText('Template file'), new File(['<html></html>'], 'Startseite.html', { type: 'text/html' }));
+        await screen.findByRole('region', { name: 'Import overview · Startseite.html' });
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Name' })).toBeInvalid());
+        expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription('A template set with this name exists already.');
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.queryByText('Imported · design lock active')).not.toBeInTheDocument();
+        expect(screen.getAllByRole('article')).toHaveLength(4);
     });
 
     it('filters the cards by name as you type, whatever the case', async () => {

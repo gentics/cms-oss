@@ -10,8 +10,10 @@ import {
     CmsLoginError,
     cmsPasswordLinkUrl,
     type CmsTokenInfo,
+    createCmsBranch,
     createCmsPasswordLink,
     createCmsToken,
+    deleteCmsBranch,
     deleteCmsPackage,
     deleteCmsPackageFile,
     getCmsKeycloakConfig,
@@ -401,6 +403,51 @@ describe('deleteCmsPackage', () => {
 
         await expect(deleteCmsPackage('gone')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
         await expect(deleteCmsPackage('locked')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+    });
+});
+
+describe('createCmsBranch', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('creates the branch with POST, its name as JSON and the session cookie, and resolves its id and name', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ branch: { id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }, responseInfo: { responseCode: 'OK' } }));
+
+        await expect(createCmsBranch('Agentur Nordlicht')).resolves.toMatchObject({ id: 12, name: 'Agentur Nordlicht' });
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/branch');
+        expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+        expect(JSON.parse(String(init?.body))).toEqual({ name: 'Agentur Nordlicht' });
+    });
+
+    it('throws an HttpError, also for a name another branch has', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 409 }));
+
+        await expect(createCmsBranch('Taken')).rejects.toMatchObject({ name: 'HttpError', status: 409 });
+    });
+});
+
+describe('deleteCmsBranch', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('deletes the branch with DELETE and the session cookie, its id encoded in the path', async () => {
+        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
+
+        await expect(deleteCmsBranch('br 1/a')).resolves.toBeUndefined();
+
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch/br%201%2Fa', expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }));
+    });
+
+    it('throws an HttpError, also for a branch that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }), Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(deleteCmsBranch('gone')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+        await expect(deleteCmsBranch('locked')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
     });
 });
 

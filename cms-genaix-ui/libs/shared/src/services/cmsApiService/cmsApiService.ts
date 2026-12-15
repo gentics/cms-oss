@@ -660,6 +660,42 @@ export async function deleteCmsPackage(name: string): Promise<void> {
     }
 }
 
+/** A CMS branch (`rest/model/BranchModel.java`), as far as the Design Studio needs it. */
+export interface CmsBranch {
+    /** The internal id. */
+    id: number;
+    /** Unique among the branches. */
+    name: string;
+}
+
+/**
+ * Creates a CMS branch named `name`, based on the default branch: `POST /rest/branch` (`rest/resource/BranchResource.java`).
+ * A name another branch has is `409`, thrown like every other error.
+ */
+export async function createCmsBranch(name: string): Promise<CmsBranch> {
+    const { branch } = await httpRequest<{ branch: CmsBranch }>('/rest/branch', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+
+    return branch;
+}
+
+/**
+ * Deletes the CMS branch `id` (its internal or external id) with every change made in it: `DELETE /rest/branch/{id}`,
+ * `204` (`rest/resource/BranchResource.java`). A branch that does not exist is `404`, thrown like every other error.
+ */
+export async function deleteCmsBranch(id: string): Promise<void> {
+    const url = `/rest/branch/${encodeURIComponent(id)}`;
+    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
 /** Every devtools package of the CMS: `GET /rest/devtools/packages`, unpaged (`pageSize` defaults to all). */
 export async function listCmsPackages(signal?: AbortSignal): Promise<CmsPackage[]> {
     const { items } = await httpRequest<{ items?: CmsPackage[] }>('/rest/devtools/packages', { ...CMS_GET, signal });
@@ -669,8 +705,9 @@ export async function listCmsPackages(signal?: AbortSignal): Promise<CmsPackage[
 
 /**
  * A file storage of a devtools package that is not served statically under a login-free URL like `files`:
- * `files-internal`, or `files-private` once the CMS has it (Gentics TODO G1, `10-design-studio.md` §5; until
- * then the CMS answers it with `404`).
+ * `files-internal`, or `files-private` (Gentics TODO G1, `10-design-studio.md` §5), which is served by no URL at all
+ * and needs the permission `readprivatefiles` to read and `updateprivatefiles` to write (`403` without). A CMS
+ * without `files-private` answers it with `404`.
  */
 export type CmsPackageStorage = 'files-internal' | 'files-private';
 

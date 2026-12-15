@@ -15,11 +15,13 @@ import styles from './StartPage.module.css';
 
 /**
  * The start view: the overview of the template sets (`useTemplateSets`), with a tile that starts a new one. The sets
- * are the CMS's devtools packages with a `design.json` (`fetchTemplateSets`). "Find a set" filters the cards by name
- * as you type; Escape clears it. A card's delete button asks first, in a dialog naming the
- * set, its number of versions and that this cannot be undone, and only then deletes it (`useDeleteTemplateSet`); a toast says when it is deleted.
- * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set (`useImportTemplateSet`, not
- * saved yet), which goes to the top, with a toast; "From a briefing" is disabled until a later ticket.
+ * are the branch directories of the CMS's `design-studio` devtools package with a `design.json` (`fetchTemplateSets`).
+ * "Find a set" filters the cards by name as you type; Escape clears it. A card's delete button asks first, in a dialog
+ * naming the set, its number of versions and that this cannot be undone, and only then deletes it
+ * (`useDeleteTemplateSet`); a toast says when it is deleted.
+ * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set (`useImportTemplateSet`: a CMS
+ * branch and its `design.json`), which goes to the top; the dialog closes only then, with a toast, and stays open when
+ * it fails. "From a briefing" is disabled until a later ticket.
  */
 export function StartPage() {
     const { t } = useTranslation();
@@ -76,6 +78,7 @@ export function StartPage() {
                             key={set.id}
                             name={set.name}
                             status={set.status}
+                            pageCount={set.pageCount}
                             updatedAt={set.updatedAt}
                             onDelete={() => setSetToDelete(set)}
                         />
@@ -123,12 +126,10 @@ export function StartPage() {
             <NewTemplateSetDialog
                 open={isNewOpen}
                 onOpenChange={setIsNewOpen}
-                onImport={(name, file) => {
+                onImport={async (name, templateImport) => {
+                    await importSet.mutateAsync({ name, templateImport });
                     setIsNewOpen(false);
-                    importSet.mutate(
-                        { name, file },
-                        { onSuccess: () => toast.add({ title: t('studio.newSet.imported'), type: 'success' }) },
-                    );
+                    toast.add({ title: t('studio.newSet.imported'), type: 'success' });
                 }}
             />
         </main>

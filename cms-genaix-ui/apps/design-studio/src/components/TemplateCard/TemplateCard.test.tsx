@@ -18,7 +18,7 @@ describe('TemplateCard', () => {
     });
 
     it('shows the name, the status and when the set last changed', () => {
-        render(<TemplateCard name="umdasch-2026-11" status="verified" updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+        render(<TemplateCard name="umdasch-2026-11" status="verified" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
 
         const card = screen.getByRole('article', { name: 'umdasch-2026-11' });
 
@@ -28,12 +28,23 @@ describe('TemplateCard', () => {
     });
 
     it.each([
+        [1, '1 page'],
+        [3, '3 pages'],
+        [0, '0 pages'],
+    ])('shows %i page files as "%s", before the time', (pageCount, text) => {
+        render(<TemplateCard name="Shop" status="draft" pageCount={pageCount} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+
+        expect(screen.getByText(text)).toBeInTheDocument();
+        expect(screen.getByText(text).parentElement).toHaveTextContent(`${text} · 2 hr. ago`);
+    });
+
+    it.each([
         ['draft', 'Draft', 'default'],
         ['verified', 'Verified', 'default'],
         ['approved', 'Approved', 'success'],
         ['promoted', 'Live', 'success'],
     ] as const)('shows the revision status %s as "%s", coloured %s', (status, text, tone) => {
-        render(<TemplateCard name="Shop" status={status} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+        render(<TemplateCard name="Shop" status={status} pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
 
         expect(screen.getByText(text)).toHaveAttribute('data-tone', tone);
     });
@@ -42,7 +53,7 @@ describe('TemplateCard', () => {
         const user = userEvent.setup();
         const onDelete = vi.fn();
 
-        render(<TemplateCard name="Shop" status="draft" updatedAt={twoHoursAgo} now={now} onDelete={onDelete} />, { wrapper: UiProvider });
+        render(<TemplateCard name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={onDelete} />, { wrapper: UiProvider });
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Shop”' }));
 
@@ -51,10 +62,11 @@ describe('TemplateCard', () => {
 
     it('speaks German', async () => {
         await i18n.changeLanguage('de');
-        render(<TemplateCard name="Shop" status="approved" updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+        render(<TemplateCard name="Shop" status="approved" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
 
         expect(screen.getByText('Freigegeben')).toBeInTheDocument();
         expect(screen.getByText('vor 2 Std.')).toBeInTheDocument();
+        expect(screen.getByText('3 Seiten')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Set „Shop“ löschen' })).toBeInTheDocument();
     });
 });

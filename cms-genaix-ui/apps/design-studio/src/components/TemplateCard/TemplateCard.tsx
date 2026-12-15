@@ -20,6 +20,8 @@ const statusBadges: Record<TemplateSetStatus, { icon: LucideIcon; tone: 'default
 interface TemplateCardProps {
     name: string;
     status: TemplateSetStatus;
+    /** How many page files its current revision has. */
+    pageCount: number;
     /** When the set last changed, shown relative to now ("2 hr. ago"). */
     updatedAt: Date;
     onDelete: () => void;
@@ -27,8 +29,8 @@ interface TemplateCardProps {
     now?: Date;
 }
 
-/** A template set in the overview: a preview area, its name, its status and when it last changed. */
-export function TemplateCard({ name, status, updatedAt, onDelete, now }: TemplateCardProps) {
+/** A template set in the overview: a preview area, its name, its status, its number of pages and when it last changed. */
+export function TemplateCard({ name, status, pageCount, updatedAt, onDelete, now }: TemplateCardProps) {
     const { t, i18n } = useTranslation();
     const { icon: StatusIcon, tone } = statusBadges[status];
 
@@ -46,7 +48,11 @@ export function TemplateCard({ name, status, updatedAt, onDelete, now }: Templat
                         <StatusIcon size={11} aria-hidden="true" />
                         {t(`studio.status.${status}`)}
                     </span>
-                    <span className={styles.details}>{formatRelativeTime(updatedAt, i18n.language, now)}</span>
+                    <span className={styles.details}>
+                        <span>{t('studio.templateSets.pages', { count: pageCount })}</span>
+                        {' · '}
+                        <span>{formatRelativeTime(updatedAt, i18n.language, now)}</span>
+                    </span>
                 </div>
             </div>
 

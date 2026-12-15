@@ -5,7 +5,8 @@ import { genaixRetry, genaixRetryDelay } from '@shared/services/apiService/apiSe
 import type { SessionCreateBody } from '@shared/services/apiService/genaix/types';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
-import { createSetSession, deleteTemplateSet, fetchTemplateSets, importTemplateSet, listSetSessions, type TemplateSet } from '@/services/templateSetService/templateSetService';
+import type { TemplateImport } from '@/helper/templateImport/templateImport';
+import { createSetSession, deleteTemplateSet, fetchTemplateSets, importTemplateSet, listSetSessions, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
 /** Query keys of the template sets. */
 export const templateSetKeys = {
@@ -44,20 +45,23 @@ export function useDeleteTemplateSet() {
 }
 
 /**
- * Creates a template set from an import (`importTemplateSet`, variables: the set's name and the chosen file). The
- * new set goes to the top of the cached list at once, and the list is read again.
- *
- * TODO: the import is not saved yet (see `importTemplateSet`), so it cannot fail and there is no error notification;
- * add one (like `useDeleteTemplateSet`) once it sends a request.
+ * Creates a template set from an import (`importTemplateSet`, variables: the set's name and what the file holds). The
+ * new set goes to the top of the cached list at once, and the list is read again. A notification if it fails, unless
+ * the name is taken (`TemplateSetNameTakenError`), which the dialog shows at the name.
  */
 export function useImportTemplateSet() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ name, file }: { name: string; file: File }) => importTemplateSet(name, file),
+        mutationFn: ({ name, templateImport }: { name: string; templateImport: TemplateImport }) => importTemplateSet(name, templateImport),
         onSuccess: (set) => {
             queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => [set, ...sets ?? []]);
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+        },
+        onError: (error) => {
+            if (!(error instanceof TemplateSetNameTakenError)) {
+                useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.importFailed', detailKey: errorMessageKey(error) });
+            }
         },
     });
 }

@@ -8,7 +8,7 @@ test.describe('App', () => {
         await expect(page.getByRole('heading', { level: 1, name: 'Template sets' })).toBeVisible();
     });
 
-    // devCmsStub lists three devtools packages, two of them design targets with a design.json.
+    // devCmsStub serves two template sets, each in its branch's directory of the package design-studio.
     test('lists the design targets of the CMS as template sets, last changed first', async ({ page }) => {
         await page.goto('/');
 

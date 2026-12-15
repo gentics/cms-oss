@@ -17,14 +17,18 @@ import {
     TemplateImportError,
     type TemplateImportProblem,
 } from '@/helper/templateImport/templateImport';
+import { TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
 import styles from './NewTemplateSetDialog.module.css';
 
 export interface NewTemplateSetDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** "Import & lock": the name given, the chosen file itself and what it holds. */
-    onImport: (name: string, file: File, templateImport: TemplateImport) => void;
+    /**
+     * "Import & lock": the name given and what the chosen file holds. While it runs, "Import & lock" is disabled; a
+     * `TemplateSetNameTakenError` marks the name as taken, every other failure leaves the dialog as it is.
+     */
+    onImport: (name: string, templateImport: TemplateImport) => Promise<void>;
 }
 
 /**
@@ -89,13 +93,14 @@ function ChooseStep({ onCancel, onImport }: { onCancel: () => void; onImport: ()
 type Reading =
     | { state: 'none' }
     | { state: 'reading'; fileName: string }
-    | { state: 'read'; file: File; result: TemplateImport }
+    | { state: 'read'; result: TemplateImport }
     | { state: 'failed'; problem: Exclude<TemplateImportProblem, 'type'> };
 
 function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
     const { t, i18n } = useTranslation();
     const toast = useToast();
     const nameId = useId();
+    const nameTakenId = useId();
     const dropHintId = useId();
     const nameRef = useRef<HTMLInputElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -103,6 +108,9 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
     const takenRef = useRef(0);
     const [name, setName] = useState('');
     const [isNameInvalid, setIsNameInvalid] = useState(false);
+    // Another set's CMS branch has the name; until it is changed.
+    const [isNameTaken, setIsNameTaken] = useState(false);
+    const [isImporting, setIsImporting] = useState(false);
     const [reading, setReading] = useState<Reading>({ state: 'none' });
     const [isDragging, setIsDragging] = useState(false);
 
@@ -141,7 +149,7 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
             const result = await readTemplateImport(file);
 
             if (taken === takenRef.current) {
-                setReading({ state: 'read', file, result });
+                setReading({ state: 'read', result });
                 setName((current) => current.trim() ? current : file.name.replace(IMPORT_FILE, ''));
             }
         } catch (error) {
@@ -156,7 +164,7 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
         return Array.from(event.dataTransfer.types).includes('Files');
     }
 
-    function submit() {
+    async function submit() {
         if (!name.trim()) {
             setIsNameInvalid(true);
             nameRef.current?.focus();
@@ -164,8 +172,22 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
             return;
         }
 
-        if (reading.state === 'read') {
-            onImport(name.trim(), reading.file, reading.result);
+        if (reading.state !== 'read') {
+            return;
+        }
+
+        setIsImporting(true);
+
+        try {
+            await onImport(name.trim(), reading.result);
+        } catch (error) {
+            // Every other failure is notified by the caller; the dialog stays as it is, to try again.
+            if (error instanceof TemplateSetNameTakenError) {
+                setIsNameTaken(true);
+                nameRef.current?.focus();
+            }
+        } finally {
+            setIsImporting(false);
         }
     }
 
@@ -190,12 +212,20 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
                             id={nameId}
                             value={name}
                             placeholder={t('studio.newSet.namePlaceholder')}
-                            aria-invalid={isNameInvalid || undefined}
+                            aria-invalid={isNameInvalid || isNameTaken || undefined}
+                            aria-describedby={isNameTaken ? nameTakenId : undefined}
                             onChange={(event) => {
                                 setName(event.target.value);
                                 setIsNameInvalid(false);
+                                setIsNameTaken(false);
                             }}
                         />
+                        {isNameTaken && (
+                            <p id={nameTakenId} className={styles.problem}>
+                                <CircleAlertIcon size={14} />
+                                {t('studio.newSet.nameTaken')}
+                            </p>
+                        )}
                     </div>
                     <div
                         className={styles.zone}
@@ -271,7 +301,7 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
                 {/* Back on the left, the others on the right, as in the mockup. */}
                 <span className={styles.spacer} />
                 <Button variant="secondary" size="sm" onClick={onCancel}>{t('studio.newSet.cancel')}</Button>
-                <Button variant="primary" size="sm" disabled={reading.state !== 'read'} onClick={submit}>
+                <Button variant="primary" size="sm" disabled={reading.state !== 'read' || isImporting} onClick={() => void submit()}>
                     <LockIcon size={14} />
                     {t('studio.newSet.submit')}
                 </Button>

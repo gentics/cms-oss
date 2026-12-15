@@ -6,6 +6,7 @@ import { UiProvider } from '@shared/components/ui/provider';
 
 import { readTemplateImport, type TemplateImport, TemplateImportError } from '@/helper/templateImport/templateImport';
 import i18n from '@/i18n';
+import { TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
 import { NewTemplateSetDialog } from './NewTemplateSetDialog';
 
@@ -24,9 +25,8 @@ const nordlicht: TemplateImport = {
     unsupported: 1,
 };
 
-function renderDialog() {
+function renderDialog(onImport = vi.fn<(name: string, templateImport: TemplateImport) => Promise<void>>(async () => {})) {
     const onOpenChange = vi.fn();
-    const onImport = vi.fn();
 
     render(<NewTemplateSetDialog open onOpenChange={onOpenChange} onImport={onImport} />, { wrapper: UiProvider });
 
@@ -60,7 +60,7 @@ describe('NewTemplateSetDialog', () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it('imports an HTML file: shows it as the one template, names the set after it, and hands both on', async () => {
+    it('imports an HTML file: shows it as the one template, names the set after it, and hands on the name and what it holds', async () => {
         const user = userEvent.setup();
         const { onImport } = renderDialog();
 
@@ -78,9 +78,7 @@ describe('NewTemplateSetDialog', () => {
 
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
-        expect(onImport).toHaveBeenCalledWith('Startseite', html, { fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
-        // The chosen file itself, for whatever the import will send.
-        expect(onImport.mock.calls[0]![1]).toBe(html);
+        expect(onImport).toHaveBeenCalledWith('Startseite', { fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
     });
 
     it('shows what a ZIP holds: templates, shared resources with their types, the rest, and the files left out', async () => {
@@ -113,7 +111,7 @@ describe('NewTemplateSetDialog', () => {
         await screen.findByRole('region', { name: /^Import overview/ });
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
-        expect(onImport).toHaveBeenCalledWith('Agentur-Relaunch', expect.anything(), expect.anything());
+        expect(onImport).toHaveBeenCalledWith('Agentur-Relaunch', expect.anything());
     });
 
     it('asks for a name before importing', async () => {
@@ -226,7 +224,7 @@ describe('NewTemplateSetDialog', () => {
 
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
-        expect(onImport.mock.calls[0]![1]).toBe(html);
+        expect(onImport.mock.calls[0]![1]).toMatchObject({ fileName: 'Startseite.html' });
     });
 
     it('shows the file being analysed until it is read', async () => {
@@ -246,6 +244,80 @@ describe('NewTemplateSetDialog', () => {
         resolve(nordlicht);
 
         expect(await screen.findByRole('region', { name: 'Import overview · nordlicht-release.zip' })).toBeInTheDocument();
+    });
+
+    it('disables "Import & lock" while the import runs', async () => {
+        const user = userEvent.setup();
+        let finish!: () => void;
+
+        renderDialog(vi.fn(() => new Promise<void>((resolve) => {
+            finish = resolve;
+        })));
+        await openImport(user);
+        await user.upload(screen.getByLabelText('Template file'), html);
+        await screen.findByRole('region', { name: /^Import overview/ });
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        expect(screen.getByRole('button', { name: 'Import & lock' })).toBeDisabled();
+
+        finish();
+
+        await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Import & lock' })).toBeEnabled());
+    });
+
+    it('marks the name as taken when another set has it, until it is changed', async () => {
+        const user = userEvent.setup();
+
+        renderDialog(vi.fn(async (name: string) => {
+            throw new TemplateSetNameTakenError(name);
+        }));
+        await openImport(user);
+        await user.upload(screen.getByLabelText('Template file'), html);
+        await screen.findByRole('region', { name: /^Import overview/ });
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        const name = screen.getByRole('textbox', { name: 'Name' });
+
+        await vi.waitFor(() => expect(name).toBeInvalid());
+        expect(name).toHaveAccessibleDescription('A template set with this name exists already.');
+        expect(name).toHaveFocus();
+        expect(screen.getByRole('region', { name: 'Import overview · Startseite.html' })).toBeInTheDocument();
+
+        await user.type(name, '-2');
+
+        expect(name).toBeValid();
+        expect(screen.queryByText('A template set with this name exists already.')).not.toBeInTheDocument();
+    });
+
+    it('stays as it is when the import fails for another reason, to try again', async () => {
+        const user = userEvent.setup();
+
+        renderDialog(vi.fn(async () => {
+            throw new TypeError('Failed to fetch');
+        }));
+        await openImport(user);
+        await user.upload(screen.getByLabelText('Template file'), html);
+        await screen.findByRole('region', { name: /^Import overview/ });
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Import & lock' })).toBeEnabled());
+        expect(screen.getByRole('textbox', { name: 'Name' })).toBeValid();
+        expect(screen.getByRole('region', { name: 'Import overview · Startseite.html' })).toBeInTheDocument();
+    });
+
+    it('says in German that the name is taken', async () => {
+        const user = userEvent.setup();
+
+        await i18n.changeLanguage('de');
+        renderDialog(vi.fn(async (name: string) => {
+            throw new TemplateSetNameTakenError(name);
+        }));
+        await user.click(await screen.findByRole('button', { name: 'Templates importieren' }));
+        await user.upload(screen.getByLabelText('Template-Datei'), html);
+        await screen.findByRole('region', { name: /Startseite\.html/ });
+        await user.click(screen.getByRole('button', { name: 'Importieren & sperren' }));
+
+        expect(await screen.findByText('Ein Template-Set mit diesem Namen gibt es schon.')).toBeInTheDocument();
     });
 
     it('goes back to the two ways to start', async () => {

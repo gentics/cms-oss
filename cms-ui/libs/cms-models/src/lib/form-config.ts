@@ -99,6 +99,10 @@ export type FormNumberSetting = FormBaseSetting & {
  */
 export type FormBooleanSetting = FormBaseSetting & {
     type: FormSettingType.BOOLEAN;
+    /**
+     * The value which is set for this setting, when a new element is added to the form.
+     */
+    defaultValue?: boolean;
 };
 
 /**

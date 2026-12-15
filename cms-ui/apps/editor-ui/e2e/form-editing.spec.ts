@@ -1,6 +1,8 @@
 import {
     AccessControlledType,
+    FormBooleanSetting,
     FormSaveRequest,
+    FormSettingType,
     GcmsPermission,
     NodeFeature,
     Variant,
@@ -337,6 +339,157 @@ test.describe('Form Editing', () => {
             const props = Object.values(req.data.schema?.properties || {});
             expect(props).toHaveLength(1);
             expect((props[0].formGridOptions as Record<string, unknown>).mailtemplate).toBeNull();
+        });
+    });
+
+    test.describe('Default values of boolean settings', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20560',
+        }],
+    }, () => {
+        const CONTROL_DATETIME = 'datetime';
+        const SETTING_DATE_ONLY = 'dateOnly';
+
+        async function openFormInEditor(page: Page, form: FormImportData = FORM_ONE): Promise<Locator> {
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            return test.step('Open Editor', async () => {
+                const item = findItem(findList(page, ITEM_TYPE_FORM), IMPORTER.get(form).id);
+                await itemAction(item, 'edit');
+                return page.locator('content-frame gtx-form-grid');
+            });
+        }
+
+        /** Adds a new datetime control and returns the checkbox of its `dateOnly` setting, which is displayed in the given tab. */
+        async function addDatetime(grid: Locator, tab: 'definition' | 'settings' = 'definition'): Promise<Locator> {
+            return test.step('Add datetime control', async () => {
+                const el = await fgAddControl(grid, CONTROL_DATETIME);
+                await expect(el).toBeVisible();
+                await el.click();
+                await expect(el).toContainClass('is-selected');
+
+                const tabContent = await fgSelectElementTab(fgFindEditSidebar(grid), tab);
+                return tabContent.locator(`gtx-checkbox[data-control="${SETTING_DATE_ONLY}"]`);
+            });
+        }
+
+        /** Replaces the `dateOnly` setting in the form-type configurations which are loaded by the UI. */
+        async function overrideSetting(page: Page, overrides: Partial<FormBooleanSetting>): Promise<void> {
+            await page.route((url) => /\/rest\/form\/types(\/|$)/.test(url.pathname), async (route) => {
+                const response = await route.fetch();
+                const body = await response.json();
+                let replaced = false;
+                JSON.stringify(body, (_key, value) => {
+                    if (value?.id === SETTING_DATE_ONLY && value?.type === FormSettingType.BOOLEAN) {
+                        Object.assign(value, overrides);
+                        replaced = true;
+                    }
+                    return value;
+                });
+                await route.fulfill(replaced ? { response, json: body } : { response });
+            });
+        }
+
+        test('should apply the default value to new elements and allow changing it', async ({ page }) => {
+            const grid = await openFormInEditor(page);
+            const checkbox = await addDatetime(grid);
+
+            await test.step('Default value is displayed and saved', async () => {
+                await expect(checkbox.locator('input[type="checkbox"]')).toBeChecked();
+
+                const [schema] = Object.values((await saveForm(page)).data.schema.properties);
+                expect(schema.type).toBe(CONTROL_DATETIME);
+                expect(schema.dateOnly).toBe(true);
+            });
+
+            await test.step('Changed value is saved', async () => {
+                await checkbox.locator('label').click();
+                await expect(checkbox.locator('input[type="checkbox"]')).not.toBeChecked();
+
+                const [schema] = Object.values((await saveForm(page)).data.schema.properties);
+                expect(schema.dateOnly).toBe(false);
+            });
+        });
+
+        test('should not change existing elements', async ({ page }) => {
+            const ELEMENT_ID = 'existing_datetime';
+
+            const EXISTING_FORM: FormImportData = {
+                ...FORM_ONE,
+                [IMPORT_ID]: 'formSup20560Existing',
+                name: 'Form with existing date',
+                data: {
+                    schema: {
+                        key: '',
+                        version: '',
+                        properties: {
+                            [ELEMENT_ID]: { type: CONTROL_DATETIME, name: ELEMENT_ID },
+                        },
+                    },
+                    'ui-schema': {
+                        key: '',
+                        version: '',
+                        pages: [{
+                            pagename: { [LANGUAGE_EN]: 'Page' },
+                            elements: [{
+                                id: ELEMENT_ID,
+                                type: 'property',
+                                label: { [LANGUAGE_EN]: 'Existing' },
+                                uiSchemaPage: 0,
+                                formGridOptions: { type: CONTROL_DATETIME },
+                            }],
+                        }],
+                    },
+                },
+            };
+            await IMPORTER.importData([EXISTING_FORM]);
+
+            const grid = await openFormInEditor(page, EXISTING_FORM);
+            await fgFindElement(grid, ELEMENT_ID).click();
+            const definitionTab = await fgSelectElementTab(fgFindEditSidebar(grid), 'definition');
+            await expect(definitionTab.locator(`gtx-checkbox[data-control="${SETTING_DATE_ONLY}"] input[type="checkbox"]`)).not.toBeChecked();
+
+            // Adding another one changes the form, so that it can be saved
+            await addDatetime(grid);
+
+            const properties = (await saveForm(page)).data.schema.properties;
+            expect(Object.keys(properties)).toHaveLength(2);
+            expect(properties[ELEMENT_ID].dateOnly).toBeFalsy();
+            const newId = Object.keys(properties).find((id) => id !== ELEMENT_ID);
+            expect(properties[newId].dateOnly).toBe(true);
+        });
+
+        test('should not set a value if no default value is configured', async ({ page }) => {
+            await overrideSetting(page, { defaultValue: undefined });
+            const grid = await openFormInEditor(page);
+            const checkbox = await addDatetime(grid);
+
+            await expect(checkbox.locator('input[type="checkbox"]')).not.toBeChecked();
+            const [schema] = Object.values((await saveForm(page)).data.schema.properties);
+            expect(schema).not.toHaveProperty(SETTING_DATE_ONLY);
+        });
+
+        test('should apply the default value of a non-backend setting to the ui-schema', async ({ page }) => {
+            await overrideSetting(page, { backend: false, propertyPath: undefined });
+            const grid = await openFormInEditor(page);
+            const checkbox = await addDatetime(grid, 'settings');
+
+            await expect(checkbox.locator('input[type="checkbox"]')).toBeChecked();
+            const { schema, 'ui-schema': uiSchema } = (await saveForm(page)).data;
+            expect((uiSchema.pages[0].elements[0].formGridOptions as Record<string, unknown>)[SETTING_DATE_ONLY]).toBe(true);
+            expect(Object.values(schema.properties)[0]).not.toHaveProperty(SETTING_DATE_ONLY);
         });
     });
 

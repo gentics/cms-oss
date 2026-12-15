@@ -17,10 +17,11 @@ import {
     FormSchema,
     FormSchemaProperties,
     FormSchemaProperty,
+    FormSettingType,
     FormTypeConfiguration,
     I18nString,
 } from '@gentics/cms-models';
-import { cancelEvent } from '@gentics/common';
+import { cancelEvent, setByPath } from '@gentics/common';
 import { ISortableEvent, ModalService, SortableGroup } from '@gentics/ui-core';
 import { v4 as uuidV4 } from 'uuid';
 import {
@@ -603,6 +604,8 @@ export class FormGridElementsContainerComponent {
                     parentPropertiesMap[createdEl.id].properties = {};
                 }
 
+                this.applySettingDefaults(this.config().controls[type], true, parentPropertiesMap[createdEl.id]);
+
                 return copy;
             });
         }
@@ -763,7 +766,22 @@ export class FormGridElementsContainerComponent {
             }
         }
 
+        this.applySettingDefaults(elConf, false, el);
+
         return el;
+    }
+
+    /** Sets the configured default values of either the backend or the non-backend settings in the target. */
+    private applySettingDefaults(
+        elConf: FormElementConfiguration | undefined,
+        backend: boolean,
+        target: FormElement | FormSchemaProperty,
+    ): void {
+        for (const setting of elConf?.settings || []) {
+            if (setting.type === FormSettingType.BOOLEAN && setting.defaultValue != null && !!setting.backend === backend) {
+                setByPath(target, setting.propertyPath || ['formGridOptions', setting.id], setting.defaultValue);
+            }
+        }
     }
 
     private getMinSpan(el: FormElement | null): number {

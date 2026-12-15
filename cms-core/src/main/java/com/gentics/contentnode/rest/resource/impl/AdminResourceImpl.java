@@ -198,11 +198,11 @@ public class AdminResourceImpl implements AdminResource {
 						}
 
 						CmpVersionInfo versionInfo;
-						try {
+						try (MeshPublisher publisher = new MeshPublisher(cr)) {
 							versionInfo = CmpVersionUtils.createVersionInfo(
 								req,
 								meshVersion,
-								CmpVersionUtils.getPortalVersion(node.getEffectiveMeshPreviewUrl()));
+								CmpVersionUtils.getPortalVersion(node.getEffectiveMeshPreviewUrl(), publisher.getToken()));
 						} catch (Exception e) {
 							logger.warn("Could not get version for the node {" + node.getMeshPreviewUrl() + "}", e);
 							versionInfo = new CmpVersionInfo().setCompatibility(CmpCompatibility.UNKNOWN);

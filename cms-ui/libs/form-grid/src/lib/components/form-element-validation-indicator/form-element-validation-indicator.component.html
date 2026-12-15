@@ -1,0 +1,37 @@
+@if (entries().length > 0) {
+    <!-- Stop the click from bubbling to the element, as it would select it otherwise -->
+    <div class="validation-indicator-wrapper" (click)="$event.stopPropagation()">
+        <gtx-dropdown-list align="left" [belowTrigger]="true">
+            <gtx-dropdown-trigger>
+                <gtx-button
+                    class="validation-indicator"
+                    [class.has-violations]="hasViolations()"
+                    [type]="hasViolations() ? 'alert' : 'warning'"
+                    [icon]="true"
+                    [attr.title]="(hasViolations() ? 'form_grid.validation_indicator_violations' : 'form_grid.validation_indicator_warnings') | gtxI18n"
+                    [attr.aria-label]="(hasViolations() ? 'form_grid.validation_indicator_violations' : 'form_grid.validation_indicator_warnings') | gtxI18n"
+                >
+                    <icon>{{ hasViolations() ? 'error' : 'warning' }}</icon>
+                </gtx-button>
+            </gtx-dropdown-trigger>
+
+            <gtx-dropdown-content class="validation-entries">
+                @for (entry of entries(); track $index) {
+                    <gtx-dropdown-item
+                        class="validation-entry"
+                        [class.validation-entry--violation]="entry.severity === 'violation'"
+                        [class.validation-entry--warning]="entry.severity === 'warning'"
+                    >
+                        <icon class="validation-entry-icon">{{ entry.severity === 'violation' ? 'error' : 'warning' }}</icon>
+                        <span class="validation-entry-text">
+                            @if (entry.settingLabel) {
+                                <strong class="validation-entry-setting">{{ entry.settingLabel | gtxI18nObject }}:</strong>
+                            }
+                            {{ entry.message | gtxI18n }}
+                        </span>
+                    </gtx-dropdown-item>
+                }
+            </gtx-dropdown-content>
+        </gtx-dropdown-list>
+    </div>
+}

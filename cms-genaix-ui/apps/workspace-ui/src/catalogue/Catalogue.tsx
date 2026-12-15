@@ -228,6 +228,16 @@ export function Catalogue() {
                                 {t('catalogue.buttons.section')}
                             </Button>
                         </State>
+                        <State label={t('catalogue.buttons.tile')}>
+                            <Button variant="tile">
+                                <PlusIcon />
+                                {t('catalogue.buttons.tileText')}
+                            </Button>
+                            <Button variant="tile" disabled>
+                                <PlusIcon />
+                                {t('catalogue.states.disabled')}
+                            </Button>
+                        </State>
                         <State label={t('catalogue.buttons.pressed')}>
                             <Button variant="ghost" size="sm" aria-pressed>
                                 <QuoteIcon size={16} />

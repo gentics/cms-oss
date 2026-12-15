@@ -812,7 +812,9 @@
             "quiet": "Quiet text button",
             "sources": "Sources",
             "disclosure": "Disclosure heading",
-            "section": "Waiting for your approval"
+            "section": "Waiting for your approval",
+            "tile": "New tile",
+            "tileText": "New template set"
         },
         "checkbox": {
             "title": "Checkbox",

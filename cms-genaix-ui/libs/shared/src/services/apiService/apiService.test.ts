@@ -172,6 +172,14 @@ describe('routes', () => {
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/proxy/genaix/sessions?status=active&status=waiting_for_input&q=terms&limit=25&cursor=c2');
     });
 
+    it('listSessions repeats the label filter, encoded', async () => {
+        const fetchMock = stubFetch(Response.json({ items: [], next_cursor: null }));
+
+        await listSessions({ label: ['design:umdasch-2026-11', 'team a'] });
+
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/proxy/genaix/sessions?label=design%3Aumdasch-2026-11&label=team+a');
+    });
+
     it('listSessions without filters has no query string', async () => {
         const fetchMock = stubFetch(Response.json({ items: [], next_cursor: null }));
 

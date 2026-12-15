@@ -147,3 +147,8 @@ export type Check = GenaixSchema<'Check'>;
 export type PlanItem = GenaixSchema<'PlanItem'>;
 export type PlannedObject = GenaixSchema<'PlannedObject'>;
 export type DerivedSettings = GenaixSchema<'DerivedSettings'>;
+
+// Design Studio (since rc.7): where a session designs (`SessionContext.design_target`), and the format of a
+// revision's `mapping.json` in the CMS (not a wire type, `12-design-studio-files.md` §3)
+export type DesignTarget = GenaixSchema<'DesignTarget'>;
+export type DesignMapping = GenaixSchema<'DesignMapping'>;

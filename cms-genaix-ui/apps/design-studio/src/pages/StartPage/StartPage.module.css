@@ -1,23 +1,136 @@
-/* The start page: one column on the canvas. */
+/* The start view: the overview of the template sets (Design Studio mockup, the "gallery" start view). */
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   min-height: 100svh;
-  padding: min(12vh, 120px) 28px 60px;
   background: var(--bg-canvas);
   color: var(--fg-primary);
   font-size: var(--font-size-base);
   line-height: 1.45;
 }
 
+.inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+}
+
+/* The heading, the number of sets and "Find a set" beside it (mockup `.gal-head`). */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
 .title {
   margin: 0;
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.count {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* design.md §12 "Eingabefelder" with a search icon, like the Workspace's session search (SessionSearch). */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 260px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border-field);
+  border-radius: var(--corner-md);
+  background: var(--bg-surface);
+  color: var(--fg-muted);
+  transition: border-color var(--duration-state) var(--easing), box-shadow var(--duration-state) var(--easing);
+
+  &:focus-within {
+    border-color: var(--interactive);
+    box-shadow: 0 0 0 3px rgba(var(--interactive-rgb), .16);
+  }
+
+  & input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--fg-primary);
+    font: inherit;
+    font-size: var(--font-size-base);
+
+    &::placeholder {
+      color: var(--fg-muted);
+    }
+  }
+}
+
+/* Cards of at least 260 px, as many per row as fit; the new tile is the first cell. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+/* The new tile on its own has the height of a card (preview 150 px + text). */
+.grid > :first-child {
+  min-height: 228px;
+}
+
+/* No sets, or none matches "Find a set": one line across the grid, below the new tile. */
+.noMatch {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 26px 12px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* design.md §9 "Icon-Chip": 28 px, round, `rgba(interactive, .11)`, for a highlighted main action. */
+.newIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), 0.11);
+  color: var(--interactive);
+}
+
+.newLabel {
   font-weight: 500;
 }
 
-.intro {
-  margin: 0;
-  color: var(--fg-secondary);
+.newHint {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding: 16px 12px 28px;
+  }
+
+  .head {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .search {
+    width: 100%;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .grid > :first-child {
+    min-height: 150px;
+  }
 }

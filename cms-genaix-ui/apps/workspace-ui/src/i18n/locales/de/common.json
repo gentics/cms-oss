@@ -812,7 +812,9 @@
             "quiet": "Leiser Text-Button",
             "sources": "Quellen",
             "disclosure": "Aufklapp-Überschrift",
-            "section": "Wartet auf Ihre Freigabe"
+            "section": "Wartet auf Ihre Freigabe",
+            "tile": "Neu-Kachel",
+            "tileText": "Neues Template-Set"
         },
         "checkbox": {
             "title": "Checkbox",

@@ -26,7 +26,7 @@ Changelog Folder: changelog
 `apps/workspace-ui/src/`:
 - `helper/<name>/` app helpers, test next to them (e.g. `composerParts/composerParts.ts` a composer's field to message parts, verbatim passages) · `pages/<Name>/` one folder per page shown by a route (e.g. `DashboardPage`, `SessionPage`); the routes are declared in `src/router.tsx` · `hooks/` React hooks (e.g. `useComposer`) · `store/` Zustand stores · `i18n/` adds the Workspace keys (`locales/{en,de}/common.json`) to the shared instance · `catalogue/` component catalogue (`index.html`, served by `npm run catalogue`) · `test/setup.ts` Vitest setup (imports the shared one).
 
-`apps/design-studio/src/`: same structure; `pages/StartPage` is its only route so far.
+`apps/design-studio/src/`: same structure; `pages/StartPage` (the overview of the template sets, `components/TemplateCard`, `components/NewTemplateSetDialog`) is its only route so far. `services/templateSetService/` holds the Studio's own service (template sets and their GenAIx sessions, labelled `design:<target_id>`; used by no other app); shared services stay in `libs/shared`.
 
 - Unit/component tests sit next to the code as `src/**/*.test.{ts,tsx}` in each package. E2E tests live in `apps/<app>/e2e/` of each app (for example `apps/workspace-ui/e2e/App.spec.ts`).
 - Import an app's own `src/` with the `@/` alias (for example `@/hooks/useComposer`) and the library with `@shared/` (for example `@shared/services/apiService/apiService`). Inside `libs/shared`, use `@shared/` too, never `@/`.

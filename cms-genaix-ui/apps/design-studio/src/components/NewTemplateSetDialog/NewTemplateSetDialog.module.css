@@ -1,0 +1,195 @@
+/* "New template set" (Design Studio mockup, `stepChoose` and `stepImport`). */
+
+/* The two ways to start, side by side (mockup `.paths`); one below the other on phones. */
+.paths {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.paths > * {
+  min-height: 150px;
+}
+/* design.md §9 "Icon-Chip". */
+.chip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), 0.11);
+  color: var(--interactive);
+}
+.pathLabel {
+  font-weight: 500;
+}
+.hint {
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.import {
+  display: grid;
+  gap: 12px;
+}
+.field {
+  display: grid;
+  gap: 4px;
+}
+/* Where a file is dropped: the drop tile, a problem above it, or what was read. */
+.zone {
+  display: grid;
+  gap: 8px;
+}
+/* The drop tile's content (mockup `.drop`), tinted while files are dragged over it (`.drop.drag`). */
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 18px 0;
+  border-radius: var(--corner-lg);
+  &[data-dragging] {
+    background: rgba(var(--interactive-rgb), .06);
+  }
+}
+.dropIcon {
+  color: var(--interactive);
+}
+.fileInput {
+  display: none;
+}
+
+/* A problem with the file (mockup `.diff.w`). */
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: var(--font-size-sm);
+  & svg {
+    flex: none;
+    color: var(--warning);
+  }
+}
+/* "Only read in this browser" (mockup `.diff`). */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+  & svg {
+    flex: none;
+    color: var(--fg-muted);
+  }
+}
+
+/* The file being read, then its overview (mockup `.part`). */
+.part {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.partHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  & svg {
+    flex: none;
+    color: var(--interactive);
+  }
+}
+.overline {
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-size: var(--font-size-overline);
+  font-weight: 500;
+  letter-spacing: .075em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* A ZIP may hold many templates: the list scrolls. */
+.partBody {
+  max-height: 260px;
+  margin: 0;
+  padding: 6px 10px;
+  overflow-y: auto;
+}
+/* One line of the overview (mockup `.kv`). */
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+  &:last-child {
+    border-bottom: 0;
+  }
+  & dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & dd {
+    margin: 0;
+    color: var(--fg-primary);
+    font-weight: 500;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+  }
+}
+.partFoot {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
+/* "Analysing": two lines of skeleton (design.md §8 "Lädt", mockup `.skel`). */
+.skeleton {
+  height: 14px;
+  margin: 8px 0;
+  border-radius: var(--corner-xs);
+  background: linear-gradient(90deg, rgba(var(--fg-primary-rgb), .05), rgba(var(--fg-primary-rgb), .11), rgba(var(--fg-primary-rgb), .05));
+  background-size: 200% 100%;
+  animation: shimmer var(--duration-skeleton) linear infinite;
+  &[data-short] {
+    width: 60%;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.spacer {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .paths {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,9 +3,65 @@
         "brand": "Gentics Design Studio"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "Hier entsteht das Design Studio."
+        "templateSets": {
+            "title": "Template-Sets",
+            "new": "Neues Template-Set",
+            "newHint": "Aus einem Briefing oder per Import",
+            "delete": "Set „{{name}}“ löschen",
+            "find": "Set suchen",
+            "noMatch": "Keine Sets zu „{{query}}“",
+            "empty": "Noch keine Template-Sets.",
+            "loadFailed": "Die Template-Sets konnten nicht geladen werden.",
+            "deleteFailed": "Das Template-Set konnte nicht gelöscht werden.",
+            "deleteDialog": {
+                "title": "Template-Set löschen",
+                "body_one": "„{{name}}“ mit seiner Version löschen?",
+                "body_other": "„{{name}}“ mit allen {{count}} Versionen löschen?",
+                "irreversible": "Dabei werden alle seine Dateien gelöscht; das lässt sich nicht rückgängig machen.",
+                "cancel": "Abbrechen",
+                "confirm": "Löschen"
+            },
+            "deleted": "Set „{{name}}“ gelöscht"
+        },
+        "sessions": {
+            "loadFailed": "Die Sessions dieses Sets konnten nicht geladen werden.",
+            "createFailed": "Die Session konnte nicht erstellt werden."
+        },
+        "status": {
+            "draft": "Entwurf",
+            "verified": "Geprüft",
+            "approved": "Freigegeben",
+            "promoted": "Live"
+        },
+        "newSet": {
+            "title": "Neues Template-Set",
+            "cancel": "Abbrechen",
+            "back": "Zurück",
+            "intent": "Aus einem Briefing",
+            "intentHint": "Look & Feel beschreiben – Varianten des ganzen Sets erhalten",
+            "import": "Templates importieren",
+            "importHint": "HTML-Dateien oder ein Repository-ZIP, beim Import gesperrt",
+            "name": "Name",
+            "namePlaceholder": "z. B. Agentur-Relaunch",
+            "drop": "HTML-Dateien oder ein ZIP ablegen",
+            "dropHint": "oder klicken zum Auswählen",
+            "file": "Template-Datei",
+            "local": "Die Datei wird nur in diesem Browser gelesen – nichts wird hochgeladen.",
+            "analysing": "{{file}} · wird analysiert",
+            "overview": "Import-Übersicht · {{file}}",
+            "templates": "Gefundene Templates",
+            "template": "Template",
+            "shared": "Geteilte Ressourcen",
+            "unassignable": "Nicht zuordenbar",
+            "unsupported_one": "{{count}} Datei im ZIP ist mit einem nicht unterstützten Verfahren gepackt und fehlt",
+            "unsupported_other": "{{count}} Dateien im ZIP sind mit einem nicht unterstützten Verfahren gepackt und fehlen",
+            "notAdded": "{{name}} wurde nicht angehängt",
+            "type": "Nur .zip, .html oder .htm",
+            "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
+            "unreadable": "Die Datei lässt sich nicht lesen",
+            "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
+            "submit": "Importieren & sperren",
+            "imported": "Importiert · Design-Lock aktiv"
         }
     }
 }

@@ -60,7 +60,7 @@ describe('App', () => {
         stubCms({ me: cmsUser });
         renderApp();
 
-        expect(await screen.findByRole('heading', { level: 1, name: 'Design Studio' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Template sets' })).toBeInTheDocument();
     });
 
     it('shows the Studio login without a CMS session and the start page once logged in', async () => {
@@ -75,7 +75,7 @@ describe('App', () => {
         await user.type(screen.getByLabelText('Password'), 'secret');
         await user.click(screen.getByRole('button', { name: 'Log in' }));
 
-        expect(await screen.findByRole('heading', { level: 1, name: 'Design Studio' })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Template sets' })).toBeInTheDocument();
         expect(fetchMock).toHaveBeenCalledWith('/rest/auth/login', expect.objectContaining({ method: 'POST', body: JSON.stringify({ login: 'designer', password: 'secret' }) }));
     });
 });

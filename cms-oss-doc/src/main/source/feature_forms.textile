@@ -17,7 +17,12 @@ In order to use the feature, it must be activated in the configuration:
 <shell filename="conf/features.yml">
 feature:
 	forms: true
+cn_external_server: "https://cms.domain.com"
 </shell>
+
+The setting @cn_external_server@ is necessary for the CMS to create the base download URL for form reports and download of binary data.
+This base download URL is available in mail templates as @baseUrl@ and will point to the Editor User Interface of the CMS, which means
+that it requires a CMS user with permissions to access the form reports.
 
 Each form is based on a form type, which must also be configured.
 For each of these types, a list of available form elements and their settings must be created.

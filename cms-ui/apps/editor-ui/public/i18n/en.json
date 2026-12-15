@@ -1085,6 +1085,7 @@
         "page_saved": "Page saved",
         "page_saved_error": "Could not save page",
         "form_saved": "Form saved",
+        "form_locked_by_other": "This form is currently being edited by another user. It was opened in preview mode.",
         "forms_published_singular": "{{count}} form published",
         "forms_published_plural": "{{count}} forms published",
         "take_forms_offline": "{{count}} forms taken offline",

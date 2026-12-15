@@ -553,7 +553,7 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
 
     @HostListener('document:paste', ['$event'])
     handlePasteEvent(event: ClipboardEvent): void {
-        if (this.mode() !== FormGridEditMode.FULL) {
+        if (this.mode() !== FormGridEditMode.FULL || this.disabled === true) {
             return;
         }
 
@@ -873,6 +873,13 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     }
 
     public updatePageElements(elements: FormElement[]): void {
+        if (
+            this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
+            return;
+        }
+
         // Keep backing data structures in sync for both root and nested drops.
         const copy = structuredClone(this.uiSchema());
         copy.pages[this.pageIndex()].elements = elements;
@@ -880,10 +887,24 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     }
 
     public updateSchema(schema: FormSchema): void {
+        if (
+            this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
+            return;
+        }
+
         this.schema.set(schema);
     }
 
     public moveElementToContainer(event: ElementContainerMoveEvent): void {
+        if (
+            this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
+            return;
+        }
+
         const uniqueElId = event.fromContextId == null || event.fromContextId === this.ELEMENT_ROOT_CONTAINER_ID
             ? event.elementId
             : `${event.fromContextId}${UNIQUE_ID_GLUE}${event.elementId}`;
@@ -1005,6 +1026,13 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     }
 
     public upsetElementChanges(data: FormElement): void {
+        if (
+            this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
+            return;
+        }
+
         const pageElements = structuredClone(this.elements());
         if (replaceElementInTree(
             this.ELEMENT_ROOT_CONTAINER_ID,
@@ -1018,7 +1046,11 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     }
 
     public updateElementSchema(elementSchema?: FormSchemaProperty): void {
-        if (elementSchema == null) {
+        if (
+            elementSchema == null
+            || this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
             return;
         }
 
@@ -1140,6 +1172,13 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     }
 
     public updateEditingPageName(value: I18nString | null): void {
+        if (
+            this.mode() === FormGridEditMode.NONE
+            || this.disabled === true
+        ) {
+            return;
+        }
+
         const idx = this.editingPageIndex();
         if (idx == null) {
             return;

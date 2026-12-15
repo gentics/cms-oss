@@ -349,9 +349,7 @@ export class ContentFrameComponent implements OnInit, AfterViewInit, OnDestroy {
                     }
                     if (item.type === 'form') {
                         if ((item as Form).data == null) {
-                            (item as Form).data = {
-                                formWidth: 12,
-                            } as any;
+                            (item as Form).data = {};
                         }
 
                         if ((item as Form).data.schema == null) {
@@ -365,12 +363,18 @@ export class ContentFrameComponent implements OnInit, AfterViewInit, OnDestroy {
                             (item as Form).data['ui-schema'] = {
                                 key: '',
                                 version: '',
-                                pages: [{
-                                    pagename: createDefaultFormPageName(),
-                                    elements: [],
-                                }],
+                                pages: [],
                             };
                         };
+                        if (!Array.isArray((item as Form).data['ui-schema'].pages)) {
+                            (item as Form).data['ui-schema'].pages = [];
+                        }
+                        if ((item as Form).data['ui-schema'].pages.length === 0) {
+                            (item as Form).data['ui-schema'].pages.push({
+                                pagename: createDefaultFormPageName(),
+                                elements: [],
+                            });
+                        }
 
                         // Always valid
                         this.setItemValidity(true);

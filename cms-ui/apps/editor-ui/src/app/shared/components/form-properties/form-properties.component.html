@@ -102,17 +102,19 @@
             </gtx-select>
 
             <ng-container formGroupName="data">
-                <gtx-range
-                    class="columns small-6"
-                    [label]="'editor.form_width_label' | gtxI18n"
-                    [min]="1"
-                    [max]="12"
-                    [step]="1"
-                    [showThumb]="true"
-                    [showIndicators]="true"
-                    [showBounds]="true"
-                    formControlName="formWidth"
-                ></gtx-range>
+                <ng-container formGroupName="ui-schema">
+                    <gtx-range
+                        class="columns small-6"
+                        [label]="'editor.form_width_label' | gtxI18n"
+                        [min]="1"
+                        [max]="12"
+                        [step]="1"
+                        [showThumb]="true"
+                        [showIndicators]="true"
+                        [showBounds]="true"
+                        formControlName="formwidth"
+                    ></gtx-range>
+                </ng-container>
             </ng-container>
 
             @if (activeConfiguration?.templateOptions) {

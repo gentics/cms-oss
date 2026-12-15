@@ -16,14 +16,11 @@
     display: none;
 }
 
-:host(.chip-invalid) {
-    outline: 2px solid var(--gtx-alert, #d50000);
-}
-
 .chip-segment {
     display: flex;
     align-items: center;
     min-width: 0;
+    transition: 0.2s ease-in-out;
 
     &.unknown {
         text-decoration: line-through;
@@ -36,11 +33,16 @@
     color: var(--gtx-off-white, #fff);
     border-top-left-radius: 3px;
     border-bottom-left-radius: 3px;
+    border: 2px solid var(--gtx-primary, #0096dc);
+    border-right: none;
 }
 
 .chip-condition {
     background: var(--gtx-light-gray, #d6d6d6);
     color: var(--gtx-very-dark-gray, #3d3d3d);
+    border: 2px solid var(--gtx-light-gray, #d6d6d6);
+    border-left: none;
+    border-right: none;
 }
 
 .chip-value {
@@ -48,6 +50,9 @@
     padding: 0 0.3em;
     background: #fff;
     color: var(--gtx-off-black, #222);
+    border: 2px solid #fff;
+    border-left: none;
+    border-right: none;
 }
 
 /* Buttons which open the selections of the chip segments */
@@ -56,7 +61,7 @@
     align-items: center;
     gap: 0.1em;
     max-width: 14em;
-    padding: 0.3em 0.2em 0.3em 0.7em;
+    padding: 0.25em 0.2em 0.25em 0.7em;
     border: none;
     background: transparent;
     color: inherit;
@@ -122,7 +127,7 @@
 }
 
 .chip-value-checkbox {
-    padding: 0 0.4em;
+    padding: 0.475em 0.4em;
     font-size: 0.9em;
 }
 
@@ -155,11 +160,12 @@
     background: transparent;
     color: var(--gtx-off-black, #222);
     cursor: pointer;
-    transition: background-color 0.2s ease-in-out, color 0.2s ease-in-out;
+    transition: 0.2s ease-in-out;
 
     &:not(:disabled):hover,
     &:focus-visible {
         background: color-mix(in srgb, var(--gtx-primary, #0096dc) 25%, transparent);
+        border-color: color-mix(in srgb, var(--gtx-primary, #0096dc) 25%, #fff);
         color: var(--gtx-primary, #0096dc);
         outline: none;
     }
@@ -171,10 +177,13 @@
 }
 
 .chip-remove {
-    padding: 0 0.3em;
-    margin-left: 0.2em;
+    padding-left: calc(0.25em + 2px);
+    padding-right: 0.25em;
     border-top-right-radius: 3px;
     border-bottom-right-radius: 3px;
+    border: 2px solid #fff;
+    border-left: none;
+    transition: 0.2s ease-in-out;
 
     icon {
         font-size: 1.4em;
@@ -201,5 +210,12 @@
 
     .option-checkbox {
         pointer-events: none;
+    }
+}
+
+:host(.chip-invalid) {
+    > .chip-segment,
+    > .chip-remove {
+        border-color: var(--gtx-alert, #d50000);
     }
 }

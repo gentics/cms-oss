@@ -10,6 +10,7 @@ import type {
 } from '../../common';
 import { generateFormProvider } from '../../utils';
 import { BaseFormElementComponent } from '../base-form-element/base-form-element.component';
+import { AbstractControl, ValidationErrors, Validator } from '@angular/forms';
 
 type ChipListEntry = string | number;
 
@@ -116,7 +117,7 @@ function isValueCompatible(from: ChipCondition | null | undefined, to: ChipCondi
         '(focusout)': 'handleFocusOut($event)',
     },
 })
-export class ConditionChipComponent extends BaseFormElementComponent<ConditionChipValue> {
+export class ConditionChipComponent extends BaseFormElementComponent<ConditionChipValue> implements Validator {
 
     /** The sources the user can choose from. */
     public readonly sources = input<ChipSource[]>([]);
@@ -182,6 +183,16 @@ export class ConditionChipComponent extends BaseFormElementComponent<ConditionCh
 
     protected onValueChange(): void {
         this.chip.set(this.value ?? null);
+    }
+
+    public validate(control: AbstractControl<ConditionChipValue>): ValidationErrors | null {
+        const chip = control.value;
+        if (chip != null && (this.selectedSource() == null || this.selectedCondition() == null)) {
+            return {
+                invalid: true,
+            };
+        }
+        return null;
     }
 
     public removeChip(event?: Event): void {

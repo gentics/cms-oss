@@ -1053,7 +1053,11 @@ This is a simple template for rendering the submitted form data for admin and/or
 	{{#if valueLabel}}
 		{{#each valueLabel}}<li>{{this}}</li>{{/each}}
 	{{else}}
-		{{#each value}}<li>{{this}}</li>{{/each}}
+    {{#if isFile}}
+		  {{#each value}}<li><a href="{{baseUrl}}/{{dataUuid}}/binary/{{../name}}/{{@index}}" download="{{this}}">{{this}}</a></li>{{/each}}
+    {{else}}
+      {{#each value}}<li>{{this}}</li>{{/each}}
+    {{/if}}
 	{{/if}}
 </ul>
 {{else if this.isFile}}

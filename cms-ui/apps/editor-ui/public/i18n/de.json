@@ -1074,6 +1074,7 @@
         "page_saved": "Seite gespeichert",
         "page_saved_error": "Speichern fehlgeschlagen",
         "form_saved": "Formular gespeichert",
+        "form_locked_by_other": "Dieses Formular wird gerade von einem anderen Benutzer bearbeitet. Es wurde in der Vorschau geöffnet.",
         "forms_published_singular": "Ein Formular wurde veröffentlicht",
         "forms_published_plural": "{{count}} Formulare wurden veröffentlicht",
         "take_forms_offline": "{{count}} Formulare vom Server genommen",

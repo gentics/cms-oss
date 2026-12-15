@@ -206,7 +206,7 @@
                     [item]="item"
                     [activeNode]="activeNode"
                     [isFolderStartPage]="itemType === 'page' && item.id === startPageId"
-                    [isLocked]="itemType === 'page' && item | pageIsLocked"
+                    [isLocked]="(itemType === 'page' || itemType === 'form') && item | pageIsLocked"
                     [isDeleted]="itemIdDeleted"
                     [permissions]="permissions | gtxMapPermissions"
                     [uiMode]="uiMode"

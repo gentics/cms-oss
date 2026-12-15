@@ -62,6 +62,11 @@
             "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
             "submit": "Importieren & sperren",
             "imported": "Importiert · Design-Lock aktiv"
+        },
+        "access": {
+            "title": "Sie können das Design Studio nicht nutzen",
+            "body": "Das Design Studio ist nur für Benutzer mit Template-Rechten. Wenden Sie sich an Ihre Administration, wenn Sie Zugriff brauchen.",
+            "checkFailed": "Ihr Zugriff auf das Design Studio konnte nicht geprüft werden."
         }
     }
 }

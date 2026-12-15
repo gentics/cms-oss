@@ -62,6 +62,11 @@
             "noHtml": "No HTML file found – a template set needs at least one",
             "submit": "Import & lock",
             "imported": "Imported · design lock active"
+        },
+        "access": {
+            "title": "You can’t use the Design Studio",
+            "body": "The Design Studio is only for users with template rights. Ask your administrator if you need access.",
+            "checkFailed": "Your access to the Design Studio could not be checked."
         }
     }
 }

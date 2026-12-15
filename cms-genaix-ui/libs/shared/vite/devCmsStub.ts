@@ -12,9 +12,11 @@ import type { Plugin } from 'vite';
  * For the Design Studio it answers `GET /rest/devtools/packages` with three packages, two of them design targets
  * whose `design/design.json` it serves from `files-internal` (`devDesigns`); another package's is `404`. `DELETE` of
  * a design target's package removes it until the dev server restarts.
+ * With `genaixMe` (the Design Studio, while the dev server has no GenAIx, `genaixDevProxy`) it answers
+ * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes.
  * Every other `/rest` call still has no CMS behind it.
  */
-export function devCmsStub(): Plugin {
+export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): Plugin {
     return {
         name: 'dev-cms-stub',
         apply: 'serve',
@@ -38,6 +40,16 @@ export function devCmsStub(): Plugin {
             answer('/rest/task', 'GET', { items: [], numItems: 0, hasMoreItems: false, responseInfo: { responseCode: 'OK' } });
             answer('/rest/task/count', 'GET', { counts: {}, responseInfo: { responseCode: 'OK' } });
             answer('/rest/i18n/get', 'GET', { responseInfo: { responseCode: 'OK' }, code: 'en' });
+
+            if (genaixMe) {
+                // A `Me` of the contract (openapi.yaml), with dev values.
+                answer('/rest/proxy/genaix/me', 'GET', {
+                    installation: { id: '00000000-0000-4000-8000-000000000000', name: 'dev', cms_base_url: 'http://localhost:5175' },
+                    user: { subject: 'dev' },
+                    mcp_connections: [],
+                    capabilities: { workflows: ['design_create'], upload_max_bytes: 26214400, models: [] },
+                });
+            }
 
             // The Design Studio's template sets: the packages, and the design.json of the two design targets.
             const designs = devDesigns(Date.now());

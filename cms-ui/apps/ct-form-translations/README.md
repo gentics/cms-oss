@@ -5,16 +5,19 @@ Custom Tool to manage translations for all forms in Gentics CMS.
 ## Integration into Gentics CMS
 
 The custom tool is already bundled into the CMS (Enterprise Edition),
-and only needs to be added to the `custom_tools` configuration.
-See https://www.gentics.com/Content.Node/cmp8/guides/admin_custom_tools.html for more information.
+and is registered automatically, when the `forms` feature is properly licensed and enabled.
+No `custom_tools` configuration is necessary.
+See https://www.gentics.com/Content.Node/cmp8/guides/admin_custom_tools.html for more information about custom tools.
 
-Note that the tool requires the `forms` feature to be properly licensed and the feature has to be enabled,
-or otherwise the tool is unusable, as the backend doesn't exist for it.
+The automatically registered tool corresponds to the following configuration.
+If a custom tool with the key `form_translations` is configured in `custom_tools`,
+the configured tool is used instead and no tool is registered automatically.
 
 ```yml
 custom_tools:
   - # These settings have to be set exactly like this, otherwise it won't work correctly.
-    id: form-translations
+    # The id must be numeric, permissions on the tool are stored for this id.
+    id: 90501
     key: form_translations
     toolUrl: /tools/form-translations/?sid=${SID}
     newtab: false

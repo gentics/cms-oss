@@ -1,0 +1,1 @@
+Forms can now be found by their external ID: the search in the Editor User Interface and the parameter "q" of the REST endpoint GET /rest/form now also match the external ID of a form (also partially and ignoring case). Additionally, the external ID is shown in the form properties and can be selected as display field in the form list.

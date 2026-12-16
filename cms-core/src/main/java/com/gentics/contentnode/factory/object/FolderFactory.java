@@ -2437,7 +2437,7 @@ public class FolderFactory extends AbstractFactory {
 			}
 
 			if (!StringUtils.isEmpty(fSearch.getSearchString())) {
-				sql.append(" AND (id = ? OR LOWER(name) LIKE ? OR LOWER(description) LIKE ?)");
+				sql.append(" AND (id = ? OR LOWER(name) LIKE ? OR LOWER(description) LIKE ? OR LOWER(external_id) LIKE ?)");
 			}
 
 			if (search.isCreator()) {
@@ -2526,6 +2526,7 @@ public class FolderFactory extends AbstractFactory {
 					st.setString(pCounter++, fSearch.getSearchString()); // id = ?
 					st.setString(pCounter++, pattern); // name LIKE ?
 					st.setString(pCounter++, pattern); // description LIKE ?
+					st.setString(pCounter++, pattern.toLowerCase()); // external_id LIKE ?
 				}
 
 				if (fSearch.isCreator()) {

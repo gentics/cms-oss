@@ -270,7 +270,8 @@ describe('StartPage', () => {
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
         expect(await screen.findByText('Imported · design lock active')).toBeInTheDocument();
-        await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        // By its name: the toast is a dialog too.
+        await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'New template set' })).not.toBeInTheDocument());
         await vi.waitFor(() => expect(screen.getAllByRole('article')[0]).toHaveAccessibleName('Startseite'));
         expect(within(screen.getAllByRole('article')[0]!).getByText('Draft')).toBeInTheDocument();
         expect(screen.getByText('5')).toBeInTheDocument();
@@ -311,7 +312,8 @@ describe('StartPage', () => {
         expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription('A template set with this name exists already.');
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.queryByText('Imported · design lock active')).not.toBeInTheDocument();
-        expect(screen.getAllByRole('article')).toHaveLength(4);
+        // Hidden behind the open modal dialog, but still there.
+        expect(screen.getAllByRole('article', { hidden: true })).toHaveLength(4);
     });
 
     it('filters the cards by name as you type, whatever the case', async () => {

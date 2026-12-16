@@ -1,10 +1,10 @@
 <div class="grouped-tabs">
   <ul class="collapsible expandable" [class.wrap-tab-title]="wrap">
-    @for (tabItem of tabs$ | async; track (tabItem.id || tabItem.UNIQUE_ID)) {
+    @for (tabItem of tabs$ | async; track tabItem.id) {
       @if (isTabGroup(tabItem)) {
         <li
           class="tab-group"
-          [attr.data-id]="tabItem.id || tabItem.UNIQUE_ID"
+          [attr.data-id]="tabItem.id"
           [class.expanded]="tabItem.expanded"
           [class.is-active]="tabItem.hasActiveChild"
           >
@@ -14,7 +14,7 @@
           <div class="collapsible-body">
             @if (tabItem.tabs.length > 0) {
               <ul class="tab-links">
-                @for (tab of tabItem.tabs; track (tab.id || tab.UNIQUE_ID)) {
+                @for (tab of tabItem.tabs; track tab.id) {
                   <ng-container *ngTemplateOutlet="tabItemTemplate;context:{tabItem: tab}"></ng-container>
                 }
               </ul>
@@ -34,7 +34,7 @@
 </div>
 
 <ng-template #labelTemplate let-tabItem="tabItem">
-  @if (tabItem?.expand != null) {
+  @if (tabItem?.expanded != null) {
     <icon class="header-icon">keyboard_arrow_right</icon>
   }
 
@@ -52,7 +52,7 @@
   <li
     class="tab-link"
     role="presentation"
-    [attr.data-id]="tabItem.id || tabItem.UNIQUE_ID"
+    [attr.data-id]="tabItem.id"
     [class.disabled]="tabItem.disabled"
     [class.is-active]="tabItem.active"
     [class.readonly]="tabItem.readonly"

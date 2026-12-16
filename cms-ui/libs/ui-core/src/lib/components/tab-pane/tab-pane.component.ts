@@ -10,15 +10,10 @@ import {
     TemplateRef,
     ViewChild,
 } from '@angular/core';
+import { randomId } from '@gentics/common';
 import { TabContentDirective } from '../../directives/tab-content/tab-content.directive';
 import { TabLabelDirective } from '../../directives/tab-label/tab-label.directive';
 import { BaseComponent } from '../base-component/base.component';
-
-/**
- * Tab Pane IDs need to be unique across components, so this counter exists outside of
- * the component definition.
- */
-let uniqueTabPaneId = 0;
 
 /**
  * For documentation, see the GroupedTabs
@@ -32,11 +27,11 @@ let uniqueTabPaneId = 0;
         </ng-template>
     `,
     changeDetection: ChangeDetectionStrategy.OnPush,
-    standalone: false
+    standalone: false,
 })
 export class TabPaneComponent extends BaseComponent {
 
-    public readonly UNIQUE_ID = `gtx-tab-pane-${uniqueTabPaneId++}`;
+    private readonly UNIQUE_ID = `gtx-tab-pane-${randomId()}`;
 
     /** Plain text label for the tab, used when there is no template label. */
     @Input()
@@ -44,7 +39,7 @@ export class TabPaneComponent extends BaseComponent {
 
     /** The unique ID of the tab pane. */
     @Input()
-    public id: string;
+    public id = this.UNIQUE_ID;
 
     /**
      * Hide status icon for this tab
@@ -65,7 +60,7 @@ export class TabPaneComponent extends BaseComponent {
     public inactive = false;
 
     @Input({ transform: booleanAttribute })
-    expanded: boolean;
+    public expanded: boolean;
 
     /**
      * When the tab is clicked, this event is fired with the tab id.
@@ -101,5 +96,5 @@ export class TabPaneComponent extends BaseComponent {
 
 /*    get hasActiveChild(): boolean {
         return false;
-    }*/
+    } */
 }

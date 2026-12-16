@@ -261,7 +261,7 @@ export async function ensureObjectPropertyGroupExpanded(group: Locator): Promise
 }
 
 export function getPropertiesTabs(page: Page): Locator {
-    return page.locator('content-frame combined-properties-editor .properties-tabs');
+    return page.locator('content-frame combined-properties-editor .properties-editor-wrapper > .properties-tabs');
 }
 
 export async function openObjectPropertyEditor(page: Page, categoryId: string | number, name: string): Promise<void> {

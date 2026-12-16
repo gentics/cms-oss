@@ -1,0 +1,60 @@
+{
+	"elements": [
+		{
+			"globalId": "5b0c6f0e-0d0b-4a53-9a55-6c1f0f4b7a11",
+			"name": "adminmail1",
+			"type": "adminmail",
+			"active": true,
+			"elements": [],
+			"label_i18n": {
+				"de": "Admin E-Mail",
+				"en": "Admin email"
+			},
+			"mandatory_i18n": {
+				"de": true,
+				"en": true
+			},
+			"select_type_i18n": {
+				"de": "multiselect",
+				"en": "multiselect"
+			},
+			"columns_i18n": {
+				"de": "6",
+				"en": "6"
+			},
+			"onNewLine_i18n": {
+				"de": true,
+				"en": true
+			},
+			"options": [
+				{
+					"key": "Admin 1",
+					"value_i18n": {
+						"de": "admin1@green.mail"
+					}
+				},
+				{
+					"key": "Admin 2",
+					"value_i18n": {
+						"de": null,
+						"en": "admin2@green.mail"
+					}
+				},
+				{
+					"key": "Admin 3",
+					"value_i18n": {
+						"de": "admin3@green.mail",
+						"en": "admin3@green.mail"
+					}
+				}
+			]
+		}
+	],
+	"email": "",
+	"mailsubject_i18n": {},
+	"mailsource_pageid": 0,
+	"mailsource_nodeid": 0,
+	"mailtemp_i18n": {},
+	"type": "GENERIC",
+	"templateContext": "theme-red"
+}

@@ -86,15 +86,16 @@ class ConditionNot implements Condition {
 @JsonTypeInfo(use = JsonTypeInfo.Id.DEDUCTION)
 @JsonSubTypes({
 	@JsonSubTypes.Type(ConditionSettingSource.class),
-	@JsonSubTypes.Type(ConditionSchemaSource.class)
+	@JsonSubTypes.Type(ConditionSchemaSource.class),
+	@JsonSubTypes.Type(ConditionControlSource.class)
 })
-interface ConditionControlSource extends Serializable {
+interface ConditionSource extends Serializable {
 }
 
 /**
  * Source targeting a setting defined on the element.
  */
-class ConditionSettingSource implements ConditionControlSource {
+class ConditionSettingSource implements ConditionSource {
 	private static final long serialVersionUID = -1432085737191098776L;
 
 	@JsonProperty("setting")
@@ -111,9 +112,28 @@ class ConditionSettingSource implements ConditionControlSource {
 }
 
 /**
+ * Source targeting the value of a form control.
+ */
+class ConditionControlSource implements ConditionSource {
+	private static final long serialVersionUID = 9039536715444404165L;
+
+	@JsonProperty("control")
+	public String control;
+
+	/**
+	 * Creator
+	 * @param control control name
+	 */
+	@JsonCreator
+	public ConditionControlSource(@JsonProperty(value = "control", required = true) String control) {
+		this.control = control;
+	}
+}
+
+/**
  * Source targeting one of the defined form schema fields.
  */
-class ConditionSchemaSource implements ConditionControlSource {
+class ConditionSchemaSource implements ConditionSource {
 	private static final long serialVersionUID = -2516996442879865632L;
 
 	@JsonProperty("schema")
@@ -138,7 +158,7 @@ class ConditionEquals implements Condition {
 
 	/** Source of the control value to compare. */
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	// TODO?
 	@JsonProperty("container")
@@ -154,7 +174,7 @@ class ConditionEquals implements Condition {
 	 * @param equals compare value
 	 */
 	@JsonCreator
-	public ConditionEquals(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionEquals(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "equals", required = true) Object equals) {
 		this.source = source;
 		this.equals = equals;
@@ -166,7 +186,7 @@ class ConditionMatches implements Condition {
 	private static final long serialVersionUID = 9134872860932051956L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	/** RegExp to match against the control value. */
 	@JsonProperty("matches")
@@ -178,7 +198,7 @@ class ConditionMatches implements Condition {
 	 * @param matches regex to match against
 	 */
 	@JsonCreator
-	public ConditionMatches(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionMatches(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "matches", required = true) String matches) {
 		this.source = source;
 		this.matches = matches;
@@ -190,7 +210,7 @@ class ConditionContains implements Condition {
 	private static final long serialVersionUID = -1554919484116290029L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("contains")
 	public Object contains;
@@ -201,7 +221,7 @@ class ConditionContains implements Condition {
 	 * @param contains compare value
 	 */
 	@JsonCreator
-	public ConditionContains(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionContains(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "contains", required = true) Object contains) {
 		this.source = source;
 		this.contains = contains;
@@ -213,7 +233,7 @@ class ConditionIncludedIn implements Condition {
 	private static final long serialVersionUID = 744693779594941469L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("includedIn")
 	public List<Object> includedIn;
@@ -224,7 +244,7 @@ class ConditionIncludedIn implements Condition {
 	 * @param includedIn compare values
 	 */
 	@JsonCreator
-	public ConditionIncludedIn(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionIncludedIn(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "includedIn", required = true) List<Object> includedIn) {
 		this.source = source;
 		this.includedIn = includedIn;
@@ -238,7 +258,7 @@ class ConditionBiggerThan implements Condition {
 	private static final long serialVersionUID = 5478864275544540226L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("biggerThan")
 	public Double biggerThan;
@@ -249,7 +269,7 @@ class ConditionBiggerThan implements Condition {
 	 * @param biggerThan compare value
 	 */
 	@JsonCreator
-	public ConditionBiggerThan(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionBiggerThan(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "biggerThan", required = true) Double biggerThan) {
 		this.source = source;
 		this.biggerThan = biggerThan;
@@ -263,7 +283,7 @@ class ConditionLowerThan implements Condition {
 	private static final long serialVersionUID = -5889645926584651648L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("lowerThan")
 	public Double lowerThan;
@@ -274,7 +294,7 @@ class ConditionLowerThan implements Condition {
 	 * @param lowerThan compare value
 	 */
 	@JsonCreator
-	public ConditionLowerThan(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionLowerThan(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "lowerThan", required = true) Double lowerThan) {
 		this.source = source;
 		this.lowerThan = lowerThan;
@@ -286,7 +306,7 @@ class ConditionEmpty implements Condition {
 	private static final long serialVersionUID = -7577807569111598999L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("empty")
 	public Boolean empty;
@@ -297,7 +317,7 @@ class ConditionEmpty implements Condition {
 	 * @param empty empty flag
 	 */
 	@JsonCreator
-	public ConditionEmpty(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionEmpty(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "empty", required = true) Boolean empty) {
 		this.source = source;
 		this.empty = empty;
@@ -309,7 +329,7 @@ class ConditionVisible implements Condition {
 	private static final long serialVersionUID = 7413570163136576930L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("visible")
 	public Boolean visible;
@@ -320,7 +340,7 @@ class ConditionVisible implements Condition {
 	 * @param visible visible flag
 	 */
 	@JsonCreator
-	public ConditionVisible(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionVisible(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "visible", required = true) Boolean visible) {
 		this.source = source;
 		this.visible = visible;
@@ -332,7 +352,7 @@ class ConditionDisabled implements Condition {
 	private static final long serialVersionUID = -6334676496638919197L;
 
 	@JsonProperty("source")
-	public ConditionControlSource source;
+	public ConditionSource source;
 
 	@JsonProperty("disabled")
 	public Boolean disabled;
@@ -343,7 +363,7 @@ class ConditionDisabled implements Condition {
 	 * @param disabled disabled flag
 	 */
 	@JsonCreator
-	public ConditionDisabled(@JsonProperty(value = "source", required = true) ConditionControlSource source,
+	public ConditionDisabled(@JsonProperty(value = "source", required = true) ConditionSource source,
 			@JsonProperty(value = "disabled", required = true) Boolean disabled) {
 		this.source = source;
 		this.disabled = disabled;

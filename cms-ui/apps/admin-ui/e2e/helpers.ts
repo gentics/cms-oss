@@ -171,3 +171,14 @@ export function groupTypePermissionPath(groupId: number, type: AccessControlledT
 export function groupInstancePermissionPath(groupId: number, type: AccessControlledType, instanceId: number): string {
     return `/rest/group/${groupId}/perms/${type}/${instanceId}`;
 }
+
+/**
+ * Asserts that the validation message is displayed below the input, without overlapping it.
+ */
+export async function expectHintsBelowInput(input: Locator, hint: Locator): Promise<void> {
+    await expect(hint).toBeVisible();
+    const inputBox = await input.boundingBox();
+    const hintBox = await hint.boundingBox();
+    // Tolerate sub-pixel rounding
+    expect(hintBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height - 1);
+}

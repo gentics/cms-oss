@@ -8,6 +8,8 @@ import { useToast } from '@shared/components/ui/use-toast';
 
 import { NewTemplateSetDialog } from '@/components/NewTemplateSetDialog/NewTemplateSetDialog';
 import { TemplateCard } from '@/components/TemplateCard/TemplateCard';
+import { TEMPLATE_IMPORT_MAX_BYTES } from '@/helper/templateImport/templateImport';
+import { useMe } from '@/hooks/useGenaixQueries';
 import { useDeleteTemplateSet, useImportTemplateSet, useTemplateSets } from '@/hooks/useTemplateSetQueries';
 import type { TemplateSet } from '@/services/templateSetService/templateSetService';
 
@@ -33,6 +35,8 @@ export function StartPage() {
     const importSet = useImportTemplateSet();
     const [isNewOpen, setIsNewOpen] = useState(false);
     const toast = useToast();
+    // The upload limit GenAIx names for this user, read with the access check (`DesignAccessGate`).
+    const maxBytes = useMe().data?.capabilities.upload_max_bytes ?? TEMPLATE_IMPORT_MAX_BYTES;
     // The set the delete dialog asks about; none while it is closed.
     const [setToDelete, setSetToDelete] = useState<TemplateSet | null>(null);
     const templateSets = allTemplateSets.filter((set) => set.name.toLowerCase().includes(query));
@@ -126,6 +130,7 @@ export function StartPage() {
             <NewTemplateSetDialog
                 open={isNewOpen}
                 onOpenChange={setIsNewOpen}
+                maxBytes={maxBytes}
                 onImport={async (name, templateImport) => {
                     await importSet.mutateAsync({ name, templateImport });
                     setIsNewOpen(false);

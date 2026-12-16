@@ -12,7 +12,6 @@ import {
     fileTypes,
     readTemplateImport,
     TEMPLATE_IMPORT_ACCEPT,
-    TEMPLATE_IMPORT_MAX_BYTES,
     type TemplateImport,
     TemplateImportError,
     type TemplateImportProblem,
@@ -24,6 +23,8 @@ import styles from './NewTemplateSetDialog.module.css';
 export interface NewTemplateSetDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    /** The largest file it takes, in bytes: `capabilities.upload_max_bytes` of `GET /me`. */
+    maxBytes: number;
     /**
      * "Import & lock": the name given and what the chosen file holds. While it runs, "Import & lock" is disabled; a
      * `TemplateSetNameTakenError` marks the name as taken, every other failure leaves the dialog as it is.
@@ -37,7 +38,7 @@ export interface NewTemplateSetDialogProps {
  * ticket. The import: a name and one HTML file or a ZIP, dropped or chosen, read in the browser
  * (`readTemplateImport`) and shown as an overview before "Import & lock". Every opening starts at the first step.
  */
-export function NewTemplateSetDialog({ open, onOpenChange, onImport }: NewTemplateSetDialogProps) {
+export function NewTemplateSetDialog({ open, onOpenChange, maxBytes, onImport }: NewTemplateSetDialogProps) {
     const { t } = useTranslation();
 
     return (
@@ -47,18 +48,18 @@ export function NewTemplateSetDialog({ open, onOpenChange, onImport }: NewTempla
                     <DialogTitle>{t('studio.newSet.title')}</DialogTitle>
                 </DialogHeader>
                 {/* Inside the content, so its state goes when the dialog closes. */}
-                <Steps onCancel={() => onOpenChange(false)} onImport={onImport} />
+                <Steps maxBytes={maxBytes} onCancel={() => onOpenChange(false)} onImport={onImport} />
             </DialogContent>
         </Dialog>
     );
 }
 
-function Steps({ onCancel, onImport }: { onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
+function Steps({ maxBytes, onCancel, onImport }: { maxBytes: number; onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
     const [step, setStep] = useState<'choose' | 'import'>('choose');
 
     return step === 'choose'
         ? <ChooseStep onCancel={onCancel} onImport={() => setStep('import')} />
-        : <ImportStep onBack={() => setStep('choose')} onCancel={onCancel} onImport={onImport} />;
+        : <ImportStep maxBytes={maxBytes} onBack={() => setStep('choose')} onCancel={onCancel} onImport={onImport} />;
 }
 
 function ChooseStep({ onCancel, onImport }: { onCancel: () => void; onImport: () => void }) {
@@ -96,7 +97,7 @@ type Reading =
     | { state: 'read'; result: TemplateImport }
     | { state: 'failed'; problem: Exclude<TemplateImportProblem, 'type'> };
 
-function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
+function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number; onBack: () => void; onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
     const { t, i18n } = useTranslation();
     const toast = useToast();
     const nameId = useId();
@@ -129,12 +130,12 @@ function ImportStep({ onBack, onCancel, onImport }: { onBack: () => void; onCanc
         }
 
         // So does a file above the upload limit, as in the mockup: its size and the limit in MB (2^20 bytes).
-        if (file.size > TEMPLATE_IMPORT_MAX_BYTES) {
+        if (file.size > maxBytes) {
             const megabytes = (bytes: number, digits: number) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(bytes / 1_048_576);
 
             toast.add({
                 title: t('studio.newSet.notAdded', { name: file.name }),
-                description: t('studio.newSet.tooLarge', { size: megabytes(file.size, 1), max: megabytes(TEMPLATE_IMPORT_MAX_BYTES, 0) }),
+                description: t('studio.newSet.tooLarge', { size: megabytes(file.size, 1), max: megabytes(maxBytes, 0) }),
                 type: 'error',
             });
 

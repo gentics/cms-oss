@@ -49,9 +49,10 @@ const ROOT = '/rest/devtools/packages/design-studio/files-private';
 /**
  * The CMS: the files of `designFiles`, listed and read. Deleting a file or a branch (`/rest/branch/{id}`) answers
  * `deleteStatus`; once it succeeds, a file is gone. Creating a branch answers branch 21, or `409` for the name of a
- * set; an upload stores its files.
+ * set; an upload stores its files. With `uploadMaxBytes`, GenAIx's `GET /me` names that upload limit; otherwise it
+ * is not answered (`404`).
  */
-function stubCms(deleteStatus = 204) {
+function stubCms(deleteStatus = 204, uploadMaxBytes?: number) {
     const files = designFiles(Date.now());
     const names = Object.values(files).flatMap((text) => {
         try {
@@ -63,6 +64,10 @@ function stubCms(deleteStatus = 204) {
 
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
+
+        if (url === '/rest/proxy/genaix/me' && uploadMaxBytes !== undefined) {
+            return Response.json({ capabilities: { workflows: ['design_create'], upload_max_bytes: uploadMaxBytes, models: [] } });
+        }
 
         if (url === '/rest/branch' && init?.method === 'POST') {
             const { name } = JSON.parse(String(init.body)) as { name: string };
@@ -272,6 +277,21 @@ describe('StartPage', () => {
         expect(fetch).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ method: 'POST' }));
         expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/21/design/`, expect.objectContaining({ method: 'POST' }));
         expect(importTemplateSet).toHaveBeenCalledWith('Startseite', expect.objectContaining({ fileName: 'Startseite.html' }));
+    });
+
+    it('takes the upload limit from GenAIx\'s GET /me', async () => {
+        const user = userEvent.setup();
+
+        stubCms(204, 1_048_576);
+        renderStartPage();
+        await screen.findAllByRole('article');
+
+        await user.click(screen.getByRole('button', { name: 'New template set' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Import templates' }));
+        await user.upload(screen.getByLabelText('Template file'), new File([new Uint8Array(2_097_152)], 'Gross.html', { type: 'text/html' }));
+
+        expect(await screen.findByText('It is 2.0 MB; files can be up to 1 MB.')).toBeInTheDocument();
+        expect(fetch).toHaveBeenCalledWith('/rest/proxy/genaix/me', expect.anything());
     });
 
     it('keeps the dialog open and marks the name when a set has it already', async () => {

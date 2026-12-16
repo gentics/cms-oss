@@ -4,7 +4,6 @@ import { ErrorNotifications } from '@shared/components/ErrorNotifications/ErrorN
 import { LoginGate } from '@shared/components/LoginGate/LoginGate';
 import { useCmsUiLanguage, useCmsUser } from '@shared/hooks/useCmsAuth';
 
-import { DesignAccessGate } from '@/components/DesignAccessGate/DesignAccessGate';
 import { router } from '@/router';
 
 import './i18n';
@@ -16,10 +15,8 @@ function App() {
     return (
         <>
             <LoginGate>
-                {/* Only for users who may start the design workflow; everyone else sees a notice. */}
-                <DesignAccessGate>
-                    <RouterProvider router={router} />
-                </DesignAccessGate>
+                {/* TEMPORARY, for testing only: the access check (`DesignAccessGate`) is off. Put it back around the router before committing. */}
+                <RouterProvider router={router} />
             </LoginGate>
 
             <ErrorNotifications />

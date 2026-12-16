@@ -25,10 +25,11 @@ const nordlicht: TemplateImport = {
     unsupported: 1,
 };
 
-function renderDialog(onImport = vi.fn<(name: string, templateImport: TemplateImport) => Promise<void>>(async () => {})) {
+// The dialog with the upload limit `maxBytes`, by default GenAIx's 25 MB.
+function renderDialog(onImport = vi.fn<(name: string, templateImport: TemplateImport) => Promise<void>>(async () => {}), maxBytes = 26_214_400) {
     const onOpenChange = vi.fn();
 
-    render(<NewTemplateSetDialog open onOpenChange={onOpenChange} onImport={onImport} />, { wrapper: UiProvider });
+    render(<NewTemplateSetDialog open onOpenChange={onOpenChange} maxBytes={maxBytes} onImport={onImport} />, { wrapper: UiProvider });
 
     return { onOpenChange, onImport };
 }
@@ -189,6 +190,21 @@ describe('NewTemplateSetDialog', () => {
         expect(screen.getByText('It is 30.0 MB; files can be up to 25 MB.')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'Import overview · Startseite.html' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Import & lock' })).toBeEnabled();
+    });
+
+    it('refuses a file above the limit it is given, naming that limit', async () => {
+        const user = userEvent.setup();
+
+        renderDialog(undefined, 10_485_760);
+        await openImport(user);
+        await user.upload(screen.getByLabelText('Template file'), fileOfSize('Gross.html', 12_582_912));
+
+        expect(await screen.findByText('Gross.html was not attached')).toBeInTheDocument();
+        expect(screen.getByText('It is 12.0 MB; files can be up to 10 MB.')).toBeInTheDocument();
+
+        await user.upload(screen.getByLabelText('Template file'), fileOfSize('Grenze.html', 10_485_760));
+
+        expect(await screen.findByRole('region', { name: 'Import overview · Grenze.html' })).toBeInTheDocument();
     });
 
     it('takes a file of exactly 25 MB', async () => {

@@ -27,9 +27,8 @@ export class TemplateImportError extends Error {
 }
 
 /**
- * The largest file an import takes, in bytes: 25 MB, GenAIx's default per-file upload limit (`openapi.yaml`,
- * `Capabilities.upload_max_bytes`) and the mockup's `UPLOAD_MAX`. TEMPORARY, fixed until it is decided where an import
- * goes; then the limit of that route (for GenAIx: `capabilities.upload_max_bytes` of `GET /me`).
+ * The largest file an import takes, in bytes, until `GET /me` has answered with `capabilities.upload_max_bytes`, which
+ * then counts: 25 MB, the default of `Capabilities.upload_max_bytes` (`openapi.yaml`) and the mockup's `UPLOAD_MAX`.
  */
 export const TEMPLATE_IMPORT_MAX_BYTES = 26_214_400;
 

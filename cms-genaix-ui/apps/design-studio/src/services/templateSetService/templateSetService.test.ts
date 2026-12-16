@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HttpError } from '@shared/services/httpService/httpService';
 
-import { createSetSession, deleteTemplateSet, designSessionLabel, fetchTemplateSets, importTemplateSet, listSetSessions, TemplateSetNameTakenError } from './templateSetService';
+import { deleteTemplateSet, fetchTemplateSets, importTemplateSet, TemplateSetNameTakenError } from './templateSetService';
 
 function design(targetId: string, status: string, at: string, revisionCount = 1) {
     const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status: 'verified', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
@@ -354,66 +354,5 @@ describe('importTemplateSet', () => {
 
         await expect(importTemplateSet('Agentur Nordlicht', zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('branch 21'), expect.anything());
-    });
-});
-
-describe('the sessions of a set', () => {
-    // GenAIx: records the request, answers a session or an empty page.
-    function stubGenaix() {
-        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => (init?.method === 'POST'
-            ? Response.json({ id: 'new', labels: JSON.parse(String(init.body)).labels }, { status: 201 })
-            : Response.json({ items: [], next_cursor: null })));
-
-        vi.stubGlobal('fetch', fetchMock);
-
-        return fetchMock;
-    }
-
-    afterEach(() => {
-        vi.unstubAllGlobals();
-    });
-
-    it('labels a set\'s sessions design:<target_id>, up to 64 characters', () => {
-        expect(designSessionLabel('umdasch-2026-11')).toBe('design:umdasch-2026-11');
-        expect(designSessionLabel('x'.repeat(57))).toHaveLength(64);
-    });
-
-    it('refuses a target id too long for a label, before any request', () => {
-        const fetchMock = stubGenaix();
-
-        expect(() => designSessionLabel('x'.repeat(58))).toThrow(RangeError);
-        expect(() => createSetSession('x'.repeat(58))).toThrow(RangeError);
-        expect(() => listSetSessions('x'.repeat(58))).toThrow(RangeError);
-        expect(fetchMock).not.toHaveBeenCalled();
-    });
-
-    it('creates a session with the set\'s label, besides the labels and the rest of the body given', async () => {
-        const fetchMock = stubGenaix();
-
-        await createSetSession('umdasch-2026-11', { title: 'Header', labels: ['team-a'] });
-        await createSetSession('umdasch-2026-11');
-
-        const [url, init] = fetchMock.mock.calls[0]!;
-
-        expect(url).toBe('/rest/proxy/genaix/sessions');
-        expect(init?.method).toBe('POST');
-        expect(JSON.parse(String(init?.body))).toEqual({ title: 'Header', labels: ['team-a', 'design:umdasch-2026-11'] });
-        expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({ labels: ['design:umdasch-2026-11'] });
-    });
-
-    it('does not add the set\'s label twice', async () => {
-        const fetchMock = stubGenaix();
-
-        await createSetSession('umdasch-2026-11', { labels: ['design:umdasch-2026-11'] });
-
-        expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({ labels: ['design:umdasch-2026-11'] });
-    });
-
-    it('finds the set\'s sessions by its label, with the cursor of the page', async () => {
-        const fetchMock = stubGenaix();
-
-        await expect(listSetSessions('umdasch-2026-11', { cursor: 'c2' })).resolves.toEqual({ items: [], next_cursor: null });
-
-        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/proxy/genaix/sessions?label=design%3Aumdasch-2026-11&cursor=c2');
     });
 });

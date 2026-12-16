@@ -646,20 +646,6 @@ export async function listCmsNodePackages(nodeId: number, signal?: AbortSignal):
     return items ?? [];
 }
 
-/**
- * Deletes the devtools package `name`: `DELETE /rest/devtools/packages/{name}`, `204`. The CMS deletes the package's
- * directory with every file in it (`Synchronizer.removePackage`). A package that does not exist is `404`, thrown like
- * every other error.
- */
-export async function deleteCmsPackage(name: string): Promise<void> {
-    const url = `/rest/devtools/packages/${encodeURIComponent(name)}`;
-    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
-
-    if (!response.ok) {
-        throw await toHttpError(url, response);
-    }
-}
-
 /** A CMS branch (`rest/model/BranchModel.java`), as far as the Design Studio needs it. */
 export interface CmsBranch {
     /** The internal id. */
@@ -694,13 +680,6 @@ export async function deleteCmsBranch(id: string): Promise<void> {
     if (!response.ok) {
         throw await toHttpError(url, response);
     }
-}
-
-/** Every devtools package of the CMS: `GET /rest/devtools/packages`, unpaged (`pageSize` defaults to all). */
-export async function listCmsPackages(signal?: AbortSignal): Promise<CmsPackage[]> {
-    const { items } = await httpRequest<{ items?: CmsPackage[] }>('/rest/devtools/packages', { ...CMS_GET, signal });
-
-    return items ?? [];
 }
 
 /**

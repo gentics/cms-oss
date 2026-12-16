@@ -1,5 +1,3 @@
-import { createSession, listSessions, type PageParams } from '@shared/services/apiService/apiService';
-import type { SessionCreateBody, SessionCreated, SessionPage } from '@shared/services/apiService/genaix/types';
 import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsPackageFiles, loadCmsPackageFile, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
@@ -86,10 +84,10 @@ export interface DesignRevisionFile {
 }
 
 /** The devtools package that holds every template set, each in its own CMS branch's directory (`BRANCHES_DIR`). */
-export const DESIGN_PACKAGE = 'design-studio';
+const DESIGN_PACKAGE = 'design-studio';
 
 /** The package storage of the design files: `files-private`, which no URL serves (`10-design-studio.md` §5, G1). */
-export const DESIGN_STORAGE: CmsPackageStorage = 'files-private';
+const DESIGN_STORAGE: CmsPackageStorage = 'files-private';
 
 /**
  * The directory of `DESIGN_STORAGE` with one directory per template set, named by the id of the CMS branch the set is
@@ -257,43 +255,6 @@ async function ignoreNotFound(request: Promise<void>): Promise<void> {
             throw error;
         }
     }
-}
-
-// A session label is at most 64 characters (`openapi.yaml`, `SessionCreate.labels` and `GET /sessions` `label`).
-const LABEL_MAX_LENGTH = 64;
-
-/**
- * The label every session of the set with the design target `targetId` carries: `design:<target_id>`. Throws a
- * `RangeError` for a target id too long for a label (more than 57 characters), before any request: a `target_id` may
- * have up to 128 (`DesignTarget`), a label only 64, and the label is not shortened (user decision 2026-12-15).
- */
-export function designSessionLabel(targetId: string): string {
-    const label = `design:${targetId}`;
-
-    if (label.length > LABEL_MAX_LENGTH) {
-        throw new RangeError(`Design Studio: the target id "${targetId}" is too long for a session label (${label.length} of at most ${LABEL_MAX_LENGTH} characters).`);
-    }
-
-    return label;
-}
-
-/**
- * Creates a session for the set with the design target `targetId` (`createSession`), always labelled with
- * `designSessionLabel`, besides the labels `body` names.
- */
-export function createSetSession(targetId: string, body: SessionCreateBody = {}): Promise<SessionCreated> {
-    const label = designSessionLabel(targetId);
-    const labels = body.labels?.includes(label) ? body.labels : [...(body.labels ?? []), label];
-
-    return createSession({ ...body, labels });
-}
-
-/**
- * The sessions of the set with the design target `targetId`, newest activity first, one page (`listSessions` with
- * the label `designSessionLabel`). Archived sessions are left out, as `GET /sessions` does without `status`.
- */
-export function listSetSessions(targetId: string, page: PageParams = {}): Promise<SessionPage> {
-    return listSessions({ label: [designSessionLabel(targetId)] }, page);
 }
 
 /** The name of a new template set is that of another set's CMS branch (`409` from `POST /rest/branch`). */

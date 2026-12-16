@@ -14,7 +14,6 @@ import {
     createCmsPasswordLink,
     createCmsToken,
     deleteCmsBranch,
-    deleteCmsPackage,
     deleteCmsPackageFile,
     getCmsKeycloakConfig,
     getCmsUiLanguage,
@@ -27,7 +26,6 @@ import {
     listCmsNodePackages,
     listCmsNodes,
     listCmsPackageFiles,
-    listCmsPackages,
     listCmsTemplates,
     loadCmsFolderNodeId,
     loadCmsMasterNodeId,
@@ -385,27 +383,6 @@ describe('loadCmsPage', () => {
     });
 });
 
-describe('deleteCmsPackage', () => {
-    afterEach(() => {
-        vi.unstubAllGlobals();
-    });
-
-    it('deletes the package with DELETE and the session cookie, its name encoded in the path', async () => {
-        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
-
-        await expect(deleteCmsPackage('design 1/a')).resolves.toBeUndefined();
-
-        expect(fetchMock).toHaveBeenCalledWith('/rest/devtools/packages/design%201%2Fa', expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }));
-    });
-
-    it('throws an HttpError, also for a package that does not exist', async () => {
-        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }), Response.json({ messages: [] }, { status: 403 }));
-
-        await expect(deleteCmsPackage('gone')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
-        await expect(deleteCmsPackage('locked')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
-    });
-});
-
 describe('createCmsBranch', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -648,15 +625,6 @@ describe('devtools package files', () => {
 
         await expect(listCmsNodePackages(3)).resolves.toEqual([{ name: 'corporate' }]);
         expect(fetchMock).toHaveBeenCalledWith('/rest/devtools/nodes/3/packages', expect.objectContaining({ credentials: 'same-origin' }));
-    });
-
-    it('listCmsPackages lists every package, and none when the CMS names none', async () => {
-        const fetchMock = stubFetchSequence(Response.json({ items: [{ name: 'corporate' }, { name: 'design-umdasch-2026-11' }], numItems: 2 }), Response.json({}));
-        const controller = new AbortController();
-
-        await expect(listCmsPackages(controller.signal)).resolves.toEqual([{ name: 'corporate' }, { name: 'design-umdasch-2026-11' }]);
-        expect(fetchMock).toHaveBeenCalledWith('/rest/devtools/packages', expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }));
-        await expect(listCmsPackages()).resolves.toEqual([]);
     });
 
     it('listCmsPackageFiles lists one directory of files-internal', async () => {

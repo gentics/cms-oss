@@ -27,10 +27,6 @@
             },
             "deleted": "Set “{{name}}” deleted"
         },
-        "sessions": {
-            "loadFailed": "The sessions of this set could not be loaded.",
-            "createFailed": "The session could not be created."
-        },
         "status": {
             "draft": "Draft",
             "verified": "Verified",

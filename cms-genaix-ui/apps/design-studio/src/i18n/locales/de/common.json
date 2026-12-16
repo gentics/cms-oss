@@ -27,10 +27,6 @@
             },
             "deleted": "Set „{{name}}“ gelöscht"
         },
-        "sessions": {
-            "loadFailed": "Die Sessions dieses Sets konnten nicht geladen werden.",
-            "createFailed": "Die Session konnte nicht erstellt werden."
-        },
         "status": {
             "draft": "Entwurf",
             "verified": "Geprüft",

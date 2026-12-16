@@ -151,8 +151,6 @@ export interface SessionFilters {
     plan_status?: PlanStatus[];
     workflow?: string[];
     q?: string;
-    /** Only sessions carrying every one of these labels, matched exactly (since rc.3), each at most 64 characters. */
-    label?: string[];
 }
 
 // GET /me: identity, capabilities and MCP connection status.

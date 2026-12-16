@@ -1,4 +1,4 @@
-import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsPackageFiles, loadCmsPackageFile, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
+import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
@@ -25,12 +25,14 @@ export interface TemplateSet {
     pageCount: number;
     /** When the set last changed: when its current revision was written. */
     updatedAt: Date;
+    /** The CMS node the set's templates are made for (`node_id` in its `design.json`); `null` for a set without one. */
+    nodeId: number | null;
 }
 
 /**
  * A design target's `design.json` (`12-design-studio-files.md` §2): its current revision and an index of all of
- * them. The only design file that changes. A set the Design Studio imported starts without a revision and with
- * unknown nodes (`null`, user decision 2026-12-15), and adds the members after `revisions`, which the contract does
+ * them. The only design file that changes. A set the Design Studio imported starts without a revision, with the node
+ * chosen on the overview as `node_id` and no `source_node_id` (`null`, user decision 2026-12-16), and adds the members after `revisions`, which the contract does
  * not have.
  */
 export interface DesignFile {
@@ -107,13 +109,21 @@ function designFile(branchId: string): string {
 }
 
 /**
- * The template sets, last changed first: every directory under `BRANCHES_DIR` of `DESIGN_PACKAGE` with a `design.json` is a set, its pages counted in its current
- * revision. The directories are read at the same time. A directory without a `design.json` is no set; a `design.json`
- * this cannot read is left out with a warning, so it does not hide the other sets. A missing package or `branches`
- * directory means no sets; every other failure is thrown.
+ * The template sets, last changed first: every directory under `BRANCHES_DIR` of `DESIGN_PACKAGE` with a `design.json`
+ * whose CMS branch exists (`listCmsBranches`) is a set, its pages counted in its current revision. A deleted set's
+ * directory stays behind, empty, as the CMS deletes no directories; its branch is gone, so it is skipped without a
+ * request. Branch ids are not reused (user, 2026-12-16), so such a directory never comes back to life. The directories
+ * are read at the same time. A directory without a `design.json` is no set; a `design.json` this cannot read is left
+ * out with a warning, so it does not hide the other sets. A missing package or `branches` directory means no sets;
+ * every other failure is thrown.
  */
 export async function fetchTemplateSets(signal?: AbortSignal): Promise<TemplateSet[]> {
-    const branches = (await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, BRANCHES_DIR, signal)).filter((entry) => entry.directory);
+    const [entries, cmsBranches] = await Promise.all([
+        listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, BRANCHES_DIR, signal),
+        listCmsBranches(signal),
+    ]);
+    const branchIds = new Set(cmsBranches.map((branch) => String(branch.id)));
+    const branches = entries.filter((entry) => entry.directory && branchIds.has(entry.name));
     const sets = await Promise.all(branches.map(({ name }) => readSet(name, signal)));
     const listed = sets
         .filter((set) => set !== null)
@@ -155,7 +165,8 @@ async function readSet(branchId: string, signal?: AbortSignal): Promise<Template
 
 // What the `design.json` `text` of the branch `branchId` says about its set, or `null` (with a warning) if it is not
 // JSON or lacks what the overview needs: `target_id`, and the current revision with its `status` and `at`, or, with no
-// revision yet (`current_revision: null`), `created_at`; such a set is a draft. Its name is `name`, else `target_id`.
+// revision yet (`current_revision: null`), `created_at`; such a set is a draft. Its name is `name`, else `target_id`;
+// its node is `node_id` if that is a number.
 // The text is not trusted to be a `DesignFile`, so only these members are read, each checked.
 function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'pageCount'>; currentRevision: string | null } | null {
     const path = `${DESIGN_PACKAGE}/${designFile(branchId)}`;
@@ -169,8 +180,9 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
         return null;
     }
 
-    const { target_id: targetId, current_revision: currentId, revisions, name, created_at: createdAt } = (design ?? {}) as {
+    const { target_id: targetId, node_id: nodeIdValue, current_revision: currentId, revisions, name, created_at: createdAt } = (design ?? {}) as {
         target_id?: unknown;
+        node_id?: unknown;
         current_revision?: unknown;
         revisions?: unknown;
         name?: unknown;
@@ -184,6 +196,7 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
     }
 
     const setName = typeof name === 'string' && name.trim() ? name : targetId;
+    const nodeId = typeof nodeIdValue === 'number' ? nodeIdValue : null;
 
     if (currentId === null) {
         const created = typeof createdAt === 'string' ? new Date(createdAt) : null;
@@ -195,7 +208,7 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
         }
 
         return {
-            set: { id: branchId, name: setName, status: 'draft', versionCount: Array.isArray(revisions) ? revisions.length : 0, updatedAt: created },
+            set: { id: branchId, name: setName, status: 'draft', versionCount: Array.isArray(revisions) ? revisions.length : 0, updatedAt: created, nodeId },
             currentRevision: null,
         };
     }
@@ -218,6 +231,7 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
             status: current.status as TemplateSetStatus,
             versionCount: (revisions as unknown[]).length,
             updatedAt,
+            nodeId,
         },
         currentRevision: currentId,
     };
@@ -226,8 +240,9 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
 /**
  * Deletes the template set `id`: every file under its branch's directory (`deleteCmsPackageFile`; the CMS deletes no
  * directories, so they stay, empty), then its CMS branch (`deleteCmsBranch`), and its `design.json` last, so that a
- * delete that stops halfway leaves the set listed and can be repeated. A `404` counts as deleted, as the file or branch
- * is gone either way; every other error is thrown.
+ * delete that stops before the branch leaves the set listed and can be repeated; once the branch is gone, the set is
+ * no longer listed (`fetchTemplateSets`). A `404` counts as deleted, as the file or branch is gone either way; every
+ * other error is thrown.
  */
 export async function deleteTemplateSet(id: string): Promise<void> {
     const design = designFile(id);
@@ -269,13 +284,14 @@ export class TemplateSetNameTakenError extends Error {
 }
 
 /**
- * Creates the template set `name` from the import `templateImport` (read in the browser, `readTemplateImport`) and
- * resolves it: a CMS branch named `name` (`createCmsBranch`; a name another branch has throws a
- * `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` without a revision. The
+ * Creates the template set `name` for the CMS node `nodeId` from the import `templateImport` (read in the browser,
+ * `readTemplateImport`) and resolves it: a CMS branch named `name` (`createCmsBranch`; a name another branch has throws
+ * a `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` without a revision, with
+ * `nodeId` as its `node_id`. The
  * imported file itself is not stored (user decision 2026-12-15). If the `design.json` cannot be written, the branch is
  * deleted again, as without it the branch is no set and would stay behind unseen; the upload's error is thrown.
  */
-export async function importTemplateSet(name: string, templateImport: TemplateImport): Promise<TemplateSet> {
+export async function importTemplateSet(name: string, nodeId: number, templateImport: TemplateImport): Promise<TemplateSet> {
     let branch: CmsBranch;
 
     try {
@@ -293,7 +309,7 @@ export async function importTemplateSet(name: string, templateImport: TemplateIm
     const design: DesignFile = {
         target_id: branchId,
         source_node_id: null,
-        node_id: null,
+        node_id: nodeId,
         base: null,
         current_revision: null,
         revisions: [],
@@ -317,5 +333,5 @@ export async function importTemplateSet(name: string, templateImport: TemplateIm
         throw error;
     }
 
-    return { id: branchId, name, status: 'draft', versionCount: 0, pageCount: 0, updatedAt: createdAt };
+    return { id: branchId, name, status: 'draft', versionCount: 0, pageCount: 0, updatedAt: createdAt, nodeId };
 }

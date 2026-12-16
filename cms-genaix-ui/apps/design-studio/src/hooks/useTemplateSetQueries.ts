@@ -41,15 +41,15 @@ export function useDeleteTemplateSet() {
 }
 
 /**
- * Creates a template set from an import (`importTemplateSet`, variables: the set's name and what the file holds). The
- * new set goes to the top of the cached list at once, and the list is read again. A notification if it fails, unless
- * the name is taken (`TemplateSetNameTakenError`), which the dialog shows at the name.
+ * Creates a template set from an import (`importTemplateSet`, variables: the set's name, its CMS node and what the
+ * file holds). The new set goes to the top of the cached list at once, and the list is read again. A notification if
+ * it fails, unless the name is taken (`TemplateSetNameTakenError`), which the dialog shows at the name.
  */
 export function useImportTemplateSet() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ name, templateImport }: { name: string; templateImport: TemplateImport }) => importTemplateSet(name, templateImport),
+        mutationFn: ({ name, nodeId, templateImport }: { name: string; nodeId: number; templateImport: TemplateImport }) => importTemplateSet(name, nodeId, templateImport),
         onSuccess: (set) => {
             queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => [set, ...sets ?? []]);
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });

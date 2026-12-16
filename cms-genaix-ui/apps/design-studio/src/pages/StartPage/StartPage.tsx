@@ -1,14 +1,16 @@
-import { PlusIcon, SearchIcon, TrashIcon } from 'lucide-react';
+import { BoxIcon, ChevronDownIcon, PlusIcon, SearchIcon, TrashIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@shared/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@shared/components/ui/dropdown-menu';
 import { useToast } from '@shared/components/ui/use-toast';
 
 import { NewTemplateSetDialog } from '@/components/NewTemplateSetDialog/NewTemplateSetDialog';
 import { TemplateCard } from '@/components/TemplateCard/TemplateCard';
 import { TEMPLATE_IMPORT_MAX_BYTES } from '@/helper/templateImport/templateImport';
+import { useCmsMasterNodes } from '@/hooks/useCmsQueries';
 import { useMe } from '@/hooks/useGenaixQueries';
 import { useDeleteTemplateSet, useImportTemplateSet, useTemplateSets } from '@/hooks/useTemplateSetQueries';
 import type { TemplateSet } from '@/services/templateSetService/templateSetService';
@@ -18,19 +20,30 @@ import styles from './StartPage.module.css';
 /**
  * The start view: the overview of the template sets (`useTemplateSets`), with a tile that starts a new one. The sets
  * are the branch directories of the CMS's `design-studio` devtools package with a `design.json` (`fetchTemplateSets`).
- * "Find a set" filters the cards by name as you type; Escape clears it. A card's delete button asks first, in a dialog
- * naming the set, its number of versions and that this cannot be undone, and only then deletes it
- * (`useDeleteTemplateSet`); a toast says when it is deleted.
- * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set (`useImportTemplateSet`: a CMS
- * branch and its `design.json`), which goes to the top; the dialog closes only then, with a toast, and stays open when
- * it fails. "From a briefing" is disabled until a later ticket.
+ * Its head names the overview and its number of sets, with the node and the search below: the node as its name with
+ * a box, which opens a menu of the nodes, and on the right the search field. "Node" picks the CMS master node
+ * (`useCmsMasterNodes`, the first one at the start): only its sets are shown, and the sets without a node; a new set
+ * is made for it, so the tile is disabled while no node is picked. Without a set of the node, the outline of a card
+ * says there is none yet. "Find a set" filters the cards by name as you type; Escape clears it. A card's delete button
+ * asks first, in a dialog naming the set, its number of versions and that this cannot be undone, and only then
+ * deletes it (`useDeleteTemplateSet`); a toast says when it is deleted.
+ * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set for the picked node
+ * (`useImportTemplateSet`: a CMS branch and its `design.json`), which goes to the top; the dialog closes only then,
+ * with a toast, and stays open when it fails. "From a briefing" is disabled until a later ticket.
  */
 export function StartPage() {
     const { t } = useTranslation();
     const newHintId = useId();
+    const nodes = useCmsMasterNodes();
+    const [pickedNodeId, setPickedNodeId] = useState<number | null>(null);
+    // The node picked, else the first one; none while the nodes are not loaded or there are none.
+    const nodeId = pickedNodeId ?? nodes.data?.[0]?.id ?? null;
+    const nodeName = nodes.data?.find((node) => node.id === nodeId)?.name;
     const [search, setSearch] = useState('');
     const query = search.trim().toLowerCase();
-    const { data: allTemplateSets = [], isSuccess } = useTemplateSets();
+    const { data: everyTemplateSet = [], isSuccess } = useTemplateSets();
+    // The node's sets, and those that belong to no node (user decision 2026-12-16).
+    const allTemplateSets = everyTemplateSet.filter((set) => set.nodeId === null || set.nodeId === nodeId);
     const deleteSet = useDeleteTemplateSet();
     const importSet = useImportTemplateSet();
     const [isNewOpen, setIsNewOpen] = useState(false);
@@ -45,31 +58,61 @@ export function StartPage() {
         <main className={styles.page}>
             <div className={styles.inner}>
                 <div className={styles.head}>
-                    <h1 className={styles.title}>{t('studio.templateSets.title')}</h1>
-                    {/* All sets, not only those the search shows, as in the mockup. */}
-                    {isSuccess && <span className={styles.count}>{allTemplateSets.length}</span>}
+                    <div className={styles.heading}>
+                        <h1 className={styles.title}>{t('studio.templateSets.title')}</h1>
+                        {/* All of the node's sets, not only those the search shows, as in the mockup. */}
+                        {isSuccess && <span className={styles.count}>{allTemplateSets.length}</span>}
+                    </div>
 
-                    <label className={styles.search}>
-                        <SearchIcon size={14} aria-hidden="true" />
-                        <input
-                            type="search"
-                            value={search}
-                            placeholder={t('studio.templateSets.find')}
-                            aria-label={t('studio.templateSets.find')}
-                            onChange={(event) => setSearch(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (event.key === 'Escape' && search) {
-                                    event.stopPropagation();
-                                    setSearch('');
-                                }
-                            }}
-                        />
-                    </label>
+                    <div className={styles.tools}>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger
+                                disabled={!nodes.data?.length}
+                                aria-label={nodeName ? t('studio.templateSets.nodeButton', { name: nodeName }) : t('studio.templateSets.node')}
+                                render={<Button variant="ghost" size="brand" />}
+                            >
+                                <span className={styles.nodeIcon} aria-hidden="true">
+                                    <BoxIcon size={14} />
+                                </span>
+                                <span className={styles.nodeName}>{nodeName ?? t('studio.templateSets.node')}</span>
+                                <ChevronDownIcon className={styles.nodeChevron} size={14} aria-hidden="true" />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start">
+                                <DropdownMenuGroup>
+                                    <DropdownMenuLabel>{t('studio.templateSets.node')}</DropdownMenuLabel>
+                                    <DropdownMenuRadioGroup value={nodeId === null ? undefined : String(nodeId)}>
+                                        {nodes.data?.map((node) => (
+                                            <DropdownMenuRadioItem key={node.id} value={String(node.id)} closeOnClick onClick={() => setPickedNodeId(node.id)}>
+                                                {node.name}
+                                            </DropdownMenuRadioItem>
+                                        ))}
+                                    </DropdownMenuRadioGroup>
+                                </DropdownMenuGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+
+                        <label className={styles.search}>
+                            <SearchIcon size={14} aria-hidden="true" />
+                            <input
+                                type="search"
+                                value={search}
+                                placeholder={t('studio.templateSets.find')}
+                                aria-label={t('studio.templateSets.find')}
+                                onChange={(event) => setSearch(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Escape' && search) {
+                                        event.stopPropagation();
+                                        setSearch('');
+                                    }
+                                }}
+                            />
+                        </label>
+                    </div>
                 </div>
 
                 <div className={styles.grid}>
                     {/* Named by its label only; the hint is its description, so the two are not read as one word. */}
-                    <Button variant="tile" aria-label={t('studio.templateSets.new')} aria-describedby={newHintId} onClick={() => setIsNewOpen(true)}>
+                    <Button variant="tile" aria-label={t('studio.templateSets.new')} aria-describedby={newHintId} disabled={nodeId === null} onClick={() => setIsNewOpen(true)}>
                         <span className={styles.newIcon} aria-hidden="true">
                             <PlusIcon />
                         </span>
@@ -88,7 +131,12 @@ export function StartPage() {
                         />
                     ))}
 
-                    {isSuccess && allTemplateSets.length === 0 && <p className={styles.noMatch}>{t('studio.templateSets.empty')}</p>}
+                    {isSuccess && allTemplateSets.length === 0 && (
+                        // Only the outline of a card, in the size of a set's, that says there are none yet.
+                        <div className={styles.emptyCard}>
+                            <p className={styles.emptyText}>{t('studio.templateSets.empty')}</p>
+                        </div>
+                    )}
                     {allTemplateSets.length > 0 && templateSets.length === 0 && (
                         <p className={styles.noMatch}>{t('studio.templateSets.noMatch', { query: search.trim() })}</p>
                     )}
@@ -132,7 +180,11 @@ export function StartPage() {
                 onOpenChange={setIsNewOpen}
                 maxBytes={maxBytes}
                 onImport={async (name, templateImport) => {
-                    await importSet.mutateAsync({ name, templateImport });
+                    if (nodeId === null) {
+                        return;
+                    }
+
+                    await importSet.mutateAsync({ name, nodeId, templateImport });
                     setIsNewOpen(false);
                     toast.add({ title: t('studio.newSet.imported'), type: 'success' });
                 }}

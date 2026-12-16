@@ -32,9 +32,11 @@ function set(branch: string, designJson: ReturnType<typeof design>, pages: strin
  * HTTP status. A directory is listed while a file lies in it, otherwise `404`; `listStatus` answers every listing
  * instead. Deleting a file answers `deleteStatus` and deleting a branch (`/rest/branch/{id}`) `branchStatus`; a file
  * deleted with `204` is gone. Creating a branch answers branch 21 with the name sent, or `createStatus`; uploading into
- * a directory answers `uploadStatus` and, with `201`, stores the files.
+ * a directory answers `uploadStatus` and, with `201`, stores the files. `GET /rest/branch` lists `branches`, by
+ * default one branch per directory under `branches/`; a branch created is added, one deleted with `204` removed.
  */
-function stubCms(files: Record<string, Answer>, { listStatus, deleteStatus = 204, branchStatus = 204, createStatus = 200, uploadStatus = 201 }: {
+function stubCms(files: Record<string, Answer>, { listStatus, deleteStatus = 204, branchStatus = 204, createStatus = 200, uploadStatus = 201, branches }: {
+    branches?: string[];
     listStatus?: number;
     deleteStatus?: number;
     branchStatus?: number;
@@ -42,6 +44,7 @@ function stubCms(files: Record<string, Answer>, { listStatus, deleteStatus = 204
     uploadStatus?: number;
 } = {}) {
     const stored = { ...files };
+    const branchIds = new Set(branches ?? Object.keys(files).flatMap((path) => /^branches\/([^/]+)\//.exec(path)?.[1] ?? []));
     const notFound = () => Response.json({}, { status: 404 });
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
@@ -49,7 +52,15 @@ function stubCms(files: Record<string, Answer>, { listStatus, deleteStatus = 204
         if (url === '/rest/branch' && init?.method === 'POST') {
             const { name } = JSON.parse(String(init.body)) as { name: string };
 
+            if (createStatus === 200) {
+                branchIds.add('21');
+            }
+
             return createStatus === 200 ? Response.json({ branch: { id: 21, name }, responseInfo: { responseCode: 'OK' } }) : Response.json({}, { status: createStatus });
+        }
+
+        if (url === '/rest/branch') {
+            return Response.json({ items: [...branchIds].map((id) => ({ id: /^\d+$/.test(id) ? Number(id) : id, name: `branch ${id}` })) });
         }
 
         if (url.startsWith(`${ROOT}/`) && url.endsWith('/') && init?.method === 'POST') {
@@ -65,6 +76,10 @@ function stubCms(files: Record<string, Answer>, { listStatus, deleteStatus = 204
         }
 
         if (url.startsWith('/rest/branch/') && init?.method === 'DELETE') {
+            if (branchStatus === 204) {
+                branchIds.delete(decodeURIComponent(url.slice('/rest/branch/'.length)));
+            }
+
             return new Response(branchStatus === 204 ? null : '{}', { status: branchStatus });
         }
 
@@ -139,8 +154,8 @@ describe('fetchTemplateSets', () => {
         });
 
         expect(await fetchTemplateSets()).toEqual([
-            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 3, pageCount: 3, updatedAt: new Date('2026-12-14T10:12:00Z') },
-            { id: '15', name: 'messe-2027', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-10T08:00:00Z') },
+            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 3, pageCount: 3, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41 },
+            { id: '15', name: 'messe-2027', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-10T08:00:00Z'), nodeId: 41 },
         ]);
     });
 
@@ -187,6 +202,18 @@ describe('fetchTemplateSets', () => {
         expect(await fetchTemplateSets()).toEqual([]);
     });
 
+    it('skips, without a request, a directory whose CMS branch is gone, such as that of a deleted set', async () => {
+        const fetchMock = stubCms({
+            ...set('12', design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z')),
+            ...set('15', design('messe-2027', 'draft', '2026-12-10T08:00:00Z')),
+            'branches/16/design/notes.txt': 'left behind',
+        }, { branches: ['12'] });
+
+        expect((await fetchTemplateSets()).map((templateSet) => templateSet.id)).toEqual(['12']);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch', expect.anything());
+        expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => /branches%2F1[56]|branches\/1[56]/.test(url))).toEqual([]);
+    });
+
     it('lists a set without a revision yet as a draft since its created_at, by its name, with no versions and no pages', async () => {
         const fetchMock = stubCms({
             'branches/21/design/design.json': {
@@ -196,9 +223,18 @@ describe('fetchTemplateSets', () => {
         });
 
         expect(await fetchTemplateSets()).toEqual([
-            { id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00.000Z') },
+            { id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00.000Z'), nodeId: null },
         ]);
         expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('revisions'), expect.anything());
+    });
+
+    it('takes a set\'s node from its node_id, and none when that is not a number', async () => {
+        stubCms({
+            ...set('12', { ...design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z'), node_id: 42 }),
+            'branches/15/design/design.json': { ...design('messe-2027', 'draft', '2026-12-10T08:00:00Z'), node_id: '42' },
+        });
+
+        expect((await fetchTemplateSets()).map((templateSet) => [templateSet.id, templateSet.nodeId])).toEqual([['12', 42], ['15', null]]);
     });
 
     it.each([
@@ -285,12 +321,12 @@ describe('importTemplateSet', () => {
         vi.restoreAllMocks();
     });
 
-    it('creates a CMS branch named after the set and, in its directory, a design.json without a revision', async () => {
+    it('creates a CMS branch named after the set and, in its directory, a design.json for its node without a revision', async () => {
         vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T09:00:00Z') });
         const fetchMock = stubCms({});
 
-        expect(await importTemplateSet('Agentur Nordlicht', zipImport)).toEqual({
-            id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00Z'),
+        expect(await importTemplateSet('Agentur Nordlicht', 41, zipImport)).toEqual({
+            id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00Z'), nodeId: 41,
         });
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/branch');
@@ -303,7 +339,7 @@ describe('importTemplateSet', () => {
         expect(JSON.parse(await upload.text())).toEqual({
             target_id: '21',
             source_node_id: null,
-            node_id: null,
+            node_id: 41,
             base: null,
             current_revision: null,
             revisions: [],
@@ -319,7 +355,7 @@ describe('importTemplateSet', () => {
     it('counts the HTML templates only, records an HTML file as such, and the new set is listed', async () => {
         const fetchMock = stubCms({});
 
-        await importTemplateSet('Startseite', htmlImport);
+        await importTemplateSet('Startseite', 41, htmlImport);
 
         const upload = (fetchMock.mock.calls[1]![1]?.body as FormData).get('file') as File;
 
@@ -330,20 +366,20 @@ describe('importTemplateSet', () => {
     it('throws a TemplateSetNameTakenError when another branch has the name, and writes nothing', async () => {
         const fetchMock = stubCms({}, { createStatus: 409 });
 
-        await expect(importTemplateSet('Taken', zipImport)).rejects.toThrow(TemplateSetNameTakenError);
+        await expect(importTemplateSet('Taken', 41, zipImport)).rejects.toThrow(TemplateSetNameTakenError);
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('throws every other failure to create the branch', async () => {
         stubCms({}, { createStatus: 403 });
 
-        await expect(importTemplateSet('Locked', zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+        await expect(importTemplateSet('Locked', 41, zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
     });
 
     it('deletes the branch again when the design.json cannot be written, and throws the upload\'s error', async () => {
         const fetchMock = stubCms({}, { uploadStatus: 403 });
 
-        await expect(importTemplateSet('Agentur Nordlicht', zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+        await expect(importTemplateSet('Agentur Nordlicht', 41, zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
         expect(deleted(fetchMock)).toEqual(['/rest/branch/21']);
     });
 
@@ -352,7 +388,7 @@ describe('importTemplateSet', () => {
 
         stubCms({}, { uploadStatus: 403, branchStatus: 500 });
 
-        await expect(importTemplateSet('Agentur Nordlicht', zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+        await expect(importTemplateSet('Agentur Nordlicht', 41, zipImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('branch 21'), expect.anything());
     });
 });

@@ -655,6 +655,16 @@ export interface CmsBranch {
 }
 
 /**
+ * The CMS branches the user may see, all of them: `GET /rest/branch` (`rest/resource/BranchResource.java`, unpaged
+ * by default).
+ */
+export async function listCmsBranches(signal?: AbortSignal): Promise<CmsBranch[]> {
+    const { items } = await httpRequest<{ items?: CmsBranch[] }>('/rest/branch', { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/**
  * Creates a CMS branch named `name`, based on the default branch: `POST /rest/branch` (`rest/resource/BranchResource.java`).
  * A name another branch has is `409`, thrown like every other error.
  */

@@ -10,11 +10,12 @@ import type { Plugin } from 'vite';
  * token (except the prefixes `invalid_`, `mismatch_` and `unreachable_`, which test its error cases).
  * It grants `GET /rest/perm/publish/page/{id}`, so the dev user may publish every page. It answers
  * `GET /rest/i18n/get` with English, so the app runs in English.
- * It answers `GET /rest/task` and `GET /rest/task/count` with no tasks.
+ * It answers `GET /rest/task` and `GET /rest/task/count` with no tasks, and `GET /rest/node` with two master nodes (41
+ * and 42, those of the Design Studio's two sets) and a channel of the first.
  * For the Design Studio it serves the files-private storage of the package `design-studio` (`devDesignFiles`): two
- * template sets under `branches/<branch id>/`, listed, read, uploaded and deleted file by file, and creates
- * (`POST /rest/branch`, `409` for a name taken) and deletes (`DELETE /rest/branch/{id}`) branches. What is created or
- * deleted stays so until the dev server restarts.
+ * template sets under `branches/<branch id>/`, listed, read, uploaded and deleted file by file, and lists
+ * (`GET /rest/branch`), creates (`POST /rest/branch`, `409` for a name taken) and deletes (`DELETE /rest/branch/{id}`)
+ * branches. What is created or deleted stays so until the dev server restarts.
  * With `genaixMe` (the Design Studio, while the dev server has no GenAIx, `genaixDevProxy`) it answers
  * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes.
  * Every other `/rest` call still has no CMS behind it.
@@ -43,6 +44,15 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
             answer('/rest/task', 'GET', { items: [], numItems: 0, hasMoreItems: false, responseInfo: { responseCode: 'OK' } });
             answer('/rest/task/count', 'GET', { counts: {}, responseInfo: { responseCode: 'OK' } });
             answer('/rest/i18n/get', 'GET', { responseInfo: { responseCode: 'OK' }, code: 'en' });
+            answer('/rest/node', 'GET', {
+                items: [
+                    { id: 41, name: 'Stadtwerke', folderId: 410, type: 'node' },
+                    { id: 42, name: 'Messe', folderId: 420, type: 'node' },
+                    { id: 43, name: 'Stadtwerke Kampagne', folderId: 430, type: 'channel', inheritedFromName: 'Stadtwerke' },
+                ],
+                numItems: 3,
+                responseInfo: { responseCode: 'OK' },
+            });
 
             if (genaixMe) {
                 // A `Me` of the contract (openapi.yaml), with dev values.
@@ -163,8 +173,17 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
             });
 
             server.middlewares.use('/rest/branch', (req, res, next) => {
-                // Mounted on the path, so `req.url` is `/` to create a branch and `/{id}` for one.
+                // Mounted on the path, so `req.url` is `/` to list or create branches and `/{id}` for one.
                 const route = (req.url ?? '/').split('?')[0]!;
+
+                if (req.method === 'GET' && route === '/') {
+                    const items = [...branches].map(([id, name]) => ({ id: Number(id), name }));
+
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ items, numItems: items.length, responseInfo: { responseCode: 'OK' } }));
+
+                    return;
+                }
 
                 // Creating a branch: a new id, or `409` for a name another branch has.
                 if (req.method === 'POST' && route === '/') {

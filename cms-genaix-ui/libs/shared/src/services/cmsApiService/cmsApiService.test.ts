@@ -21,6 +21,7 @@ import {
     getCmsUserGroups,
     isCmsFeatureActive,
     listCmsAssignableGroups,
+    listCmsBranches,
     listCmsExternalFormTypes,
     listCmsFolders,
     listCmsNodePackages,
@@ -380,6 +381,21 @@ describe('loadCmsPage', () => {
 
         await loadCmsPage(9142);
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/page/load/9142');
+    });
+});
+
+describe('listCmsBranches', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the branches with the session cookie and the signal, and none when the CMS names none', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }], numItems: 1 }), Response.json({}));
+        const controller = new AbortController();
+
+        await expect(listCmsBranches(controller.signal)).resolves.toEqual([{ id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }));
+        await expect(listCmsBranches()).resolves.toEqual([]);
     });
 });
 

@@ -1,6 +1,7 @@
-/* The start view: the overview of the template sets (Design Studio mockup, the "gallery" start view). */
+/* The start view: the overview of the template sets (Design Studio mockup, the "gallery" start view), below the
+   topbar (StudioLayout). */
 .page {
-  min-height: 100svh;
+  min-height: 100%;
   background: var(--bg-canvas);
   color: var(--fg-primary);
   font-size: var(--font-size-base);
@@ -13,12 +14,21 @@
   padding: 28px 24px 40px;
 }
 
-/* The heading, the number of sets and "Find a set" beside it (mockup `.gal-head`). */
+/* The heading with the number of sets, and below it the node on the left and "Find a set" on the right (mockup
+   `.gal-head`). */
 .head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.heading {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 20px;
+  min-width: 0;
 }
 
 .title {
@@ -28,10 +38,57 @@
   letter-spacing: -0.01em;
 }
 
+/* The number of sets as a pill beside the heading (design.md §12 "Badge", in the number's size). */
 .count {
-  color: var(--fg-muted);
+  min-width: 22px;
+  padding: 1px 8px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), .1);
+  color: var(--fg-secondary);
   font-size: var(--font-size-xs);
+  font-weight: 500;
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+/* The node on the left, the search on the right. */
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+/* The node's button (a ghost button, so it gets the hover fill): its box in a tinted square, its name, a chevron that
+   turns while the menu is open. */
+.nodeIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--corner-sm);
+  background: rgba(var(--interactive-rgb), .12);
+  /* The dark blue of the name beside it. */
+  color: var(--fg-primary);
+}
+
+.nodeName {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nodeChevron {
+  flex: none;
+  color: var(--fg-muted);
+  transition: transform var(--duration-popover) var(--easing);
+
+  [data-popup-open] > & {
+    transform: rotate(180deg);
+  }
 }
 
 /* design.md §12 "Eingabefelder" with a search icon, like the Workspace's session search (SessionSearch). */
@@ -91,6 +148,24 @@
   text-align: center;
 }
 
+/* "No template sets yet": only the outline of a card (TemplateCard's border and radius), as high as the row, the
+   text in its middle. */
+.emptyCard {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--corner-2xl);
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
 /* design.md §9 "Icon-Chip": 28 px, round, `rgba(interactive, .11)`, for a highlighted main action. */
 .newIcon {
   display: grid;
@@ -122,7 +197,9 @@
   }
 
   .search {
-    width: 100%;
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 
   .grid {

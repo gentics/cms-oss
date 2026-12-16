@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
+import { cmsKeys } from '@/hooks/useCmsQueries';
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
 import { fetchTemplateSets, importTemplateSet } from '@/services/templateSetService/templateSetService';
@@ -43,6 +44,13 @@ function designFiles(now: number): Record<string, string> {
     };
 }
 
+// The CMS nodes: two master nodes, the first that of the four sets, and a channel.
+const NODES = [
+    { id: 41, name: 'Stadtwerke', folderId: 410, type: 'node' },
+    { id: 42, name: 'Messe', folderId: 420, type: 'node' },
+    { id: 43, name: 'Stadtwerke Kampagne', folderId: 430, type: 'channel', inheritedFromName: 'Stadtwerke' },
+];
+
 // The files-private storage of the package `design-studio`.
 const ROOT = '/rest/devtools/packages/design-studio/files-private';
 
@@ -50,10 +58,12 @@ const ROOT = '/rest/devtools/packages/design-studio/files-private';
  * The CMS: the files of `designFiles`, listed and read. Deleting a file or a branch (`/rest/branch/{id}`) answers
  * `deleteStatus`; once it succeeds, a file is gone. Creating a branch answers branch 21, or `409` for the name of a
  * set; an upload stores its files. With `uploadMaxBytes`, GenAIx's `GET /me` names that upload limit; otherwise it
- * is not answered (`404`).
+ * is not answered (`404`). `GET /rest/node` answers `nodes`. `GET /rest/branch` lists one branch per directory under
+ * `branches/`, its id the directory's name; a branch created is added, one deleted removed.
  */
-function stubCms(deleteStatus = 204, uploadMaxBytes?: number) {
+function stubCms(deleteStatus = 204, uploadMaxBytes?: number, nodes: object[] = NODES) {
     const files = designFiles(Date.now());
+    const branchIds = new Set(Object.keys(files).map((path) => path.split('/')[1]!));
     const names = Object.values(files).flatMap((text) => {
         try {
             return [(JSON.parse(text) as { target_id: string }).target_id];
@@ -65,6 +75,10 @@ function stubCms(deleteStatus = 204, uploadMaxBytes?: number) {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
 
+        if (url === '/rest/node') {
+            return Response.json({ items: nodes, numItems: nodes.length });
+        }
+
         if (url === '/rest/proxy/genaix/me' && uploadMaxBytes !== undefined) {
             return Response.json({ capabilities: { workflows: ['design_create'], upload_max_bytes: uploadMaxBytes, models: [] } });
         }
@@ -72,7 +86,17 @@ function stubCms(deleteStatus = 204, uploadMaxBytes?: number) {
         if (url === '/rest/branch' && init?.method === 'POST') {
             const { name } = JSON.parse(String(init.body)) as { name: string };
 
-            return names.includes(name) ? Response.json({}, { status: 409 }) : Response.json({ branch: { id: 21, name } });
+            if (names.includes(name)) {
+                return Response.json({}, { status: 409 });
+            }
+
+            branchIds.add('21');
+
+            return Response.json({ branch: { id: 21, name } });
+        }
+
+        if (url === '/rest/branch') {
+            return Response.json({ items: [...branchIds].map((id) => ({ id, name: `branch ${id}` })) });
         }
 
         if (url.startsWith(`${ROOT}/`) && init?.method === 'POST') {
@@ -86,6 +110,10 @@ function stubCms(deleteStatus = 204, uploadMaxBytes?: number) {
         if (init?.method === 'DELETE') {
             if (deleteStatus === 204 && url.startsWith(`${ROOT}/`)) {
                 delete files[decodeURIComponent(url.slice(ROOT.length + 1))];
+            }
+
+            if (deleteStatus === 204 && url.startsWith('/rest/branch/')) {
+                branchIds.delete(url.slice('/rest/branch/'.length));
             }
 
             return new Response(deleteStatus === 204 ? null : '{}', { status: deleteStatus });
@@ -277,7 +305,7 @@ describe('StartPage', () => {
         expect(screen.getByText('5')).toBeInTheDocument();
         expect(fetch).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ method: 'POST' }));
         expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/21/design/`, expect.objectContaining({ method: 'POST' }));
-        expect(importTemplateSet).toHaveBeenCalledWith('Startseite', expect.objectContaining({ fileName: 'Startseite.html' }));
+        expect(importTemplateSet).toHaveBeenCalledWith('Startseite', 41, expect.objectContaining({ fileName: 'Startseite.html' }));
     });
 
     it('takes the upload limit from GenAIx\'s GET /me', async () => {
@@ -361,5 +389,70 @@ describe('StartPage', () => {
         await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Set suchen' }), 'kiosk');
 
         expect(screen.getByText('Keine Sets zu „kiosk“')).toBeInTheDocument();
+    });
+
+    it('offers the master nodes, not the channels, and starts with the first', async () => {
+        const user = userEvent.setup();
+
+        renderStartPage();
+
+        const node = await screen.findByRole('button', { name: 'Node: Stadtwerke' });
+
+        await user.click(node);
+
+        expect((await screen.findAllByRole('menuitemradio')).map((option) => option.textContent)).toEqual(['Stadtwerke', 'Messe']);
+        expect(screen.getByRole('menuitemradio', { name: 'Stadtwerke' })).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('shows the sets of the picked node and those without a node', async () => {
+        const user = userEvent.setup();
+        const at = new Date('2026-12-14T10:00:00Z');
+
+        vi.mocked(fetchTemplateSets).mockResolvedValue([
+            { id: '1', name: 'Stadtwerke relaunch', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: at, nodeId: 41 },
+            { id: '2', name: 'Messe 2027 microsite', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: at, nodeId: 42 },
+            { id: '3', name: 'Altes Set', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: at, nodeId: null },
+        ]);
+        renderStartPage();
+
+        await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+        expect(screen.getByRole('article', { name: 'Stadtwerke relaunch' })).toBeInTheDocument();
+        expect(screen.getByRole('article', { name: 'Altes Set' })).toBeInTheDocument();
+
+        await user.click(await screen.findByRole('button', { name: 'Node: Stadtwerke' }));
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Messe' }));
+
+        await vi.waitFor(() => expect(screen.queryByRole('article', { name: 'Stadtwerke relaunch' })).not.toBeInTheDocument());
+        expect(screen.getByRole('article', { name: 'Messe 2027 microsite' })).toBeInTheDocument();
+        expect(screen.getByRole('article', { name: 'Altes Set' })).toBeInTheDocument();
+        expect(screen.getByText('2')).toBeInTheDocument();
+    });
+
+    it('imports a set for the picked node', async () => {
+        const user = userEvent.setup();
+
+        renderStartPage();
+        await screen.findAllByRole('article');
+
+        await user.click(await screen.findByRole('button', { name: 'Node: Stadtwerke' }));
+        await user.click(await screen.findByRole('menuitemradio', { name: 'Messe' }));
+        await user.click(screen.getByRole('button', { name: 'New template set' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Import templates' }));
+        await user.upload(screen.getByLabelText('Template file'), new File(['<html></html>'], 'Startseite.html', { type: 'text/html' }));
+        await screen.findByRole('region', { name: 'Import overview · Startseite.html' });
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        await vi.waitFor(() => expect(importTemplateSet).toHaveBeenCalledWith('Startseite', 42, expect.objectContaining({ fileName: 'Startseite.html' })));
+    });
+
+    it('disables the tile for a new set while there is no node to make it for', async () => {
+        stubCms(204, undefined, []);
+        const queryClient = renderStartPage();
+
+        // Not only while the nodes load: also once the CMS has named none.
+        await vi.waitFor(() => expect(queryClient.getQueryState(cmsKeys.masterNodes())?.status).toBe('success'));
+
+        expect(screen.getByRole('button', { name: 'New template set' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Node' })).toHaveAttribute('data-disabled');
     });
 });

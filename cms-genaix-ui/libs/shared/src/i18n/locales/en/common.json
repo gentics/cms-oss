@@ -1,6 +1,21 @@
 {
     "topbar": {
-        "brand": "Gentics Workspace"
+        "brand": "Gentics Workspace",
+        "home": "Back to the dashboard",
+        "switchLanguage": "Switch to {{language}}",
+        "languages": {
+            "en": "English",
+            "de": "Deutsch"
+        },
+        "darkMode": "Dark mode",
+        "lightMode": "Light mode",
+        "logout": "Log out",
+        "profile": {
+            "label": "Profile",
+            "labelWithName": "Profile of {{name}}",
+            "groups_one": "Group",
+            "groups_other": "Groups"
+        }
     },
     "login": {
         "username": "User name",
@@ -91,5 +106,11 @@
         "noCmsConnection": "There is no CMS connection to work with.",
         "invalidResponse": "The server sent a response that could not be read.",
         "unknown": "An unexpected error occurred."
+    },
+    "workspace": {
+        "hideLeftColumn": "Hide the left column",
+        "showLeftColumn": "Show the left column",
+        "hideRightColumn": "Hide the right column",
+        "showRightColumn": "Show the right column"
     }
 }

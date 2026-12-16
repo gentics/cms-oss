@@ -18,7 +18,7 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
 }));
 
 const sets: TemplateSet[] = [
-    { id: 's1', name: 'Stadtwerke relaunch', status: 'draft', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T10:00:00Z') },
+    { id: 's1', name: 'Stadtwerke relaunch', status: 'draft', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T10:00:00Z'), nodeId: 41 },
 ];
 
 describe('useTemplateSets', () => {
@@ -52,7 +52,7 @@ describe('useTemplateSets', () => {
 describe('useDeleteTemplateSet', () => {
     const twoSets: TemplateSet[] = [
         sets[0]!,
-        { id: 's2', name: 'Messe 2027 microsite', status: 'verified', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T07:00:00Z') },
+        { id: 's2', name: 'Messe 2027 microsite', status: 'verified', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T07:00:00Z'), nodeId: 41 },
     ];
 
     afterEach(() => {
@@ -106,18 +106,18 @@ describe('useImportTemplateSet', () => {
         const { result } = renderHook(() => useImportTemplateSet(), { wrapper: createWrapper(queryClient) });
 
         vi.mocked(importTemplateSet).mockRejectedValueOnce(new TemplateSetNameTakenError('Startseite'));
-        await act(() => result.current.mutateAsync({ name: 'Startseite', templateImport }).catch(() => {}));
+        await act(() => result.current.mutateAsync({ name: 'Startseite', nodeId: 41, templateImport }).catch(() => {}));
 
         expect(useErrorNotificationStore.getState().errors).toEqual([]);
 
         vi.mocked(importTemplateSet).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-        await act(() => result.current.mutateAsync({ name: 'Startseite', templateImport }).catch(() => {}));
+        await act(() => result.current.mutateAsync({ name: 'Startseite', nodeId: 41, templateImport }).catch(() => {}));
 
         expect(useErrorNotificationStore.getState().errors).toEqual([expect.objectContaining({ messageKey: 'studio.templateSets.importFailed' })]);
     });
 
-    it('puts the new set at the top of the cached list and reads the list again', async () => {
-        const imported: TemplateSet = { id: 'import-1', name: 'Nordlicht', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-14T12:00:00Z') };
+    it('imports the set for its node, puts it at the top of the cached list and reads the list again', async () => {
+        const imported: TemplateSet = { id: 'import-1', name: 'Nordlicht', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-14T12:00:00Z'), nodeId: 41 };
 
         vi.mocked(importTemplateSet).mockResolvedValue(imported);
         vi.mocked(fetchTemplateSets).mockResolvedValue([imported, ...sets]);
@@ -129,9 +129,9 @@ describe('useImportTemplateSet', () => {
 
         const templateImport = { fileName: 'nordlicht-release.zip', templates: ['index.html'], shared: [], unassignable: [], unsupported: 0 };
 
-        await act(() => result.current.mutateAsync({ name: 'Nordlicht', templateImport }));
+        await act(() => result.current.mutateAsync({ name: 'Nordlicht', nodeId: 41, templateImport }));
 
-        expect(importTemplateSet).toHaveBeenCalledWith('Nordlicht', templateImport);
+        expect(importTemplateSet).toHaveBeenCalledWith('Nordlicht', 41, templateImport);
         expect(queryClient.getQueryData<TemplateSet[]>(templateSetKeys.list())?.map((set) => set.id)).toEqual(['import-1', 's1']);
         expect(queryClient.getQueryState(templateSetKeys.list())?.isInvalidated).toBe(true);
     });

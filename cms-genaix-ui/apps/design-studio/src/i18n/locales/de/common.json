@@ -1,6 +1,7 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Zurück zur Übersicht"
     },
     "studio": {
         "templateSets": {
@@ -9,6 +10,8 @@
             "newHint": "Aus einem Briefing oder per Import",
             "delete": "Set „{{name}}“ löschen",
             "find": "Set suchen",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
             "noMatch": "Keine Sets zu „{{query}}“",
             "empty": "Noch keine Template-Sets.",
             "pages_one": "{{count}} Seite",
@@ -68,6 +71,9 @@
             "title": "Sie können das Design Studio nicht nutzen",
             "body": "Das Design Studio ist nur für Benutzer mit Template-Rechten. Wenden Sie sich an Ihre Administration, wenn Sie Zugriff brauchen.",
             "checkFailed": "Ihr Zugriff auf das Design Studio konnte nicht geprüft werden."
+        },
+        "nodes": {
+            "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
         }
     }
 }

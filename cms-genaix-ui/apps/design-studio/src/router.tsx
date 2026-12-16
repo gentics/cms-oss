@@ -1,9 +1,11 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
+import { createHashHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 
+import { StudioLayout } from '@/components/StudioLayout/StudioLayout';
 import { StartPage } from '@/pages/StartPage/StartPage';
 
+// Every page below the topbar (`StudioLayout`).
 const rootRoute = createRootRoute({
-    component: Outlet,
+    component: StudioLayout,
 });
 
 const startRoute = createRoute({

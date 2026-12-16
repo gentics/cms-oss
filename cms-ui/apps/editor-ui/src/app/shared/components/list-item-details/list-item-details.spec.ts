@@ -146,6 +146,33 @@ describe('ListItemDetails', () => {
         }),
     );
 
+    it('displays the externalId label and value',
+        componentTest(() => TestComponent, (fixture, instance) => {
+            instance.displayFields = ['externalId'];
+            instance.item = { ...instance.item, type: 'form', externalId: '84e3e3fc_TenantID_UKF' };
+            fixture.detectChanges();
+
+            const chips = fixture.debugElement.queryAll(By.css('detail-chip[data-id="external-id"]'));
+            expect(chips.length).toBe(1);
+
+            const chip: HTMLElement = chips[0].nativeElement;
+            expect(chip.textContent.trim()).toMatch(/:\s*84e3e3fc_TenantID_UKF$/);
+        }),
+    );
+
+    it('does not display the externalId if the item has none',
+        componentTest(() => TestComponent, (fixture, instance) => {
+            instance.displayFields = ['externalId'];
+            instance.item = { ...instance.item, type: 'form' };
+            fixture.detectChanges();
+
+            // forms always show the form type chip
+            const chips = fixture.debugElement.queryAll(By.directive(DetailChip))
+                .filter((chip) => chip.nativeElement.getAttribute('data-id') !== 'form-type');
+            expect(chips.length).toBe(0);
+        }),
+    );
+
     describe('compact mode', () => {
 
         let splitViewContainer: MockSplitViewContainer;

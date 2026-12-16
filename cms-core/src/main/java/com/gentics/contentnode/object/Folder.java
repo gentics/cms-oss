@@ -2145,7 +2145,7 @@ public interface Folder
 	public static class FormSearch {
 		/**
 		 * Search string (may be null).
-		 * If set, this is matched against id, name and description
+		 * If set, this is matched against id, name, description and external ID
 		 */
 		protected String searchString;
 

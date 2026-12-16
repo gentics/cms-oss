@@ -176,6 +176,7 @@
         "form_not_found": "The form with the ID \"{{id}}\" was not found",
         "form_type_label": "Form type",
         "form_type_detail_label": "Form Type: {{type}}",
+        "form_external_id_label": "External ID",
         "form_administrator_email_title": "Administrator E-Mail",
         "form_success_page_title": "Success page",
         "form_flow_label": "Form flow",

@@ -249,6 +249,68 @@ describe('QueryAssemblerElasticSearchService', () => {
 
     });
 
+    it('correctly assembles `all` query for forms, including the external ID', () => {
+        const searchTerm = '84E3E3FC-84a0';
+        const queryExpected: ElasticSearchQuery = {
+            query: {
+                bool: {
+                    must: [{
+                        bool: {
+                            should: [{
+                                multi_match: {
+                                    fields: ['name^2', 'path', 'description', 'content'],
+                                    query: searchTerm,
+                                },
+                            }, {
+                                wildcard: {
+                                    'name.raw': {
+                                        value: '*' + searchTerm.toLowerCase() + '*',
+                                        boost: 2.0,
+                                    },
+                                },
+                            }, {
+                                wildcard: {
+                                    externalId: {
+                                        value: '*' + searchTerm.toLowerCase() + '*',
+                                    },
+                                },
+                            }],
+                        },
+                    }],
+                },
+            },
+            from: 0,
+            size: maxItems,
+            _source: false,
+        };
+        const requestOptionsExpected: GtxCmsQueryOptions = {
+            maxItems: -1,
+            recursive: true,
+            folder: true,
+            folderId: 1,
+        };
+
+        const type: FolderItemType = 'form';
+        const parentId = 1;
+        const optionsInitial: GtxCmsQueryOptions = {
+            maxItems: -1,
+            folderId: 1,
+        };
+        const filters: GtxChipSearchSearchFilterMap = {
+            all: [{ value: searchTerm, operator: 'CONTAINS' }],
+        };
+
+        queryAssemblerElasticSearchService.getQuery(
+            type,
+            parentId,
+            filters,
+            optionsInitial,
+        ).pipe(first()).subscribe((queryData) => {
+            expect(queryData).toEqual([queryExpected, requestOptionsExpected]);
+        });
+
+    });
+
     it('correctly assembles `id` query', () => {
         const searchTerm = 42;
         const queryExpected: ElasticSearchQuery = {

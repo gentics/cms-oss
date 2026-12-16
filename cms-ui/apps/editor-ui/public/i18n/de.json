@@ -176,6 +176,7 @@
         "form_not_found": "Das Formular mit ID \"{{id}}\" wurde nicht gefunden",
         "form_type_label": "Formular Typ",
         "form_type_detail_label": "Formular Typ: {{type}}",
+        "form_external_id_label": "Externe ID",
         "form_administrator_email_title": "Administrator E-Mail",
         "form_success_page_title": "Bestätigungsseite",
         "form_flow_label": "Formular Ablauf",

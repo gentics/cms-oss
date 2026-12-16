@@ -107,6 +107,37 @@ describe('FormProperties', () => {
         );
     });
 
+    describe('external id', () => {
+        const getExternalIdElement = (fixture: ComponentFixture<TestComponent>): DebugElement | null =>
+            fixture.debugElement.query(By.css('[data-id="external-id"]'));
+
+        it('shows the external id if the form has one',
+            componentTest(() => TestComponent, (fixture, instance) => {
+                setupClient();
+                instance.propertiesForm.item = { id: 2, externalId: '84e3e3fc_TenantID_UKF', data: {} } as any;
+                fixture.detectChanges();
+                tick();
+
+                const externalIdElement = getExternalIdElement(fixture);
+                expect(externalIdElement).not.toBeNull();
+                expect(externalIdElement.nativeElement.textContent).toContain('84e3e3fc_TenantID_UKF');
+                flush();
+            }),
+        );
+
+        it('does not show the external id if the form has none',
+            componentTest(() => TestComponent, (fixture, instance) => {
+                setupClient();
+                instance.propertiesForm.item = { id: 2, data: {} } as any;
+                fixture.detectChanges();
+                tick();
+
+                expect(getExternalIdElement(fixture)).toBeNull();
+                flush();
+            }),
+        );
+    });
+
     describe('success url', () => {
         const SUCCESS_URL = 'https://gentics.com';
 

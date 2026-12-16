@@ -39,6 +39,11 @@
 				}
 			}
 		},
+		"externalId": {
+			"type": "text",
+			"analyzer": "filename_analyzer",
+			"gtx_tagname": "form.externalId"
+		},
 		"content": {
 			"type": "text",
 			"analyzer": "content_analyzer",

@@ -199,7 +199,7 @@ spec:
                         sh "npm run many -- --target=build --configuration=ci --output-style=static"
 
                         // Pack cms-models, so that it is attached as Maven artifact (classifier "cms-models")
-                        // and can be used by snapshot builds of other projects (e.g. formgen in cms)
+                        // and can be used by snapshot builds of formgen (ee/formgen) and of other projects
                         dir(path: 'dist/libs/cms-models') {
                             if (!params.runReleaseBuild) {
                                 def baseVersion = pomVersion?.replaceFirst(/-SNAPSHOT$/, '')
@@ -365,6 +365,11 @@ spec:
                     if (params.meshPluginsVersion?.trim() != "") {
                         echo "Setting Mesh Plugins version to " + params.meshPluginsVersion.trim()
                         MavenHelper.setProperty("mesh.forms.plugin.version", params.meshPluginsVersion.trim())
+                    }
+
+                    // For snapshot builds, formgen uses @gentics/cms-models packed in the stage "Build UI"
+                    if (!params.runReleaseBuild) {
+                        mvnArguments += " -Dformgen.cmsModelsSnapshot=true"
                     }
 
                     // Add credentials for the private npm repository (used by formgen)

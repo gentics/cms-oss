@@ -2,3 +2,8 @@
     margin-top: 0.75rem;
 }
 
+// The tabs only indicate the current step and can not be clicked,
+// so they should not react to the mouse (pointer cursor, hover color) either.
+:host .modal-content > gtx-tabs ::ng-deep > .tab-links > .tab-link {
+    pointer-events: none;
+}

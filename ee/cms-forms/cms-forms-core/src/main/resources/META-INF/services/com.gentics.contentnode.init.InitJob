@@ -1,3 +1,4 @@
 com.gentics.contentnode.init.MigrateForms
 com.gentics.contentnode.init.FixMigratedAdminEmailTemplate
 com.gentics.contentnode.init.FixMigratedFormDependsOn
+com.gentics.contentnode.init.FixMigratedAdminMailOptions

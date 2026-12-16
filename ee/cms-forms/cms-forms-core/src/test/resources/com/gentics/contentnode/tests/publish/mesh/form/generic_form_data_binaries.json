@@ -8,7 +8,6 @@
 	"adminEmailPageId": null,
 	"adminEmailNodeId": null,
 	"adminEmailTemplate": null,
-	"formWidth": 12,
 	"schema": {
 		"key": "8c1b6f0e-6d0a-4f43-9a3e-2b7c5d1e9f10",
 		"version": "1.0",
@@ -30,6 +29,7 @@
 	"ui-schema": {
 		"key": "8c1b6f0e-6d0a-4f43-9a3e-2b7c5d1e9f10",
 		"version": "1.0",
+		"formwidth": 12,
 		"pages": [
 			{
 				"pagename": {

@@ -108,6 +108,9 @@ export class FormPageManagerComponent {
 
     public addPage(): void {
         const copy = structuredClone(this.uiSchema());
+        if (!Array.isArray(copy.pages)) {
+            copy.pages = [];
+        }
         copy.pages.push({ pagename: {}, elements: [] });
         this.uiSchema.set(copy);
         this.pageIndex.set(copy.pages.length - 1);

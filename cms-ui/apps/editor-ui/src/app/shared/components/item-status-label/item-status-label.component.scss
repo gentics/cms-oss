@@ -18,7 +18,11 @@
     transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
     white-space: nowrap;
     gap: 0.25rem;
-    align-items: end;
+    align-items: center;
+
+    .label-wrapper {
+        padding-top: 2px;
+    }
 
     &:hover {
         background-color: $gtx-color-alert;

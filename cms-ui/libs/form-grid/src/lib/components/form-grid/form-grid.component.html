@@ -1,6 +1,6 @@
 <div
     class="editor-shell"
-    [ngClass]="'mode-' + mode()"
+    [ngClass]="'mode-' + effectiveMode"
     [class.left-panel-expanded]="viewMode() === FormGridViewMode.EDITOR && leftSidebarExpanded()"
     [class.right-panel-wide]="(editingPage() != null || (selectedElement() != null && selectedElementConfiguration() != null)) && rightSidebarExpanded()"
     [class.no-left-panel]="viewMode() === FormGridViewMode.PREVIEW"
@@ -84,7 +84,7 @@
                     </gtx-sortable-list>
                 </ng-template>
 
-                @if (mode() === FormGridEditMode.FULL && config().controls != null) {
+                @if (effectiveMode === FormGridEditMode.FULL && config().controls != null) {
                     <div class="panel-section control-section">
                         <ng-container [ngTemplateOutlet]="paletteList" [ngTemplateOutletContext]="{
                             title: 'form_grid.section_controls' | gtxI18n,
@@ -117,7 +117,7 @@
                     (pageIndexChange)="pageIndex.set($event)"
                     [schema]="schema()"
                     (schemaChange)="$event && updateSchema($event)"
-                    [mode]="mode()"
+                    [mode]="effectiveMode"
                     [controlTypeNames]="controlTypeNames()"
                     [elementMap]="elementMap()"
                     [rootId]="ELEMENT_ROOT_CONTAINER_ID"
@@ -138,7 +138,7 @@
                         [level]="0"
                         [pageIndex]="pageIndex()"
                         [languages]="languages()"
-                        [mode]="mode()"
+                        [mode]="effectiveMode"
                         [controlTypeNames]="controlTypeNames()"
                         [gridSurface]="gridSurface"
                         [isAggregate]="false"
@@ -227,7 +227,7 @@
                                 [value]="editingPage()!.pagename"
                                 [language]="selectedPageLanguage()"
                                 [availableLanguages]="languages()"
-                                [disabled]="mode() !== FormGridEditMode.FULL"
+                                [disabled]="effectiveMode !== FormGridEditMode.FULL"
                                 (valueChange)="updateEditingPageName($event)"
                             ></gtx-i18n-input>
                         </div>
@@ -247,7 +247,7 @@
                                         [element]="selectedElement()!"
                                         [elementConfig]="selectedElementConfiguration()!"
                                         [elementSchema]="selectedElementSchema()!"
-                                        [mode]="mode()"
+                                        [mode]="effectiveMode"
                                         [languages]="languages()"
                                         (elementChange)="upsetElementChanges($event)"
                                         (elementSchemaChange)="updateElementSchema($event)"
@@ -269,7 +269,7 @@
                                     [element]="selectedElement()!"
                                     [elementConfig]="selectedElementConfiguration()!"
                                     [elementSchema]="selectedElementSchema()"
-                                    [mode]="mode()"
+                                    [mode]="effectiveMode"
                                     [languages]="languages()"
                                     (elementChange)="upsetElementChanges($event)"
                                 ></gtx-form-element-settings>
@@ -288,7 +288,7 @@
                                     [elementConfig]="selectedElementConfiguration()!"
                                     [elementSchema]="selectedElementSchema()!"
                                     (elementSchemaChange)="updateElementSchema($event)"
-                                    [mode]="mode()"
+                                    [mode]="effectiveMode"
                                     [languages]="languages()"
                                     [(activeLanguage)]="activeLanguage"
                                 ></gtx-form-element-translation>

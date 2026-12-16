@@ -89,7 +89,7 @@
                                 [validation]="validation"
                             />
 
-                            @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
+                            @if (mode() === FormGridEditMode.FULL || (mode() !== FormGridEditMode.NONE && !displayItem.isControl)) {
                                 <gtx-button
                                     type="alert"
                                     class="delete-button"
@@ -132,7 +132,7 @@
                                 [validation]="validation"
                             />
 
-                            @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
+                            @if (mode() === FormGridEditMode.FULL || (mode() !== FormGridEditMode.NONE && !displayItem.isControl)) {
                                 <gtx-button
                                     type="alert"
                                     class="delete-button"

@@ -860,6 +860,14 @@ export class FormGridComponent extends BaseComponent implements OnInit, OnDestro
     /* IMPLEMENTATION
      * ===================================================================== */
 
+    /**
+     * The mode which is applied to the template and all child components.
+     * A disabled form-grid may not be edited at all, and behaves therefore the same as {@link FormGridEditMode.NONE}.
+     */
+    public get effectiveMode(): FormGridEditMode {
+        return this.disabled === true ? FormGridEditMode.NONE : this.mode();
+    }
+
     public setResizing(flag: boolean): void {
         this.resizeActive = flag;
     }

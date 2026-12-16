@@ -4,8 +4,8 @@ import { EditMode } from '@gentics/cms-integration-api-models';
 import { Favourite, FavouriteWithDisplayDetails } from '@gentics/cms-models';
 import { ISortableEvent } from '@gentics/ui-core';
 import { isEqual } from 'lodash-es';
-import { Observable } from 'rxjs';
-import { distinctUntilChanged, filter, map, skip, take } from 'rxjs/operators';
+import { Observable, of } from 'rxjs';
+import { distinctUntilChanged, filter, map, skip, switchMap, take } from 'rxjs/operators';
 import { areItemsLoading } from '../../../common/utils/are-items-loading';
 import { ApplicationStateService, FolderActionsService } from '../../../state';
 import { FavouritesService } from '../../providers/favourites/favourites.service';
@@ -90,14 +90,26 @@ export class FavouritesListComponent {
                     return false;
                 }
 
-                // Wait until loaded
-                return this.appState.select((state) => state.folder).pipe(
-                    map((state) => areItemsLoading(state)),
-                    distinctUntilChanged(isEqual),
-                    skip(1),
-                    filter((fetching) => fetching === false),
+                return this.appState.select((state) => state.entities).pipe(
+                    switchMap((entityState) => {
+                        const folderLoaded = entityState.folder[folderId] != null;
+                        // Already loaded
+                        if (folderLoaded) {
+                            return of(true);
+                        }
+
+                        // Wait until loaded
+                        return this.appState.select((state) => state.folder).pipe(
+                            map((state) => areItemsLoading(state)),
+                            distinctUntilChanged(isEqual),
+                            skip(1),
+                            filter((fetching) => fetching === false),
+                            take(1),
+                            map(() => true),
+                        );
+                    }),
+                    // The entity state never completes on its own, which `toPromise` requires to resolve
                     take(1),
-                    map(() => true),
                 ).toPromise();
             });
     }

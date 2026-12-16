@@ -163,6 +163,10 @@ export interface ItemListResponse extends ListResponse<Item<Raw>>, StagedItemsLi
 
 export interface ImageListResponse extends ListResponse<Image<Raw>>, StagedItemsList { }
 
+export interface ImageListLoadResponse extends Response, StagedItemsList {
+    images: Image<Raw>[];
+}
+
 /**
  * Response from `/admin/actionlog`
  */

@@ -20,6 +20,9 @@ const buttonVariants = cva(
                 quiet: 'font-normal text-muted not-data-disabled:hover:text-slate aria-expanded:text-slate',
                 // A heading that folds its content in and out: no fill, the text turns blue on hover (design.md §2, §4.1).
                 disclosure: 'text-ink not-data-disabled:hover:text-azure',
+                // A tile that starts something new in a grid of cards (design.md §12 "Bildraster", upload tile): dashed
+                // `--border-strong` on `--bg-subtle`, content stacked and centred; it fills its grid cell.
+                tile: 'flex-col gap-8 rounded-2xl border-dashed border-line2 bg-tint font-normal whitespace-normal text-ink not-data-disabled:hover:border-azure',
             },
             size: {
                 default: 'px-12 py-8',

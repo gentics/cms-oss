@@ -621,7 +621,7 @@ export function cmsImageUrl(nodeId: number, imageId: number): string {
     return `/rest/file/content/load/${imageId}?${new URLSearchParams({ nodeId: String(nodeId) })}`;
 }
 
-/** A devtools package (`rest/model/devtools/Package.java`), as far as the guidelines need it. */
+/** A devtools package (`rest/model/devtools/Package.java`), as far as the guidelines and the Design Studio need it. */
 export interface CmsPackage {
     name: string;
 }
@@ -646,7 +646,61 @@ export async function listCmsNodePackages(nodeId: number, signal?: AbortSignal):
     return items ?? [];
 }
 
-/** A file or directory in a package's `files-internal` storage (`rest/model/devtools/PackageFile.java`). */
+/** A CMS branch (`rest/model/BranchModel.java`), as far as the Design Studio needs it. */
+export interface CmsBranch {
+    /** The internal id. */
+    id: number;
+    /** Unique among the branches. */
+    name: string;
+}
+
+/**
+ * The CMS branches the user may see, all of them: `GET /rest/branch` (`rest/resource/BranchResource.java`, unpaged
+ * by default).
+ */
+export async function listCmsBranches(signal?: AbortSignal): Promise<CmsBranch[]> {
+    const { items } = await httpRequest<{ items?: CmsBranch[] }>('/rest/branch', { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/**
+ * Creates a CMS branch named `name`, based on the default branch: `POST /rest/branch` (`rest/resource/BranchResource.java`).
+ * A name another branch has is `409`, thrown like every other error.
+ */
+export async function createCmsBranch(name: string): Promise<CmsBranch> {
+    const { branch } = await httpRequest<{ branch: CmsBranch }>('/rest/branch', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+
+    return branch;
+}
+
+/**
+ * Deletes the CMS branch `id` (its internal or external id) with every change made in it: `DELETE /rest/branch/{id}`,
+ * `204` (`rest/resource/BranchResource.java`). A branch that does not exist is `404`, thrown like every other error.
+ */
+export async function deleteCmsBranch(id: string): Promise<void> {
+    const url = `/rest/branch/${encodeURIComponent(id)}`;
+    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
+/**
+ * A file storage of a devtools package that is not served statically under a login-free URL like `files`:
+ * `files-internal`, or `files-private` (Gentics TODO G1, `10-design-studio.md` §5), which is served by no URL at all
+ * and needs the permission `readprivatefiles` to read and `updateprivatefiles` to write (`403` without). A CMS
+ * without `files-private` answers it with `404`.
+ */
+export type CmsPackageStorage = 'files-internal' | 'files-private';
+
+/** A file or directory in a package's file storage (`rest/model/devtools/PackageFile.java`). */
 export interface CmsPackageFile {
     /** Relative to the storage's root, e.g. `guidelines/10_tone-of-voice.default.md`. */
     path: string;
@@ -659,25 +713,25 @@ export interface CmsPackageFile {
     lastModified: number;
 }
 
-// The `files-internal` storage of the package `packageName` (`rest/resource/devtools/PackageResource.java`).
-function packageFilesRoot(packageName: string): string {
-    return `/rest/devtools/packages/${encodeURIComponent(packageName)}/files-internal`;
+// The storage `storage` of the package `packageName` (`rest/resource/devtools/PackageResource.java`).
+function packageFilesRoot(packageName: string, storage: CmsPackageStorage): string {
+    return `/rest/devtools/packages/${encodeURIComponent(packageName)}/${storage}`;
 }
 
 // The route of the file or directory `path` of that storage, each segment encoded: the path is part of
 // the URL, `/` between its segments.
-function packageFileUrl(packageName: string, path: string): string {
-    return `${packageFilesRoot(packageName)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+function packageFileUrl(packageName: string, storage: CmsPackageStorage, path: string): string {
+    return `${packageFilesRoot(packageName, storage)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /**
- * The files and directories in the directory `path` of the package's `files-internal` storage, directories
- * first: `GET /rest/devtools/packages/{name}/files-internal?path=`. A directory that does not exist yet
- * answers `404`, here an empty list: a package without guidelines has no `guidelines` folder.
+ * The files and directories in the directory `path` of the package's storage `storage`, directories first:
+ * `GET /rest/devtools/packages/{name}/{storage}?path=`. A directory that does not exist yet answers `404`,
+ * here an empty list: a package without guidelines has no `guidelines` folder.
  */
-export async function listCmsPackageInternalFiles(packageName: string, path: string, signal?: AbortSignal): Promise<CmsPackageFile[]> {
+export async function listCmsPackageFiles(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<CmsPackageFile[]> {
     try {
-        const url = `${packageFilesRoot(packageName)}?${new URLSearchParams({ path })}`;
+        const url = `${packageFilesRoot(packageName, storage)}?${new URLSearchParams({ path })}`;
         const { items } = await httpRequest<{ items?: CmsPackageFile[] }>(url, { ...CMS_GET, signal });
 
         return items ?? [];
@@ -690,9 +744,9 @@ export async function listCmsPackageInternalFiles(packageName: string, path: str
     }
 }
 
-/** The text of the file `path` in the package's `files-internal` storage: `GET …/files-internal/{path}`. */
-export async function loadCmsPackageInternalFile(packageName: string, path: string, signal?: AbortSignal): Promise<string> {
-    const url = packageFileUrl(packageName, path);
+/** The text of the file `path` in the package's storage `storage`: `GET …/{storage}/{path}`. */
+export async function loadCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<string> {
+    const url = packageFileUrl(packageName, storage, path);
     // The CMS answers the file as it is, with the type it guesses from the name; errors are JSON.
     const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/markdown, text/plain, */*' }, signal });
 
@@ -704,21 +758,45 @@ export async function loadCmsPackageInternalFile(packageName: string, path: stri
 }
 
 /**
- * Creates or replaces the file `path` in the package's `files-internal` storage with `text`: a multipart
- * `POST` to the file's directory, `…/files-internal/{directory}/` (the storage's root with the trailing
- * slash alone), the file named by its part's file name; the CMS creates the directory if need be. `201`
- * without a body.
+ * Creates or replaces the files `files` in the directory `directory` of the package's storage `storage`, each
+ * under its own name (`File.name`, no path): one multipart `POST` to `…/{storage}/{directory}/` (`''` is the
+ * storage's root, the trailing slash alone), one part per file. The CMS creates the directory if need be, and
+ * answers `201` without a body; a name used twice, or one that is an existing directory, is `400`.
  */
-export async function saveCmsPackageInternalFile(packageName: string, path: string, text: string): Promise<void> {
-    const segments = path.split('/');
-    const fileName = segments.pop() ?? path;
-    const url = `${packageFileUrl(packageName, segments.join('/'))}${segments.length > 0 ? '/' : ''}`;
+export async function uploadCmsPackageFiles(packageName: string, storage: CmsPackageStorage, directory: string, files: readonly File[]): Promise<void> {
+    const url = directory === '' ? `${packageFilesRoot(packageName, storage)}/` : `${packageFileUrl(packageName, storage, directory)}/`;
     const body = new FormData();
 
-    // No `Content-Type` header: the browser adds the multipart boundary. The CMS ignores the part's name.
-    body.append('file', new Blob([text], { type: 'text/markdown' }), fileName);
+    // No `Content-Type` header: the browser adds the multipart boundary. The CMS ignores the parts' names.
+    for (const file of files) {
+        body.append('file', file, file.name);
+    }
 
     const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
+/**
+ * Creates or replaces the file `path` in the package's storage `storage` with `text`, a Markdown file: an
+ * upload of that one file into its directory (`uploadCmsPackageFiles`).
+ */
+export async function saveCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string, text: string): Promise<void> {
+    const segments = path.split('/');
+    const fileName = segments.pop() ?? path;
+
+    await uploadCmsPackageFiles(packageName, storage, segments.join('/'), [new File([text], fileName, { type: 'text/markdown' })]);
+}
+
+/**
+ * Deletes the file `path` in the package's storage `storage`: `DELETE …/{storage}/{path}`, `204`. A file that does
+ * not exist, or a directory, is `404`, thrown like every other error.
+ */
+export async function deleteCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string): Promise<void> {
+    const url = packageFileUrl(packageName, storage, path);
+    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
 
     if (!response.ok) {
         throw await toHttpError(url, response);

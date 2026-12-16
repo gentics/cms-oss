@@ -1,11 +1,79 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Zurück zur Übersicht"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "Hier entsteht das Design Studio."
+        "templateSets": {
+            "title": "Template-Sets",
+            "new": "Neues Template-Set",
+            "newHint": "Aus einem Briefing oder per Import",
+            "delete": "Set „{{name}}“ löschen",
+            "find": "Set suchen",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
+            "noMatch": "Keine Sets zu „{{query}}“",
+            "empty": "Noch keine Template-Sets.",
+            "pages_one": "{{count}} Seite",
+            "pages_other": "{{count}} Seiten",
+            "loadFailed": "Die Template-Sets konnten nicht geladen werden.",
+            "deleteFailed": "Das Template-Set konnte nicht gelöscht werden.",
+            "importFailed": "Das Template-Set konnte nicht angelegt werden.",
+            "deleteDialog": {
+                "title": "Template-Set löschen",
+                "body_zero": "„{{name}}“ löschen?",
+                "body_one": "„{{name}}“ mit seiner Version löschen?",
+                "body_other": "„{{name}}“ mit allen {{count}} Versionen löschen?",
+                "irreversible": "Dabei werden alle seine Dateien gelöscht; das lässt sich nicht rückgängig machen.",
+                "cancel": "Abbrechen",
+                "confirm": "Löschen"
+            },
+            "deleted": "Set „{{name}}“ gelöscht"
+        },
+        "status": {
+            "draft": "Entwurf",
+            "verified": "Geprüft",
+            "approved": "Freigegeben",
+            "promoted": "Live"
+        },
+        "newSet": {
+            "title": "Neues Template-Set",
+            "cancel": "Abbrechen",
+            "back": "Zurück",
+            "intent": "Aus einem Briefing",
+            "intentHint": "Look & Feel beschreiben – Varianten des ganzen Sets erhalten",
+            "import": "Templates importieren",
+            "importHint": "HTML-Dateien oder ein Repository-ZIP, beim Import gesperrt",
+            "name": "Name",
+            "namePlaceholder": "z. B. Agentur-Relaunch",
+            "nameTaken": "Ein Template-Set mit diesem Namen gibt es schon.",
+            "drop": "HTML-Dateien oder ein ZIP ablegen",
+            "dropHint": "oder klicken zum Auswählen",
+            "file": "Template-Datei",
+            "local": "Die Datei wird nur in diesem Browser gelesen – nichts wird hochgeladen.",
+            "analysing": "{{file}} · wird analysiert",
+            "overview": "Import-Übersicht · {{file}}",
+            "templates": "Gefundene Templates",
+            "template": "Template",
+            "shared": "Geteilte Ressourcen",
+            "unassignable": "Nicht zuordenbar",
+            "unsupported_one": "{{count}} Datei im ZIP ist mit einem nicht unterstützten Verfahren gepackt und fehlt",
+            "unsupported_other": "{{count}} Dateien im ZIP sind mit einem nicht unterstützten Verfahren gepackt und fehlen",
+            "notAdded": "{{name}} wurde nicht angehängt",
+            "type": "Nur .zip, .html oder .htm",
+            "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
+            "unreadable": "Die Datei lässt sich nicht lesen",
+            "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
+            "submit": "Importieren & sperren",
+            "imported": "Importiert · Design-Lock aktiv"
+        },
+        "access": {
+            "title": "Sie können das Design Studio nicht nutzen",
+            "body": "Das Design Studio ist nur für Benutzer mit Template-Rechten. Wenden Sie sich an Ihre Administration, wenn Sie Zugriff brauchen.",
+            "checkFailed": "Ihr Zugriff auf das Design Studio konnte nicht geprüft werden."
+        },
+        "nodes": {
+            "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
         }
     }
 }

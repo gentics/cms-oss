@@ -1,11 +1,79 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Back to the overview"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "The Design Studio is being built here."
+        "templateSets": {
+            "title": "Template sets",
+            "new": "New template set",
+            "newHint": "From a briefing or by import",
+            "delete": "Delete set “{{name}}”",
+            "find": "Find a set",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
+            "noMatch": "No sets match “{{query}}”",
+            "empty": "No template sets yet.",
+            "pages_one": "{{count}} page",
+            "pages_other": "{{count}} pages",
+            "loadFailed": "The template sets could not be loaded.",
+            "deleteFailed": "The template set could not be deleted.",
+            "importFailed": "The template set could not be created.",
+            "deleteDialog": {
+                "title": "Delete template set",
+                "body_zero": "Delete “{{name}}”?",
+                "body_one": "Delete “{{name}}” with its version?",
+                "body_other": "Delete “{{name}}” with all {{count}} versions?",
+                "irreversible": "This deletes all its files and cannot be undone.",
+                "cancel": "Cancel",
+                "confirm": "Delete"
+            },
+            "deleted": "Set “{{name}}” deleted"
+        },
+        "status": {
+            "draft": "Draft",
+            "verified": "Verified",
+            "approved": "Approved",
+            "promoted": "Live"
+        },
+        "newSet": {
+            "title": "New template set",
+            "cancel": "Cancel",
+            "back": "Back",
+            "intent": "From a briefing",
+            "intentHint": "Describe look & feel – get variants of the whole set",
+            "import": "Import templates",
+            "importHint": "HTML files or a repository ZIP, locked on import",
+            "name": "Name",
+            "namePlaceholder": "e.g. Agency relaunch",
+            "nameTaken": "A template set with this name exists already.",
+            "drop": "Drop HTML files or a ZIP",
+            "dropHint": "or click to choose",
+            "file": "Template file",
+            "local": "The file is only read in this browser – nothing is uploaded.",
+            "analysing": "{{file}} · analysing",
+            "overview": "Import overview · {{file}}",
+            "templates": "Templates found",
+            "template": "Template",
+            "shared": "Shared resources",
+            "unassignable": "Not assignable",
+            "unsupported_one": "{{count}} file in the ZIP uses an unsupported compression and was left out",
+            "unsupported_other": "{{count}} files in the ZIP use an unsupported compression and were left out",
+            "notAdded": "{{name}} was not attached",
+            "type": "Only .zip, .html or .htm",
+            "tooLarge": "It is {{size}} MB; files can be up to {{max}} MB.",
+            "unreadable": "The file cannot be read",
+            "noHtml": "No HTML file found – a template set needs at least one",
+            "submit": "Import & lock",
+            "imported": "Imported · design lock active"
+        },
+        "access": {
+            "title": "You can’t use the Design Studio",
+            "body": "The Design Studio is only for users with template rights. Ask your administrator if you need access.",
+            "checkFailed": "Your access to the Design Studio could not be checked."
+        },
+        "nodes": {
+            "loadFailed": "The CMS nodes could not be loaded."
         }
     }
 }

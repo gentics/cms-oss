@@ -2,10 +2,9 @@ import { Link } from '@tanstack/react-router';
 import { MoonIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PanelRightCloseIcon, PanelRightOpenIcon, SunIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { ProfileMenu } from '@shared/components/ProfileMenu/ProfileMenu';
 import { Button } from '@shared/components/ui/button';
 import { useThemeStore } from '@shared/store/useThemeStore';
-
-import { ProfileMenu } from '@/components/ProfileMenu/ProfileMenu';
 
 import styles from './Topbar.module.css';
 

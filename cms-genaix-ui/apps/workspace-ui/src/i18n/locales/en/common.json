@@ -1,21 +1,4 @@
 {
-    "topbar": {
-        "home": "Back to the dashboard",
-        "switchLanguage": "Switch to {{language}}",
-        "languages": {
-            "en": "English",
-            "de": "Deutsch"
-        },
-        "darkMode": "Dark mode",
-        "lightMode": "Light mode",
-        "logout": "Log out",
-        "profile": {
-            "label": "Profile",
-            "labelWithName": "Profile of {{name}}",
-            "groups_one": "Group",
-            "groups_other": "Groups"
-        }
-    },
     "preview": {
         "title": "Preview",
         "draft": "Preview",
@@ -144,11 +127,7 @@
     "workspace": {
         "resizeLeft": "Width of the left column",
         "resizeRight": "Width of the right column",
-        "resizeHint": "Drag · double-click resets",
-        "hideLeftColumn": "Hide the left column",
-        "showLeftColumn": "Show the left column",
-        "hideRightColumn": "Hide the right column",
-        "showRightColumn": "Show the right column"
+        "resizeHint": "Drag · double-click resets"
     },
     "dashboard": {
         "greeting": {
@@ -812,7 +791,9 @@
             "quiet": "Quiet text button",
             "sources": "Sources",
             "disclosure": "Disclosure heading",
-            "section": "Waiting for your approval"
+            "section": "Waiting for your approval",
+            "tile": "New tile",
+            "tileText": "New template set"
         },
         "checkbox": {
             "title": "Checkbox",

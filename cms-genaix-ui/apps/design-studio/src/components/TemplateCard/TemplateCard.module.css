@@ -1,0 +1,103 @@
+/* A template set in the overview (Design Studio mockup, "gcard"). */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--corner-2xl);
+  background: var(--bg-surface);
+}
+
+/* The preview area: no rendering of the set's pages yet, a neutral stage of the same height. */
+.thumb {
+  display: grid;
+  place-items: center;
+  height: 150px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-preview-stage);
+  color: var(--fg-muted);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* design.md §12 "Badge": 10 px, uppercase, `--corner-sm`, 2 × 8 px; the status variants of §3.3. */
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--corner-sm);
+  background: rgba(var(--interactive-rgb), 0.12);
+  color: var(--fg-primary);
+  font-size: var(--font-size-overline);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge[data-tone='warning'] {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.badge[data-tone='success'] {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.details {
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Delete: top right on the preview, shown with the pointer on the card or the keyboard on the button. */
+.delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border-radius: var(--corner-md);
+  background: var(--bg-surface);
+  opacity: 0;
+  transition: opacity var(--duration-state) var(--easing);
+}
+
+.card:hover .delete,
+.delete:focus-within {
+  opacity: 1;
+}
+
+/* No hover on touch screens: always shown. */
+@media (hover: none) {
+  .delete {
+    opacity: 1;
+  }
+}

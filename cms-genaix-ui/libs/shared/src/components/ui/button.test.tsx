@@ -71,6 +71,21 @@ describe('Button', () => {
         expect(screen.getByRole('button', { name: 'Gentics Workspace' })).toHaveAttribute('data-size', 'brand');
     });
 
+    it('has a tile variant that starts something new in a grid of cards', async () => {
+        const user = userEvent.setup();
+        const onClick = vi.fn();
+
+        render(<Button variant="tile" onClick={onClick}>New template set</Button>, { wrapper: UiProvider });
+
+        const button = screen.getByRole('button', { name: 'New template set' });
+
+        expect(button).toHaveAttribute('data-variant', 'tile');
+
+        await user.click(button);
+
+        expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
     it('has a quiet variant in a text size, as meta text that opens more', () => {
         render(<Button variant="quiet" size="text" aria-expanded={false}>Sources</Button>, { wrapper: UiProvider });
 

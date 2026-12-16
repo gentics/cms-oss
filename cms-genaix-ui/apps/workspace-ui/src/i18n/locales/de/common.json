@@ -1,21 +1,4 @@
 {
-    "topbar": {
-        "home": "Zurück zum Dashboard",
-        "switchLanguage": "Zu {{language}} wechseln",
-        "languages": {
-            "en": "English",
-            "de": "Deutsch"
-        },
-        "darkMode": "Dunkler Modus",
-        "lightMode": "Heller Modus",
-        "logout": "Abmelden",
-        "profile": {
-            "label": "Profil",
-            "labelWithName": "Profil von {{name}}",
-            "groups_one": "Gruppe",
-            "groups_other": "Gruppen"
-        }
-    },
     "preview": {
         "title": "Vorschau",
         "draft": "Vorschau",
@@ -144,11 +127,7 @@
     "workspace": {
         "resizeLeft": "Breite der linken Spalte",
         "resizeRight": "Breite der rechten Spalte",
-        "resizeHint": "Ziehen · Doppelklick setzt zurück",
-        "hideLeftColumn": "Linke Spalte ausblenden",
-        "showLeftColumn": "Linke Spalte einblenden",
-        "hideRightColumn": "Rechte Spalte ausblenden",
-        "showRightColumn": "Rechte Spalte einblenden"
+        "resizeHint": "Ziehen · Doppelklick setzt zurück"
     },
     "dashboard": {
         "greeting": {
@@ -812,7 +791,9 @@
             "quiet": "Leiser Text-Button",
             "sources": "Quellen",
             "disclosure": "Aufklapp-Überschrift",
-            "section": "Wartet auf Ihre Freigabe"
+            "section": "Wartet auf Ihre Freigabe",
+            "tile": "Neu-Kachel",
+            "tileText": "Neues Template-Set"
         },
         "checkbox": {
             "title": "Checkbox",

@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CMS_USER_QUERY_KEY } from '@shared/hooks/useCmsAuth';
+import i18n from '@shared/i18n';
 import { useThemeStore } from '@shared/store/useThemeStore';
 import { renderWithProviders } from '@shared/test/renderWithProviders';
-
-import i18n from '@/i18n';
 
 import { Topbar } from './Topbar';
 

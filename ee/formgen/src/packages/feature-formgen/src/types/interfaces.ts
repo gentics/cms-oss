@@ -1,12 +1,13 @@
-import { ViewStyle } from 'react-native';
-import React, { ComponentType } from 'react';
-import { RestService } from '../services/RestService';
+import type { FormCondition } from '@gentics/cms-models';
 import { TFunction } from 'i18next';
-import { StatesToUpdateEnum } from '../constants/enums/StateToUpdateEnum';
-import { OverlayTypeEnum } from '../custom/OverlayTypes';
+import React, { ComponentType } from 'react';
+import { ViewStyle } from 'react-native';
 import { IDebugSectionProps } from '../components/overlays/DebugSection';
 import { IOverlayFullScreenTextEnum } from '../constants/enums/IOverlayFullScreenTextEnum';
 import { PluginNameEnum } from '../constants/enums/PluginNameEnum';
+import { StatesToUpdateEnum } from '../constants/enums/StateToUpdateEnum';
+import { OverlayTypeEnum } from '../custom/OverlayTypes';
+import { RestService } from '../services/RestService';
 
 export type UnitPosition = "Append" | "Prepend";
 
@@ -628,7 +629,7 @@ export interface IFormGridOptions {
   baseUrl?: string;
   mode?: 'checkbox' | 'invisible';
   hidden?: boolean;
-  condition?: ICmsCondition;
+  condition?: FormCondition;
   storedValue?: string;
   text?: ITranslationSet;
 }
@@ -676,7 +677,7 @@ export interface ISchemaFieldProperties {
   formPage?: number;
   autoCompleteMinLength?: number;
   isRaw?: boolean;
-  condition?: ICmsCondition;
+  condition?: FormCondition;
   maxSize?: number
   maxSizeEntireList?: number
   allowedFileExtensions?: string[]
@@ -696,10 +697,6 @@ export interface IBinaryValidationOptions {
   maxFilesize?: number;
 }
 
-export interface ICmsCondition {
-  source: { control: string };       // ID of the referenced field
-  equals: string | boolean | number | null; // Expected value (Phase 1: equals only)
-}
 // TODO!
 /**
  * the deserialized data object

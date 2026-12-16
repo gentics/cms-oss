@@ -1,4 +1,5 @@
-import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
+import i18n from '@shared/i18n';
+import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, loadCmsPackageFileBlob, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
@@ -27,6 +28,17 @@ export interface TemplateSet {
     updatedAt: Date;
     /** The CMS node the set's templates are made for (`node_id` in its `design.json`); `null` for a set without one. */
     nodeId: number | null;
+}
+
+/** A template set as its working area needs it (`fetchTemplateSet`): the set, and its current revision. */
+export interface OpenTemplateSet extends TemplateSet {
+    /** The id of the current revision, e.g. `r0002-7f3a`; `null` before the first. */
+    currentRevision: string | null;
+    /**
+     * The version of the current revision: the sequence number of its id, `4` for `r0004-7f3a` ("a sequence number
+     * and four random hex digits", `12-design-studio-files.md` §2); `null` without a revision or such a number.
+     */
+    revision: number | null;
 }
 
 /**
@@ -126,16 +138,34 @@ export async function fetchTemplateSets(signal?: AbortSignal): Promise<TemplateS
     const branches = entries.filter((entry) => entry.directory && branchIds.has(entry.name));
     const sets = await Promise.all(branches.map(({ name }) => readSet(name, signal)));
     const listed = sets
-        .filter((set) => set !== null)
+        .filter((read) => read !== null)
+        .map((read) => read.set)
         .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 
     return listed;
 }
 
-// The set of the branch `branchId`, or `null` if its directory has no `design.json` or one `readDesign` refuses. Its
-// page count is the number of files in `revisions/<current>/pages/`: one per page and language (`home.de.html`); none
-// without a revision.
-async function readSet(branchId: string, signal?: AbortSignal): Promise<TemplateSet | null> {
+/**
+ * The template set of the branch `branchId`, with its current revision, or `null` if there is no such set: its
+ * directory has no `design.json`, or one that cannot be read (with a warning, as in `fetchTemplateSets`). Every other
+ * failure is thrown.
+ */
+export async function fetchTemplateSet(branchId: string, signal?: AbortSignal): Promise<OpenTemplateSet | null> {
+    const read = await readSet(branchId, signal);
+
+    if (!read) {
+        return null;
+    }
+
+    const sequence = read.currentRevision === null ? null : /^r(\d+)-/.exec(read.currentRevision);
+
+    return { ...read.set, currentRevision: read.currentRevision, revision: sequence ? Number(sequence[1]) : null };
+}
+
+// The set of the branch `branchId` and the id of its current revision, or `null` if its directory has no `design.json`
+// or one `readDesign` refuses. Its page count is the number of files in `revisions/<current>/pages/`: one per page and
+// language (`home.de.html`); none without a revision.
+async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: TemplateSet; currentRevision: string | null } | null> {
     let text: string;
 
     try {
@@ -155,12 +185,12 @@ async function readSet(branchId: string, signal?: AbortSignal): Promise<Template
     }
 
     if (design.currentRevision === null) {
-        return { ...design.set, pageCount: 0 };
+        return { set: { ...design.set, pageCount: 0 }, currentRevision: null };
     }
 
     const pages = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${designDir(branchId)}/revisions/${design.currentRevision}/pages`, signal);
 
-    return { ...design.set, pageCount: pages.filter((entry) => !entry.directory).length };
+    return { set: { ...design.set, pageCount: pages.filter((entry) => !entry.directory).length }, currentRevision: design.currentRevision };
 }
 
 // What the `design.json` `text` of the branch `branchId` says about its set, or `null` (with a warning) if it is not
@@ -238,6 +268,61 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
 }
 
 /**
+ * A template of a revision: its page key, e.g. `home`, and its page file in each language, e.g. `{ de:
+ * 'branches/12/design/revisions/r0002-7f3a/pages/home.de.html' }`, paths in `DESIGN_STORAGE` of `DESIGN_PACKAGE`.
+ */
+export interface DesignTemplate {
+    key: string;
+    files: Record<string, string>;
+}
+
+// A page file of a revision: `<page_key>.<language>.html` ("one file per page and language, e.g. home.de.html",
+// `12-design-studio-files.md` §2).
+const PAGE_FILE = /^([^.]+)\.([^.]+)\.html$/;
+
+/**
+ * The templates of the revision `revisionId` of the set `setId`: its page files (`revisions/<id>/pages/` in the set's
+ * design directory, `listCmsPackageFiles`) grouped by page key, sorted by key, as the format gives no order. Other
+ * files are ignored. A revision without pages has none.
+ */
+export async function fetchSetTemplates(setId: string, revisionId: string, signal?: AbortSignal): Promise<DesignTemplate[]> {
+    const directory = `${designDir(setId)}/revisions/${revisionId}/pages`;
+    const files = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, directory, signal);
+    const templates = new Map<string, DesignTemplate>();
+
+    for (const file of files) {
+        const page = file.directory ? null : PAGE_FILE.exec(file.name);
+
+        if (page) {
+            // The pattern's two groups always match.
+            const key = page[1]!;
+            const language = page[2]!;
+            const template = templates.get(key) ?? { key, files: {} };
+
+            template.files[language] = `${directory}/${file.name}`;
+            templates.set(key, template);
+        }
+    }
+
+    return [...templates.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** The page file of `template` in `language`, else in its first language, alphabetically. */
+export function templateFile(template: DesignTemplate, language: string): string {
+    return template.files[language] ?? template.files[Object.keys(template.files).sort()[0]!]!;
+}
+
+/** The HTML of the page file `path` (`loadCmsPackageFile`, `DESIGN_STORAGE` of `DESIGN_PACKAGE`). */
+export function fetchTemplatePage(path: string, signal?: AbortSignal): Promise<string> {
+    return loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, path, signal);
+}
+
+/** Any design file `path` as it is, e.g. a page's stylesheet or image (`loadCmsPackageFileBlob`, `DESIGN_STORAGE` of `DESIGN_PACKAGE`). */
+export function fetchTemplateFile(path: string, signal?: AbortSignal): Promise<Blob> {
+    return loadCmsPackageFileBlob(DESIGN_PACKAGE, DESIGN_STORAGE, path, signal);
+}
+
+/**
  * Deletes the template set `id`: every file under its branch's directory (`deleteCmsPackageFile`; the CMS deletes no
  * directories, so they stay, empty), then its CMS branch (`deleteCmsBranch`), and its `design.json` last, so that a
  * delete that stops before the branch leaves the set listed and can be repeated; once the branch is gone, the set is
@@ -284,14 +369,41 @@ export class TemplateSetNameTakenError extends Error {
 }
 
 /**
+ * Who writes the revision an import creates: `by` in its `revision.json` and `design.json` entry. ASSUMED: the contract
+ * names only "writer" and shows `genaix` (`12-design-studio-files.md` §2).
+ */
+const IMPORT_WRITER = 'design-studio';
+
+// The name an imported HTML file `file` is stored under in its revision's `pages/`: `<page_key>.<language>.html`
+// (`PAGE_FILE`). The key is the file's name without `.html` or `.htm`, each `.` a `-`, as a key has no dot, and `page`
+// if that leaves nothing. The language is the primary subtag of the page's `<html lang>`, else of the UI language.
+async function importedPageName(file: File): Promise<string> {
+    const key = file.name.replace(/\.html?$/i, '').replaceAll('.', '-') || 'page';
+    const declared = new DOMParser().parseFromString(await file.text(), 'text/html').documentElement.lang;
+    const subtag = (tag: string) => tag.split('-')[0]!.toLowerCase();
+    const language = /^[a-z]{2,3}$/.test(subtag(declared)) ? subtag(declared) : subtag(i18n.language);
+
+    return `${key}.${language}.html`;
+}
+
+/**
  * Creates the template set `name` for the CMS node `nodeId` from the import `templateImport` (read in the browser,
  * `readTemplateImport`) and resolves it: a CMS branch named `name` (`createCmsBranch`; a name another branch has throws
- * a `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` without a revision, with
- * `nodeId` as its `node_id`. The
- * imported file itself is not stored (user decision 2026-12-15). If the `design.json` cannot be written, the branch is
- * deleted again, as without it the branch is no set and would stay behind unseen; the upload's error is thrown.
+ * a `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` with `nodeId` as its
+ * `node_id`.
+ *
+ * An HTML file is stored as the set's first revision, a `draft` (user decision 2026-12-16): `revisions/r0001-<hex>/`
+ * with its `revision.json`, and the file itself, unchanged, in its `pages/` (`importedPageName`), one upload per
+ * directory; then the `design.json` naming that revision as current (`12-design-studio-files.md` §4, steps 1 and 3;
+ * steps 2 and 4 guard against another writer, which a branch just created has not). A ZIP is not stored: its set has
+ * no revision.
+ *
+ * If an upload fails, the branch is deleted again, as without its `design.json` the branch is no set and would stay
+ * behind unseen; the upload's error is thrown. Files of the revision written before stay behind, unlisted.
  */
 export async function importTemplateSet(name: string, nodeId: number, templateImport: TemplateImport): Promise<TemplateSet> {
+    const isZip = /\.zip$/i.test(templateImport.fileName);
+    const pageName = isZip ? null : await importedPageName(templateImport.file);
     let branch: CmsBranch;
 
     try {
@@ -306,32 +418,41 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
 
     const branchId = String(branch.id);
     const createdAt = new Date();
+    const at = createdAt.toISOString();
+    const revision: DesignRevisionFile | null = pageName === null ? null : { id: `r0001-${crypto.randomUUID().slice(0, 4)}`, previous: null, by: IMPORT_WRITER, at };
     const design: DesignFile = {
         target_id: branchId,
         source_node_id: null,
         node_id: nodeId,
         base: null,
-        current_revision: null,
-        revisions: [],
+        current_revision: revision?.id ?? null,
+        revisions: revision ? [{ id: revision.id, previous: null, status: 'draft', by: IMPORT_WRITER, at }] : [],
         branch_id: branch.id,
         branch_name: branch.name,
         name,
         file_count: templateImport.templates.length,
-        import_type: /\.zip$/i.test(templateImport.fileName) ? 'zip' : 'html',
-        created_at: createdAt.toISOString(),
+        import_type: isZip ? 'zip' : 'html',
+        created_at: at,
     };
 
     try {
+        if (revision && pageName !== null) {
+            const revisionDir = `${designDir(branchId)}/revisions/${revision.id}`;
+
+            await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' })]);
+            await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${revisionDir}/pages`, [new File([templateImport.file], pageName, { type: 'text/html' })]);
+        }
+
         await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, designDir(branchId), [new File([JSON.stringify(design, null, 2)], 'design.json', { type: 'application/json' })]);
     } catch (error) {
         try {
             await deleteCmsBranch(branchId);
         } catch (deleteError) {
-            console.warn(`Design Studio: the CMS branch ${branchId} of the set "${name}" could not be deleted after its design.json failed.`, deleteError);
+            console.warn(`Design Studio: the CMS branch ${branchId} of the set "${name}" could not be deleted after an upload failed.`, deleteError);
         }
 
         throw error;
     }
 
-    return { id: branchId, name, status: 'draft', versionCount: 0, pageCount: 0, updatedAt: createdAt, nodeId };
+    return { id: branchId, name, status: 'draft', versionCount: revision ? 1 : 0, pageCount: revision ? 1 : 0, updatedAt: createdAt, nodeId };
 }

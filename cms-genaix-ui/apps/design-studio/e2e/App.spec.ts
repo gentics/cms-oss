@@ -28,4 +28,218 @@ test.describe('App', () => {
         await expect(cards.nth(0)).toHaveAccessibleName('messe-2027');
         await expect(cards.nth(0)).toContainText('Draft');
     });
+
+    // devCmsStub's stadtwerke-relaunch (branch 12) is at revision r0002-7f3a, written 2 hours before the dev server
+    // started.
+    test('opens a set from the overview, shows it below the Studio\'s topbar and leads back to all sets', async ({ page }) => {
+        await page.goto('/');
+        await page.getByRole('link', { name: 'stadtwerke-relaunch' }).click();
+
+        await expect(page).toHaveURL(/#\/sets\/12$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
+        await expect(page.getByText(/^Version 2 · /)).toBeVisible();
+
+        await page.getByRole('banner').getByRole('link', { name: 'Gentics Design Studio' }).click();
+
+        await expect(page.getByRole('heading', { level: 1, name: 'Template sets' })).toBeVisible();
+    });
+
+    // devCmsStub's stadtwerke-relaunch has the templates home (de, en), kontakt (de) and news (de).
+    test('shows the templates of a set: overview, one template, previous/next, Esc, desktop/mobile', async ({ page }) => {
+        await page.goto('/#/sets/12');
+
+        await expect(page.getByRole('tablist', { name: 'Templates' }).getByRole('tab')).toHaveText(['home', 'kontakt', 'news']);
+        await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(3);
+
+        await page.getByRole('button', { name: 'Open kontakt' }).click();
+        await expect(page.getByText('2/3')).toBeVisible();
+        await expect(page.getByRole('tab', { name: 'kontakt' })).toHaveAttribute('aria-selected', 'true');
+
+        await page.keyboard.press('ArrowRight');
+        await expect(page.getByText('3/3')).toBeVisible();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.getByText('1/3')).toBeVisible();
+
+        // The page runs in its sandbox: its HTML in the UI language, and its own script has filled in the year.
+        const home = page.frameLocator('iframe[title="Template home"]');
+
+        await expect(home.getByRole('heading', { level: 1, name: 'Energy for the region' })).toBeVisible();
+        await expect(home.locator('#year')).toHaveText(String(new Date().getFullYear()));
+
+        // With its files from the CMS (12 §6), as blob: URLs the frame made in its opaque origin: the hero image, the
+        // stylesheet, and the pattern the stylesheet refers to.
+        const hero = home.locator('img[src^="blob:"]');
+
+        await expect.poll(() => hero.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(800);
+        expect(await hero.evaluate(() => self.origin)).toBe('null');
+        await expect(home.locator('link[rel="stylesheet"]')).toHaveAttribute('href', /^blob:null\//);
+        await expect.poll(() => home.locator('footer').evaluate((footer) => getComputedStyle(footer).backgroundImage)).toMatch(/^url\("blob:null\//);
+
+        await page.getByRole('button', { name: 'Mobile' }).click();
+        await expect(page.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+        // The page 390 px wide, in its 6 px device frame (design.md §11); the stylesheet's rules stack its columns.
+        await expect.poll(async () => (await page.locator('iframe[title="Template home"]').boundingBox())?.width).toBe(390);
+        await expect.poll(() => home.locator('section').first().evaluate((section) => getComputedStyle(section).gridTemplateColumns.split(' ').length)).toBe(1);
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(3);
+        await expect(page.getByText('1/3')).toHaveCount(0);
+    });
+
+    test('shows the panel on the left, resizes and collapses it', async ({ page }) => {
+        await page.goto('/#/sets/12');
+
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+        const splitter = panel.getByRole('separator', { name: 'Resize the panel (drag or arrow keys)' });
+        const viewport = page.viewportSize()!;
+        const box = async () => (await panel.boundingBox())!;
+
+        await expect(panel.getByRole('region', { name: 'Tag types' })).toHaveText('No tag types yet.');
+        // On the left, 380 px wide; the canvas beside it.
+        await expect.poll(async () => (await box()).width).toBe(380);
+        expect((await box()).x).toBe(0);
+        expect((await page.getByRole('tablist', { name: 'Templates' }).boundingBox())!.x).toBeGreaterThanOrEqual(380);
+
+        // Dragged wider, at most up to 320 px before the window's edge.
+        const edge = (await splitter.boundingBox())!;
+        await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(500, edge.y + edge.height / 2, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => Math.round((await box()).width)).toBe(500);
+        await page.mouse.move(edge.x + 120, edge.y + edge.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(viewport.width - 10, edge.y + edge.height / 2, { steps: 4 });
+        await page.mouse.up();
+        await expect.poll(async () => Math.round((await box()).width)).toBe(viewport.width - 320);
+
+        // ← narrows it by 32 px; Home resets it.
+        await splitter.focus();
+        await page.keyboard.press('ArrowLeft');
+        await expect.poll(async () => Math.round((await box()).width)).toBe(viewport.width - 352);
+        await page.keyboard.press('Home');
+        await expect.poll(async () => Math.round((await box()).width)).toBe(380);
+
+        // The active tab collapses it to a column of the tabs' icons; one of them opens it on its tab.
+        await panel.getByRole('tab', { name: 'Tag types' }).click();
+        await expect.poll(async () => Math.round((await box()).width)).toBe(48);
+        await panel.getByRole('button', { name: 'Checks' }).click();
+        await expect(panel.getByRole('region', { name: 'Checks' })).toHaveText('No checks yet.');
+    });
+
+    // The name's link covers the whole card (TemplateCard.module.css, `.open::after`); delete stays its own button.
+    // 12 §6: the page runs with an opaque origin, so it cannot read the Studio, the CMS's cookies or storage, or call
+    // the CMS REST API with the designer's session. The dev stub sets no session cookie; a stand-in plays it here.
+    test('runs a template without the same origin: no access to the Studio, its storage or the CMS session', async ({ page, context, baseURL }) => {
+        await context.addCookies([{ name: 'cms_session_stand_in', value: 'secret', url: baseURL! }]);
+        const cookies: Record<string, string | undefined> = {};
+
+        page.on('request', async (request) => {
+            if (request.url().endsWith('/rest/user/me')) {
+                cookies[request.frame() === page.mainFrame() ? 'studio' : 'template'] = (await request.allHeaders()).cookie;
+            }
+        });
+
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const frameElement = page.locator('iframe[title="Template home"]');
+
+        await expect(frameElement).toHaveAttribute('sandbox', 'allow-scripts');
+        await expect(frameElement.contentFrame().getByRole('heading', { level: 1, name: 'Energy for the region' })).toBeVisible();
+
+        // In the page's own realm, after its document replaced the bootstrap.
+        const frame = await (await frameElement.elementHandle())!.contentFrame();
+        const probe = await frame!.evaluate(async () => {
+            const refused = (attempt: () => unknown) => {
+                try {
+                    attempt();
+
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            let restAnswer: string;
+
+            try {
+                const response = await fetch('/rest/user/me', { credentials: 'include' });
+
+                restAnswer = `read ${response.status}: ${await response.text()}`;
+            } catch {
+                restAnswer = 'refused';
+            }
+
+            return {
+                origin: self.origin,
+                studioDocument: refused(() => parent.document.title),
+                studioStorage: refused(() => parent.localStorage.length),
+                cookies: refused(() => document.cookie),
+                localStorage: refused(() => localStorage.length),
+                sessionStorage: refused(() => sessionStorage.length),
+                restAnswer,
+            };
+        });
+
+        expect(probe).toEqual({ origin: 'null', studioDocument: true, studioStorage: true, cookies: true, localStorage: true, sessionStorage: true, restAnswer: 'refused' });
+        // The Studio's own call carries the session cookie; the template's call to the same route does not.
+        expect(cookies.studio).toContain('cms_session_stand_in=secret');
+        expect(Object.keys(cookies)).toContain('template');
+        expect(cookies.template ?? '').not.toContain('cms_session_stand_in');
+    });
+
+    test('opens a set by a click anywhere on its card, but not by its delete button', async ({ page }) => {
+        await page.goto('/');
+
+        const card = page.getByRole('article', { name: 'stadtwerke-relaunch' });
+
+        await card.hover();
+        await card.getByRole('button', { name: 'Delete set “stadtwerke-relaunch”' }).click();
+        await expect(page.getByRole('dialog', { name: 'Delete template set' })).toBeVisible();
+        await expect(page).not.toHaveURL(/#\/sets\//);
+        await page.getByRole('button', { name: 'Cancel' }).click();
+
+        // The preview area, away from the name and the delete button.
+        await card.click({ position: { x: 40, y: 75 } });
+
+        await expect(page).toHaveURL(/#\/sets\/12$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
+    });
+});
+
+// The phone layout (≤ 640 px), as the mockup's "Responsive: phone".
+test.describe('App on a phone', () => {
+    test.use({ viewport: { width: 390, height: 780 } });
+
+    test('shows a set: the panel instead of the canvas, the templates at the phone\'s width', async ({ page }) => {
+        await page.goto('/#/sets/12');
+
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+
+        // As the Workspace's left column: the panel hidden at first; the set bar's panel button shows it at full width
+        // in the canvas's place, without the splitter, and hides it again.
+        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
+        await expect(panel).toBeHidden();
+        await page.getByRole('button', { name: 'Show the panel' }).click();
+        await expect(panel.getByRole('region', { name: 'Tag types' })).toBeVisible();
+        await expect(panel.getByRole('separator')).toHaveCount(0);
+        await expect(page.getByRole('tablist', { name: 'Templates' })).toBeHidden();
+        const main = (await page.getByRole('main').boundingBox())!;
+        await expect.poll(async () => (await panel.boundingBox())!.width).toBe(390);
+        expect((await panel.boundingBox())!.height).toBe(main.height);
+        await page.getByRole('button', { name: 'Hide the panel' }).click();
+        await expect(panel).toBeHidden();
+        await expect(page.getByRole('tablist', { name: 'Templates' })).toBeVisible();
+
+        // A template at Mobile fills the stage's width (390 px less 8 px padding on each side) ...
+        await page.getByRole('button', { name: 'Open kontakt' }).click();
+        await expect(page.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+        const frame = page.locator('iframe[title="Template kontakt"]');
+        await expect.poll(async () => Math.round((await frame.boundingBox())!.width)).toBe(374);
+
+        // ... and at Desktop it is laid out 1100 px wide, zoomed to the same width.
+        await page.getByRole('button', { name: 'Desktop' }).click();
+        await expect.poll(async () => Math.round((await frame.boundingBox())!.width)).toBe(374);
+        await expect(page.frameLocator('iframe[title="Template kontakt"]').getByRole('heading', { level: 1, name: 'Kontakt' })).toBeVisible();
+    });
 });

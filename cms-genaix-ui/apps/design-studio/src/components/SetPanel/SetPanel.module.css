@@ -1,0 +1,121 @@
+/* The panel of a set's working area (mockup `.bsheet`, docked left): 380 px wide, within the limits `SetPanel` clamps a
+   resized width to (mockup `clampWIn`); the width set by resizing comes inline, its border included as in the mockup.
+   `order` puts it before the canvas. On a phone it takes the canvas's place (see the end). */
+.panel {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  order: -1;
+  width: 380px;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: 4px 0 16px rgba(var(--shadow-tone-rgb), 0.08);
+  color: var(--fg-primary);
+  transition: width var(--duration-card) var(--easing);
+}
+
+/* Open: at least 260 px wide, and 320 px of the canvas beside it. */
+.panel[data-open='true'] {
+  min-width: 260px;
+  max-width: calc(100% - 320px);
+}
+
+/* Collapsed: a 48 px column of the tabs' icons. */
+.panel[data-open='false'] {
+  width: 48px;
+}
+
+/* While dragging the width follows the pointer at once. */
+.resizing {
+  transition: none;
+  user-select: none;
+}
+
+/* The splitter (`@shared/components/Splitter`) on the right edge, centred on the border, 9 px wide as the Workspace's
+   grid track gives it. */
+.edge {
+  position: absolute;
+  inset-block: 0;
+  right: -5px;
+  z-index: 3;
+  display: flex;
+  width: 9px;
+}
+
+.splitter {
+  flex: 1;
+}
+
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.panel[data-open='false'] .head {
+  border-bottom: 0;
+}
+
+/* Only the active tab shows its name; the others their icon (and the name as their tooltip). */
+.tabLabel[data-active='false'] {
+  display: none;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+}
+
+.empty {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Phone: in place of the canvas at full width and height, as the Workspace's left column; `SetPage` shows or hides
+   it. */
+@media (max-width: 640px) {
+  .panel,
+  .panel[data-open='true'] {
+    flex: 1;
+    order: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  .head {
+    padding: 0 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transition-duration: 0ms;
+  }
+}

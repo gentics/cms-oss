@@ -18,6 +18,7 @@ vi.mock('@/helper/templateImport/templateImport', async (importOriginal) => {
 });
 
 const nordlicht: TemplateImport = {
+    file: new File([''], 'nordlicht-release.zip'),
     fileName: 'nordlicht-release.zip',
     templates: ['index.html', 'news/detail.html'],
     shared: ['css/main.css', 'js/app.js', 'img/logo.svg'],
@@ -68,7 +69,7 @@ describe('NewTemplateSetDialog', () => {
         await openImport(user);
 
         expect(screen.getByRole('button', { name: 'Import & lock' })).toBeDisabled();
-        expect(screen.getByText('The file is only read in this browser – nothing is uploaded.')).toBeInTheDocument();
+        expect(screen.getByText('An HTML file is stored as the set\'s first version. A ZIP is only read in this browser – nothing of it is uploaded.')).toBeInTheDocument();
 
         await user.upload(screen.getByLabelText('Template file'), html);
 
@@ -79,7 +80,7 @@ describe('NewTemplateSetDialog', () => {
 
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
-        expect(onImport).toHaveBeenCalledWith('Startseite', { fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
+        expect(onImport).toHaveBeenCalledWith('Startseite', { file: html, fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
     });
 
     it('shows what a ZIP holds: templates, shared resources with their types, the rest, and the files left out', async () => {

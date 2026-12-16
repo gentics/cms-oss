@@ -50,7 +50,7 @@
             "drop": "HTML-Dateien oder ein ZIP ablegen",
             "dropHint": "oder klicken zum Auswählen",
             "file": "Template-Datei",
-            "local": "Die Datei wird nur in diesem Browser gelesen – nichts wird hochgeladen.",
+            "local": "Eine HTML-Datei wird als erste Version des Sets gespeichert. Ein ZIP wird nur in diesem Browser gelesen – davon wird nichts hochgeladen.",
             "analysing": "{{file}} · wird analysiert",
             "overview": "Import-Übersicht · {{file}}",
             "templates": "Gefundene Templates",
@@ -74,6 +74,44 @@
         },
         "nodes": {
             "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
+        },
+        "set": {
+            "back": "Zurück zu allen Template-Sets",
+            "version": "Version {{version}} · {{when}}",
+            "unsavedChanges": "Ungespeicherte Änderungen",
+            "loadFailed": "Das Template-Set konnte nicht geladen werden.",
+            "notFound": "Dieses Template-Set gibt es nicht.",
+            "showPanel": "Bereich einblenden",
+            "hidePanel": "Bereich ausblenden"
+        },
+        "canvas": {
+            "templates": "Templates",
+            "allTemplates": "Alle Templates",
+            "allTemplatesTitle": "Alle Templates (Esc)",
+            "previous": "Vorheriges Template (←)",
+            "next": "Nächstes Template (→)",
+            "open": "{{name}} öffnen",
+            "openShort": "Öffnen",
+            "desktop": "Desktop",
+            "mobile": "Mobil",
+            "frameTitle": "Template {{name}}",
+            "empty": "Diese Version hat noch keine Templates.",
+            "loadFailed": "Die Templates konnten nicht geladen werden."
+        },
+        "panel": {
+            "label": "Bereich",
+            "tabs": {
+                "tagTypes": "Tagtypen",
+                "checks": "Prüfungen",
+                "publishing": "Publizieren"
+            },
+            "empty": {
+                "tagTypes": "Noch keine Tagtypen.",
+                "checks": "Noch keine Prüfungen.",
+                "publishing": "Noch nichts zu publizieren."
+            },
+            "toggle": "Bereich auf- / zuklappen",
+            "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
         }
     }
 }

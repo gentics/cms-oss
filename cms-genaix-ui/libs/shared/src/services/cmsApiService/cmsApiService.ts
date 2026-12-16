@@ -758,6 +758,21 @@ export async function loadCmsPackageFile(packageName: string, storage: CmsPackag
 }
 
 /**
+ * The file `path` in the package's storage `storage` as it is, for files that are no text (images, fonts):
+ * `GET …/{storage}/{path}`. The Blob has the type the CMS answers with.
+ */
+export async function loadCmsPackageFileBlob(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<Blob> {
+    const url = packageFileUrl(packageName, storage, path);
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: '*/*' }, signal });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+
+    return response.blob();
+}
+
+/**
  * Creates or replaces the files `files` in the directory `directory` of the package's storage `storage`, each
  * under its own name (`File.name`, no path): one multipart `POST` to `…/{storage}/{directory}/` (`''` is the
  * storage's root, the trailing slash alone), one part per file. The CMS creates the directory if need be, and

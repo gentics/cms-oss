@@ -7,6 +7,18 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--corner-2xl);
   background: var(--bg-surface);
+  transition: border-color var(--duration-state) var(--easing);
+}
+
+/* The whole card opens the set (mockup `.gcard:hover`): its border shows the pointer, and the keyboard focus on the
+   name's link, whose area covers the card (`.open::after`). */
+.card:hover,
+.card:has(.open:focus-visible) {
+  border-color: var(--interactive);
+}
+
+.card:has(.open:focus-visible) {
+  box-shadow: inset 0 0 0 1px var(--interactive);
 }
 
 /* The preview area: no rendering of the set's pages yet, a neutral stage of the same height. */
@@ -34,6 +46,23 @@
   font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The name is the link that opens the set, in the name's colour; its area covers the whole card, so a click anywhere
+   on it opens the set. The card's border shows the focus instead of an outline. */
+.open {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
 }
 
 .meta {
@@ -79,9 +108,11 @@
   text-overflow: ellipsis;
 }
 
-/* Delete: top right on the preview, shown with the pointer on the card or the keyboard on the button. */
+/* Delete: top right on the preview, shown with the pointer on the card or the keyboard on the button;
+   above the link's area, so it stays its own button. */
 .delete {
   position: absolute;
+  z-index: 1;
   top: 8px;
   right: 8px;
   border-radius: var(--corner-md);

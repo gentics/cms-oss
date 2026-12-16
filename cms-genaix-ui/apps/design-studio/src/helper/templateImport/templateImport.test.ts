@@ -24,6 +24,7 @@ describe('readTemplateImport', () => {
         const file = zipWith('index.html', 'news/detail.HTM', 'css/main.css', 'js/app.mjs', 'img/logo.svg', 'fonts/a.woff2', 'README.md', 'data.json');
 
         expect(await readTemplateImport(file)).toEqual({
+            file,
             fileName: 'nordlicht-release.zip',
             templates: ['index.html', 'news/detail.HTM'],
             shared: ['css/main.css', 'js/app.mjs', 'img/logo.svg', 'fonts/a.woff2'],
@@ -45,8 +46,10 @@ describe('readTemplateImport', () => {
     });
 
     it('takes one HTML file as one template, without reading it as a ZIP', async () => {
-        expect(await readTemplateImport(new File(['<html></html>'], 'Start.HTM'))).toEqual({
-            fileName: 'Start.HTM', templates: ['Start.HTM'], shared: [], unassignable: [], unsupported: 0,
+        const file = new File(['<html></html>'], 'Start.HTM');
+
+        expect(await readTemplateImport(file)).toEqual({
+            file, fileName: 'Start.HTM', templates: ['Start.HTM'], shared: [], unassignable: [], unsupported: 0,
         });
         expect(listZipEntries).not.toHaveBeenCalled();
     });

@@ -1,0 +1,66 @@
+/* A set's working area: the height below the Studio's topbar (`StudioLayout`); the set's bar, below it the canvas
+   over the rest of the height. */
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+}
+
+/* Below the top bar: the panel (`SetPanel`) and the canvas side by side. */
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Phone: one of them at a time, as the Workspace's left column (WorkspaceLayout.module.css): the canvas, or the panel
+   at full width once the top bar's panel button shows it. */
+@media (max-width: 640px) {
+  .body[data-panel='hidden'] > aside {
+    display: none;
+  }
+
+  .body[data-panel='shown'] > .canvas {
+    display: none;
+  }
+}
+
+/* The canvas (`TemplateCanvas`) takes what the panel leaves. */
+.canvas {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* A set that does not exist: a notice in the middle of the canvas. */
+.notFound {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+}
+
+.notFoundText {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.back {
+  color: var(--interactive);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import i18n from '@shared/i18n';
 import { HttpError } from '@shared/services/httpService/httpService';
 
-import { deleteTemplateSet, fetchTemplateSets, importTemplateSet, TemplateSetNameTakenError } from './templateSetService';
+import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, templateFile, TemplateSetNameTakenError } from './templateSetService';
 
 function design(targetId: string, status: string, at: string, revisionCount = 1) {
     const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status: 'verified', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
@@ -139,6 +140,17 @@ function deleted(fetchMock: ReturnType<typeof stubCms>): string[] {
     return fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
 }
 
+// The files uploaded, in order: each one's path in the storage, its type and its text.
+async function uploads(fetchMock: ReturnType<typeof stubCms>): Promise<{ path: string; type: string; text: string }[]> {
+    const posted = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith(`${ROOT}/`) && init?.method === 'POST');
+
+    return Promise.all(posted.flatMap(([url, init]) => {
+        const directory = String(url).slice(ROOT.length + 1, -1).split('/').map(decodeURIComponent).join('/');
+
+        return ((init?.body as FormData).getAll('file') as File[]).map(async (file) => ({ path: `${directory}/${file.name}`, type: file.type, text: await file.text() }));
+    }));
+}
+
 describe('fetchTemplateSets', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -264,6 +276,139 @@ describe('fetchTemplateSets', () => {
     });
 });
 
+describe('fetchTemplateSet', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('reads one set from its branch directory\'s design.json, with its current revision and the version of it', async () => {
+        const fetchMock = stubCms({
+            ...set('12', { ...design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z'), current_revision: 'r0012-7f3a', revisions: [{ id: 'r0012-7f3a', status: 'verified', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }, ['home.de.html']),
+        });
+        const controller = new AbortController();
+
+        expect(await fetchTemplateSet('12', controller.signal)).toEqual(
+            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41, currentRevision: 'r0012-7f3a', revision: 12 },
+        );
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/design.json`, expect.objectContaining({ signal: controller.signal }));
+    });
+
+    it('has no revision for a set without one, nor a version for a revision id without a sequence number', async () => {
+        stubCms({
+            'branches/21/design/design.json': { target_id: '21', node_id: 41, current_revision: null, revisions: [], name: 'Nordlicht', created_at: '2026-12-16T09:00:00Z' },
+            ...set('22', { ...design('odd', 'draft', '2026-12-14T10:12:00Z'), current_revision: 'first', revisions: [{ id: 'first', status: 'draft', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }),
+        });
+
+        expect(await fetchTemplateSet('21')).toMatchObject({ id: '21', currentRevision: null, revision: null });
+        expect(await fetchTemplateSet('22')).toMatchObject({ id: '22', currentRevision: 'first', revision: null });
+    });
+
+    it('resolves null for a branch directory without a design.json, or one it cannot read', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        stubCms({ 'branches/13/design/design.json': '{ target_id: ' });
+
+        expect(await fetchTemplateSet('12')).toBeNull();
+        expect(await fetchTemplateSet('13')).toBeNull();
+    });
+
+    it('throws every other failure', async () => {
+        stubCms({ 'branches/12/design/design.json': 403 });
+
+        await expect(fetchTemplateSet('12')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+    });
+});
+
+describe('fetchSetTemplates', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const pages = 'branches/12/design/revisions/r0002-7f3a/pages';
+    const file = (name: string, directory = false) => ({ path: `${pages}/${name}`, name, directory, size: 1, lastModified: 0 });
+
+    /** A CMS whose listing of the revision's pages answers `items`, or `status`. */
+    function stubListing(items: object[], status = 200) {
+        const fetchMock = vi.fn<typeof fetch>(async () => (status === 200 ? Response.json({ items }) : Response.json({}, { status })));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    it('lists the page files of the revision as templates by page key, sorted by key, with their file per language', async () => {
+        const fetchMock = stubListing([file('news.de.html'), file('home.en.html'), file('home.de.html'), file('kontakt.de.html')]);
+        const controller = new AbortController();
+
+        expect(await fetchSetTemplates('12', 'r0002-7f3a', controller.signal)).toEqual([
+            { key: 'home', files: { en: `${pages}/home.en.html`, de: `${pages}/home.de.html` } },
+            { key: 'kontakt', files: { de: `${pages}/kontakt.de.html` } },
+            { key: 'news', files: { de: `${pages}/news.de.html` } },
+        ]);
+        expect(fetchMock).toHaveBeenCalledWith(
+            `${ROOT}?path=branches%2F12%2Fdesign%2Frevisions%2Fr0002-7f3a%2Fpages`,
+            expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }),
+        );
+    });
+
+    it('ignores directories and files that are no page file of a language', async () => {
+        stubListing([file('assets', true), file('home.html'), file('notes.txt'), file('home.de.html')]);
+
+        expect((await fetchSetTemplates('12', 'r0002-7f3a')).map(({ key }) => key)).toEqual(['home']);
+    });
+
+    it('has none for a revision without pages', async () => {
+        stubListing([], 404);
+
+        expect(await fetchSetTemplates('12', 'r0002-7f3a')).toEqual([]);
+    });
+});
+
+describe('templateFile', () => {
+    const template = { key: 'home', files: { en: 'pages/home.en.html', de: 'pages/home.de.html', fr: 'pages/home.fr.html' } };
+
+    it('takes the file in the language asked for', () => {
+        expect(templateFile(template, 'en')).toBe('pages/home.en.html');
+    });
+
+    it('takes the first language alphabetically without one in that language', () => {
+        expect(templateFile(template, 'it')).toBe('pages/home.de.html');
+    });
+});
+
+describe('fetchTemplatePage', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('reads the page file from files-private of the package design-studio', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response('<h1>Home</h1>'));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        expect(await fetchTemplatePage('branches/12/design/revisions/r0002-7f3a/pages/home.de.html')).toBe('<h1>Home</h1>');
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/pages/home.de.html`, expect.anything());
+    });
+});
+
+describe('fetchTemplateFile', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('reads any design file from files-private of the package design-studio as it is', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response('body{}', { headers: { 'Content-Type': 'text/css' } }));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        const blob = await fetchTemplateFile('branches/12/design/revisions/r0002-7f3a/assets/site.css');
+
+        expect(blob.type).toBe('text/css');
+        expect(await blob.text()).toBe('body{}');
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/assets/site.css`, expect.anything());
+    });
+});
+
 describe('deleteTemplateSet', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -312,8 +457,9 @@ describe('deleteTemplateSet', () => {
 });
 
 describe('importTemplateSet', () => {
-    const zipImport = { fileName: 'nordlicht-release.zip', templates: ['index.html', 'news/detail.html'], shared: ['css/main.css'], unassignable: ['README.md'], unsupported: 1 };
-    const htmlImport = { fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 };
+    const zipImport = { file: new File([''], 'nordlicht-release.zip'), fileName: 'nordlicht-release.zip', templates: ['index.html', 'news/detail.html'], shared: ['css/main.css'], unassignable: ['README.md'], unsupported: 1 };
+    const page = '<!DOCTYPE html><html lang="de-AT"><head><title>Grüße</title></head><body>Start</body></html>';
+    const htmlImport = { file: new File([page], 'Startseite.html', { type: 'text/html' }), fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 };
 
     afterEach(() => {
         vi.useRealTimers();
@@ -357,10 +503,71 @@ describe('importTemplateSet', () => {
 
         await importTemplateSet('Startseite', 41, htmlImport);
 
-        const upload = (fetchMock.mock.calls[1]![1]?.body as FormData).get('file') as File;
+        // After the revision's two uploads.
+        const upload = (fetchMock.mock.calls[3]![1]?.body as FormData).get('file') as File;
 
         expect(JSON.parse(await upload.text())).toMatchObject({ file_count: 1, import_type: 'html' });
-        expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21', name: 'Startseite', status: 'draft', pageCount: 0 })]);
+        expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21', name: 'Startseite', status: 'draft', pageCount: 1 })]);
+    });
+
+    it('stores an HTML file, unchanged, as the first revision, a draft, in the language of its <html lang>, and names it in the design.json written last', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T15:00:00Z') });
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const fetchMock = stubCms({});
+
+        expect(await importTemplateSet('Startseite', 41, htmlImport)).toEqual({
+            id: '21', name: 'Startseite', status: 'draft', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-16T15:00:00Z'), nodeId: 41,
+        });
+
+        const [revisionFile, pageFile, designFile] = await uploads(fetchMock);
+
+        expect([revisionFile?.path, pageFile?.path, designFile?.path]).toEqual([
+            'branches/21/design/revisions/r0001-3c9e/revision.json',
+            'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html',
+            'branches/21/design/design.json',
+        ]);
+        expect(JSON.parse(revisionFile!.text)).toEqual({ id: 'r0001-3c9e', previous: null, by: 'design-studio', at: '2026-12-16T15:00:00.000Z' });
+        expect(pageFile).toMatchObject({ type: 'text/html', text: page });
+        expect(JSON.parse(designFile!.text)).toMatchObject({
+            current_revision: 'r0001-3c9e',
+            revisions: [{ id: 'r0001-3c9e', previous: null, status: 'draft', by: 'design-studio', at: '2026-12-16T15:00:00.000Z' }],
+            created_at: '2026-12-16T15:00:00.000Z',
+        });
+    });
+
+    it('names the page file after the file, its dots as dashes and .htm as .html, in the UI language without an <html lang>', async () => {
+        const language = i18n.language;
+        const fetchMock = stubCms({});
+
+        await i18n.changeLanguage('en');
+
+        try {
+            const file = new File(['<html><body>Start</body></html>'], 'simple-modern-page 1.v2.htm');
+
+            await importTemplateSet('Simple', 41, { ...htmlImport, file, fileName: file.name, templates: [file.name] });
+        } finally {
+            await i18n.changeLanguage(language);
+        }
+
+        expect((await uploads(fetchMock))[1]?.path).toMatch(/\/pages\/simple-modern-page 1-v2\.en\.html$/);
+    });
+
+    it('opens the imported set on its revision, with the page as its template', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        stubCms({});
+
+        await importTemplateSet('Startseite', 41, htmlImport);
+
+        expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', revision: 1, versionCount: 1, pageCount: 1 });
+        expect(await fetchSetTemplates('21', 'r0001-3c9e')).toEqual([{ key: 'Startseite', files: { de: 'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html' } }]);
+    });
+
+    it('deletes the branch again when the revision cannot be written, and writes no design.json', async () => {
+        const fetchMock = stubCms({}, { uploadStatus: 403 });
+
+        await expect(importTemplateSet('Startseite', 41, htmlImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+        expect(deleted(fetchMock)).toEqual(['/rest/branch/21']);
+        expect((await uploads(fetchMock)).map((upload) => upload.path)).toEqual([expect.stringMatching(/\/revision\.json$/)]);
     });
 
     it('throws a TemplateSetNameTakenError when another branch has the name, and writes nothing', async () => {

@@ -1,0 +1,225 @@
+/* The canvas of a set: the template tabs, below them the stage over the rest of the height. */
+.canvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* The tabs of the templates (mockup `.pv-bar`), scrolling sideways when they do not fit. */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 38px;
+  padding: 0 6px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  white-space: nowrap;
+}
+
+/* The preview stage (mockup `.stage`, design.md §11), with room on top for what floats on it. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 60px 24px 24px;
+  overflow: auto;
+  background: var(--bg-preview-stage);
+  color: var(--fg-primary);
+
+  /* One template: the sheet fills the stage, with room for the arrows at its sides (mockup `.focusnav`). */
+  &[data-view='template'] {
+    display: flex;
+    justify-content: center;
+    padding: 60px 52px 24px;
+    overflow: hidden;
+  }
+}
+
+.empty {
+  margin: 0;
+  padding: 26px 12px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* The overview of all templates (mockup `.vgrid`, `.vcol`). */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardName {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* The thumbnail glows with the pointer on its card (mockup `.vframe:hover`). */
+.thumb {
+  border-radius: var(--corner-xl);
+  transition: box-shadow var(--duration-state) var(--easing);
+}
+
+.card:hover .thumb {
+  box-shadow: 0 0 0 2px rgba(var(--interactive-rgb), 0.55);
+}
+
+/* Floating on the stage (mockup `.cv-nav`, `.pv-float`): "All templates" top left, the template in the middle, the
+   arrows at the sides, the widths top right. */
+.back,
+.current,
+.arrow,
+.widths {
+  position: absolute;
+  z-index: 1;
+  border-radius: var(--corner-xl);
+  box-shadow: var(--elevation-float);
+}
+
+.back {
+  top: 12px;
+  left: 12px;
+  display: flex;
+}
+
+.current {
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.currentIcon {
+  color: var(--interactive);
+}
+
+.position {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrow {
+  top: 50%;
+  display: flex;
+  margin-top: -16px;
+}
+
+.previous {
+  left: 12px;
+}
+
+.next {
+  right: 12px;
+}
+
+.widths {
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+}
+
+/* Phones (mockup ≤ 640 px): one column; the arrows go top right, the widths bottom right. */
+@media (max-width: 640px) {
+  /* The template bar (mockup `.pv-bar`): no scrollbar. */
+  .bar {
+    padding: 0 8px;
+    scrollbar-width: none;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The overview: Desktop/Mobile floats at the bottom, so no room on top. */
+  .stage {
+    padding: 12px;
+
+    &[data-view='template'] {
+      padding: 56px 8px 8px;
+    }
+  }
+
+  .arrow {
+    top: 8px;
+    margin-top: 0;
+  }
+
+  .previous {
+    right: 48px;
+    left: auto;
+  }
+
+  .next {
+    right: 8px;
+  }
+
+  .back {
+    top: 8px;
+    left: 8px;
+  }
+
+  /* "All templates" is only its icon. */
+  .backLabel {
+    display: none;
+  }
+
+  .current {
+    top: 8px;
+  }
+
+  .widths {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+  }
+}

@@ -112,5 +112,8 @@
         "showLeftColumn": "Show the left column",
         "hideRightColumn": "Hide the right column",
         "showRightColumn": "Show the right column"
+    },
+    "splitter": {
+        "resizeHint": "Drag · double-click resets"
     }
 }

@@ -2,6 +2,8 @@ import { listZipEntries } from '@/helper/zipEntries/zipEntries';
 
 /** What a chosen file holds for a template set import, read in the browser only (Design Studio mockup, `stepImport`). */
 export interface TemplateImport {
+    /** The chosen file itself: an HTML file is stored as the new set's first revision (`importTemplateSet`). */
+    file: File;
     fileName: string;
     /** The HTML files, the templates of the set. At least one. */
     templates: string[];
@@ -46,7 +48,7 @@ const IGNORED = /(^|\/)(__MACOSX\/|\.)/;
  */
 export async function readTemplateImport(file: File): Promise<TemplateImport> {
     if (HTML.test(file.name)) {
-        return { fileName: file.name, templates: [file.name], shared: [], unassignable: [], unsupported: 0 };
+        return { file, fileName: file.name, templates: [file.name], shared: [], unassignable: [], unsupported: 0 };
     }
 
     if (!/\.zip$/i.test(file.name)) {
@@ -70,6 +72,7 @@ export async function readTemplateImport(file: File): Promise<TemplateImport> {
     }
 
     return {
+        file,
         fileName: file.name,
         templates,
         shared: supported.filter((name) => SHARED.test(name)),

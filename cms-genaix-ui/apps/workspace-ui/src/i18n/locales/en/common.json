@@ -126,8 +126,7 @@
     },
     "workspace": {
         "resizeLeft": "Width of the left column",
-        "resizeRight": "Width of the right column",
-        "resizeHint": "Drag · double-click resets"
+        "resizeRight": "Width of the right column"
     },
     "dashboard": {
         "greeting": {

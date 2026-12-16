@@ -1,35 +1,68 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { I18nService } from '@gentics/cms-components';
+import { FormCondition, FormElement, FormSchema } from '@gentics/cms-models';
 import {
-    FormCondition,
-    FormConditionSourceControl,
-    FormConditionSourceSchema,
-    FormConditionSourceSetting,
-    FormElement,
-    FormElementConfiguration,
-    FormSchema,
-    FormSelectOption,
-} from '@gentics/cms-models';
-import { BaseFormElementComponent } from '@gentics/ui-core';
+    BaseFormElementComponent,
+    ChipCondition,
+    ChipSource,
+    ConditionChipValue,
+    createConditionChipValue,
+} from '@gentics/ui-core';
 
-type SourceType
-    = | keyof FormConditionSourceSetting
-      | keyof FormConditionSourceSchema
-      | keyof FormConditionSourceControl
-      ;
+/** The condition types which can currently be edited with this input. */
+const CONDITION_EQUALS = 'equals';
+const CONDITION_VISIBLE = 'visible';
 
-const SOURCE_TYPES: SourceType[] = [
-    /*
-     * These setting as source don't actually make sense here, as these are for setting-conditions,
-     * and not for element conditions. They just use the same condition source format.
-     */
-    // 'schema',
-    // 'setting',
-    'control',
-];
-const SOURCE_TYPE_OPTIONS: { value: SourceType; translationKey: string }[] = SOURCE_TYPES.map((type) => ({
-    value: type,
-    translationKey: `form_grid.condition_source_type_${type}`,
-}));
+/**
+ * Maps a stored element condition to the chip value.
+ * @returns `null` if there's no condition, and `undefined` if the condition can't be displayed
+ * by the chip (logic conditions, other comparison types, or non-control sources).
+ */
+export function conditionToChipValue(condition: FormCondition | null | undefined): ConditionChipValue | null | undefined {
+    if (condition == null) {
+        return null;
+    }
+
+    const control = (condition as any).source?.control;
+    if (typeof control !== 'string') {
+        return undefined;
+    }
+
+    if (CONDITION_EQUALS in condition) {
+        return {
+            source: control,
+            condition: CONDITION_EQUALS,
+            value: condition.equals == null ? '' : `${condition.equals}`,
+        };
+    }
+
+    if (CONDITION_VISIBLE in condition) {
+        return {
+            source: control,
+            condition: CONDITION_VISIBLE,
+            value: condition.visible !== false,
+        };
+    }
+
+    return undefined;
+}
+
+/**
+ * Maps the chip value back to an element condition.
+ */
+export function chipValueToCondition(value: ConditionChipValue | null | undefined): FormCondition | null {
+    if (value == null) {
+        return null;
+    }
+
+    const source = { control: value.source };
+    if (value.condition === CONDITION_VISIBLE) {
+        return { source, visible: value.value !== false };
+    }
+
+    return { source, equals: (value.value as string) ?? '' };
+}
 
 @Component({
     selector: 'gtx-form-condition-input',
@@ -40,82 +73,76 @@ const SOURCE_TYPE_OPTIONS: { value: SourceType; translationKey: string }[] = SOU
 })
 export class FormConditionInputComponent extends BaseFormElementComponent<FormCondition> {
 
-    public readonly SOURCE_TYPE_OPTIONS = SOURCE_TYPE_OPTIONS;
+    private readonly i18n = inject(I18nService);
 
     public readonly schema = input.required<FormSchema>();
     public readonly element = input.required<FormElement>();
-    public readonly elementConfig = input.required<FormElementConfiguration>();
     public readonly elementMap = input.required<Record<string, FormElement>>();
 
-    public readonly schemaOptions = computed<FormSelectOption[]>(() => {
+    /** Only used to re-compute the translated labels whenever the language changes. */
+    private readonly language = toSignal(this.i18n.onLanguageChange(), {
+        initialValue: this.i18n.getCurrentLanguage(),
+    });
+
+    /** All other controls of the form, which the condition may refer to. */
+    public readonly sources = computed<ChipSource[]>(() => {
+        this.language();
         const elementMap = this.elementMap();
+        const ownId = this.element()?.id;
 
-        return Object.keys(this.schema()?.properties || {}).map((key) => {
-            // Can't have itself as a option
-            if (key === this.element().id) {
-                return null;
-            }
-
-            const uiEl = elementMap[key];
-            if (!uiEl) {
-                return null;
-            }
-
-            return {
-                value: key,
-                labelI18n: uiEl.label,
-            };
-        }).filter((option) => option != null);
+        return Object.keys(this.schema()?.properties || {})
+            // Can't have itself as an option
+            .filter((key) => key !== ownId && elementMap[key] != null)
+            .map((key) => ({
+                id: key,
+                label: this.i18n.fromObject(elementMap[key].label) || key,
+            }));
     });
 
-    public readonly settingOptions = computed<FormSelectOption[]>(() => {
-        return (this.elementConfig().settings || []).map((setting) => {
-            return {
-                value: setting.id,
-                labelI18n: setting.labelI18n,
-            };
-        });
+    public readonly conditions = computed<ChipCondition[]>(() => {
+        this.language();
+
+        return [
+            {
+                id: CONDITION_EQUALS,
+                label: this.i18n.instant('form_grid.condition_type_equals'),
+                valueType: 'string',
+            },
+            {
+                id: CONDITION_VISIBLE,
+                label: this.i18n.instant('form_grid.condition_type_visible'),
+                valueType: 'boolean',
+            },
+        ];
     });
 
-    public readonly sourceType = signal<SourceType | null>(null);
-    public readonly hasSource = computed(() => {
-        return this.sourceType() != null;
-    });
+    public readonly chipValue = signal<ConditionChipValue | null>(null);
+
+    /** If the current condition can't be displayed/edited by the chip. */
+    public readonly unsupported = signal(false);
 
     protected override onValueChange(): void {
-        if (SOURCE_TYPES.length === 1) {
-            // If we only have one type available, then we simply select that one
-            this.sourceType.set(SOURCE_TYPES[0]);
-        } else if (this.value == null || (this.value as any).source == null) {
-            this.sourceType.set(null);
-        } else {
-            this.sourceType.set(Object.keys((this.value as any).source)
-                .find((key) => SOURCE_TYPES.includes(key as any)) as any ?? null);
-        }
+        const mapped = conditionToChipValue(this.value);
+        this.unsupported.set(mapped === undefined);
+        this.chipValue.set(mapped ?? null);
     }
 
-    public updateSourceType(type: string | number | (string | number)[]): void {
-        this.sourceType.set(type as any);
-    }
-
-    public updateSourceTarget(value: null | string | number | (string | number)[]): void {
-        if (value == null) {
-            this.triggerChange(null);
+    /** Creates a new condition for the selected source, with the first condition type. */
+    public addCondition(sourceId: string | null): void {
+        const condition = this.conditions()[0];
+        if (this.disabled || sourceId == null || condition == null) {
             return;
         }
-
-        this.triggerChange({
-            ...this.value,
-            source: {
-                [this.sourceType() as any]: value as string,
-            },
-        } as any);
+        this.triggerTouch();
+        this.triggerChange(chipValueToCondition(createConditionChipValue(sourceId, condition)));
     }
 
-    public updateCompareValue(value: string | number): void {
-        this.triggerChange({
-            ...this.value,
-            equals: value,
-        } as any);
+    public updateChip(value: ConditionChipValue | null): void {
+        this.triggerChange(chipValueToCondition(value));
+    }
+
+    public clearCondition(): void {
+        this.triggerTouch();
+        this.triggerChange(null);
     }
 }

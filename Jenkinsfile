@@ -13,6 +13,7 @@ final def helmRepositoryTest   = 'https://repo.gentics.com/repository/helm-snaps
 def branchName                 = null
 def version                    = null
 def helmVersion                = null
+def pomVersion                 = null
 def releaseVersion             = ""
 def tagName                    = null
 def dockerImageTag             = null
@@ -143,6 +144,9 @@ spec:
 			}
             steps {
                 script {
+                    // Remember the version from the POM, before it is possibly overwritten (e.g. by forceVersion)
+                    pomVersion = MavenHelper.getVersion()
+
                     // Get the version from the parameter
                     version = params.forceVersion
 
@@ -193,6 +197,23 @@ spec:
 
                         // Build everything
                         sh "npm run many -- --target=build --configuration=ci --output-style=static"
+
+                        // Pack cms-models, so that it is attached as Maven artifact (classifier "cms-models")
+                        // and can be used by snapshot builds of other projects (e.g. formgen in cms)
+                        dir(path: 'dist/libs/cms-models') {
+                            if (!params.runReleaseBuild) {
+                                def baseVersion = pomVersion?.replaceFirst(/-SNAPSHOT$/, '')
+                                if (baseVersion ==~ /\d+\.\d+\.\d+/) {
+                                    def timestamp = sh(script: "date -u +%Y%m%d%H%M%S", returnStdout: true).trim()
+                                    sh "npm pkg set version=${baseVersion}-SNAPSHOT.${timestamp}"
+                                } else {
+                                    echo "Not setting a snapshot version for cms-models, POM version ${pomVersion} is not of the form X.Y.Z-SNAPSHOT"
+                                }
+                            }
+                            sh "rm -f ../../cms-models.tgz"
+                            def tarball = sh(script: "npm pack --pack-destination ../.. | tail -n 1", returnStdout: true).trim()
+                            sh "mv ../../${tarball} ../../cms-models.tgz"
+                        }
 
                         // Run the tests
                         if (params.runTests) {

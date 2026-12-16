@@ -31,6 +31,7 @@ import {
     ElementContainerMoveEvent,
     ElementMoveData,
     ElementSelectionEvent,
+    ElementValidationState,
     FormGridEditMode,
     UNIQUE_ID_GLUE,
 } from '../../models';
@@ -38,6 +39,8 @@ import { blockDragForElement } from '../../utils/dragging';
 
 interface DisplayItem {
     id: string;
+    /** The unique ID of the element (with the context/aggregate prefix), as used in the element and validation maps. */
+    uniqueId: string;
     trackId: string;
     label: I18nString;
     element: FormElement;
@@ -101,6 +104,8 @@ export class FormGridElementsContainerComponent {
     public readonly elementMap = input.required<Record<string, FormElement>>();
     /** All schema properties */
     public readonly schemaPropertiesMap = input.required<FormSchemaProperties>();
+    /** Validation state of all elements, keyed by the unique element ID */
+    public readonly elementValidations = input<Record<string, ElementValidationState>>({});
 
     /** HTML element which indicates the resizing. */
     public readonly gridSurface = input.required<HTMLElement>();
@@ -639,6 +644,7 @@ export class FormGridElementsContainerComponent {
 
             const unknownItem = (isControl: boolean, unknownType: string | null): DisplayItem => ({
                 id: el.id,
+                uniqueId: uniqueElId,
                 trackId,
                 label: el.label,
                 element: el,
@@ -666,6 +672,7 @@ export class FormGridElementsContainerComponent {
 
                 return {
                     id: el.id,
+                    uniqueId: uniqueElId,
                     trackId,
                     label: itemConfig.labelI18n,
                     element: el,
@@ -699,6 +706,7 @@ export class FormGridElementsContainerComponent {
 
                 return {
                     id: el.id,
+                    uniqueId: uniqueElId,
                     trackId,
                     label: itemConfig.labelI18n,
                     element: el,

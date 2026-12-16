@@ -327,6 +327,13 @@
     }
 }
 
-.element-tabs.missing-translations::ng-deep .tab-links .tab-link[data-id="translations"] icon {
-    color: $gtx-color-warning;
+// Validation icons of the edit-tabs
+@each $tab in (definition, settings, translations) {
+    .element-tabs.tab-validation-#{$tab}-alert::ng-deep .tab-links .tab-link[data-id="#{$tab}"] icon {
+        color: $gtx-color-alert;
+    }
+
+    .element-tabs.tab-validation-#{$tab}-warning::ng-deep .tab-links .tab-link[data-id="#{$tab}"] icon {
+        color: $gtx-color-warning;
+    }
 }

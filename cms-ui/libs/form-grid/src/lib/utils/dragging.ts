@@ -1,5 +1,6 @@
 import { FormElement } from '@gentics/cms-models';
 import { ElementMoveData, FormGridEditMode, UNIQUE_ID_GLUE } from '../models';
+import { hasNestedAggregate } from './validation';
 
 /**
  * Helper function which checks if a move is allowed for a certain container.
@@ -40,6 +41,22 @@ export function blockDragForElement(
         const isControl = controlTypeNames.has(moveData.elementType);
         if (isControl && moveData.contextId !== containerContextId) {
             return true;
+        }
+    }
+
+    // Aggregates may not be placed within another aggregate (directly or within a container of it)
+    if (containerContextId !== rootId) {
+        if (moveData.inserting) {
+            if (moveData.aggregate) {
+                return true;
+            }
+        } else {
+            const moveElId = moveData.contextId == null || moveData.contextId === rootId
+                ? moveData.elementId
+                : `${moveData.contextId}${UNIQUE_ID_GLUE}${moveData.elementId}`;
+            if (hasNestedAggregate(elMap[moveElId], true)) {
+                return true;
+            }
         }
     }
 

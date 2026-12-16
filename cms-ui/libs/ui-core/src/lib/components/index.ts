@@ -9,6 +9,7 @@ export * from './breadcrumbs/breadcrumbs.component';
 export * from './button/button.component';
 export * from './calendar/calendar.component';
 export * from './checkbox/checkbox.component';
+export * from './condition-chip/condition-chip.component';
 export * from './contents-list-item/contents-list-item.component';
 export * from './date-time-picker-controls/date-time-picker-controls.component';
 export * from './date-time-picker-modal/date-time-picker-modal.component';

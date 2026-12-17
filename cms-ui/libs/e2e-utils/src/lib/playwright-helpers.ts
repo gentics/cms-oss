@@ -146,7 +146,7 @@ export function waitForResponseFrom(
         .catch((err) => {
             // The actual class isn't publicly available, which is why we have to do this hacky workaround.
             if (err instanceof Error && (err.constructor.name === 'TargetClosedError' || err.constructor.name === 'TimeoutError')) {
-                const timeoutStr = timeout >= 1000 ? (timeout / 1000) + 's' : (timeout + 'ms');
+                const timeoutStr = timeout >= 1000 ? (timeout / 1000).toPrecision(2) + 's' : (timeout + 'ms');
                 if (path instanceof RegExp) {
                     err.message = `Reached timeout (${timeoutStr}) for request "${method}" matching "${path.source}"`;
                 } else {

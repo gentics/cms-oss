@@ -284,8 +284,6 @@ h6. +datetime+ control
 | +defaultValue+ | "date":#date-setting | true | — | Default value |
 | +dateOnly+ | "boolean":#boolean-setting | true | +dateOnly+ | Only a date (without time component) can be selected |
 
-By default, editors can select a date and a time for new elements. With +defaultValue: true+ for the +dateOnly+ setting, new elements only allow to select a date, until the editor changes it. Existing elements are not changed.
-
 Example:
 
 <shell filename="conf/forms.yml">
@@ -311,7 +309,6 @@ forms:
                 en: Date only
               backend: true
               propertyPath: dateOnly
-              defaultValue: true
 </shell>
 
 h6. +time+ control
@@ -761,13 +758,6 @@ String settings have the following additional properties
 h5. +translation+ setting
 
 Shares the properties with +string+, except that there's no +multiple+ property.
-
-h5. +boolean+ setting
-
-Boolean settings have the following additional properties
-
-|_. Property |_. Type |_. Required |_. Description |
-| +defaultValue+ | boolean | false | The value which is set for this setting, when an editor adds a new element to a form. Existing elements are not changed. |
 
 h5. +date+ setting
 

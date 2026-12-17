@@ -69,11 +69,11 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
             // The Design Studio's template sets: the files-private storage of the package `design-studio`, and the
             // branches the sets are worked on in.
             const designFiles = devDesignFiles(Date.now());
-            // The CMS branches by id, with their names: the sets' own ones are named after their targets.
+            // The CMS branches by id, each named after its set.
             const branches = new Map([...designFiles.keys()].filter((path) => path.endsWith('/design.json')).map((path) => {
                 const id = path.split('/')[1]!;
 
-                return [id, (JSON.parse(designFiles.get(path)!) as { target_id: string }).target_id];
+                return [id, (JSON.parse(designFiles.get(path)!) as { name: string }).name];
             }));
             const notFound = (res: ServerResponse) => {
                 res.statusCode = 404;
@@ -303,27 +303,31 @@ function devDesignFiles(now: number): Map<string, string> {
         {
             branch: '12',
             design: {
-                target_id: 'stadtwerke-relaunch',
-                source_node_id: 3,
+                set_id: '12',
+                name: 'stadtwerke-relaunch',
+                status: 'decomposed',
+                variant: 'imported',
+                branch_id: 12,
                 node_id: 41,
-                base: 'base/',
                 current_revision: 'r0002-7f3a',
                 revisions: [
-                    { id: 'r0002-7f3a', previous: 'r0001-4c2d', status: 'verified', by: 'genaix', at: at(2) },
-                    { id: 'r0001-4c2d', previous: null, status: 'verified', by: 'genaix', at: at(26) },
+                    { id: 'r0001-4c2d', previous: null, label: 'Imported stadtwerke.zip', by: 'ui', at: at(26) },
+                    { id: 'r0002-7f3a', previous: 'r0001-4c2d', label: 'Decomposed', by: 'genaix', at: at(2) },
                 ],
             },
         },
         {
             branch: '15',
             design: {
-                target_id: 'messe-2027',
-                source_node_id: 3,
+                set_id: '15',
+                name: 'messe-2027',
+                status: 'reviewed',
+                variant: 'imported',
+                branch_id: 15,
                 node_id: 42,
-                base: 'base/',
                 current_revision: 'r0001-9b10',
                 revisions: [
-                    { id: 'r0001-9b10', previous: null, status: 'draft', by: 'genaix', at: at(72) },
+                    { id: 'r0001-9b10', previous: null, label: 'Imported messe-2027.zip', by: 'ui', at: at(72) },
                 ],
             },
         },
@@ -334,16 +338,16 @@ function devDesignFiles(now: number): Map<string, string> {
 
     for (const { branch, design } of sets) {
         const dir = `branches/${branch}/design`;
-        const revision = `${dir}/revisions/${design.current_revision}`;
+        const variant = `${dir}/revisions/${design.current_revision}/variants/${design.variant}`;
 
         files.set(`${dir}/design.json`, JSON.stringify(design));
 
         for (const [name, html] of Object.entries(pages[branch] ?? {})) {
-            files.set(`${revision}/pages/${name}`, html);
+            files.set(`${variant}/pages/${name}`, html);
         }
 
         for (const [name, body] of Object.entries(assets[branch] ?? {})) {
-            files.set(`${revision}/assets/${name}`, body);
+            files.set(`${variant}/assets/${name}`, body);
         }
     }
 
@@ -402,10 +406,10 @@ footer { background-image: url(pattern.svg); background-size: 24px 24px; }
     return { '12': files(stadtwerke), '15': files(messe) };
 }
 
-// The page files of the design targets' current revisions, by branch and file name (`<page_key>.<lang>.html`,
+// The page files of the design targets' current revisions, by branch and file name (`<page_type>.<lang>.html`,
 // `12-design-studio-files.md` §2), each template with its own layout (home, article list, contact form, programme
 // table, exhibitor grid, prices, article) and each target with its own look. Styles are mostly inline; each page links
-// its revision's `assets/site.css` (`devAssets`), whose rules stack the columns below 640 px, so the mobile width shows
+// its variant's `assets/site.css` (`devAssets`), whose rules stack the columns below 640 px, so the mobile width shows
 // a mobile layout. The home page's hero is `assets/hero.svg`; a gradient stands in for every other image.
 function devPages(): Record<string, Record<string, string>> {
     const image = (look: DevLook, height: number) => `<div style="height:${height}px;border-radius:${look.radius}px;background:linear-gradient(135deg,${look.primary},${look.accent})"></div>`;

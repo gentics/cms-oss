@@ -26,12 +26,12 @@ describe('TemplateCard', () => {
     });
 
     it('shows the name, the status and when the set last changed', async () => {
-        await renderCard(<TemplateCard id="12" name="umdasch-2026-11" status="verified" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
+        await renderCard(<TemplateCard id="12" name="umdasch-2026-11" status="reviewed" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         const card = screen.getByRole('article', { name: 'umdasch-2026-11' });
 
         expect(within(card).getByRole('heading', { level: 2, name: 'umdasch-2026-11' })).toBeInTheDocument();
-        expect(within(card).getByText('Verified')).toHaveAttribute('data-tone', 'default');
+        expect(within(card).getByText('Reviewed')).toHaveAttribute('data-tone', 'default');
         expect(within(card).getByText('2 hr. ago')).toBeInTheDocument();
     });
 
@@ -48,10 +48,11 @@ describe('TemplateCard', () => {
 
     it.each([
         ['draft', 'Draft', 'default'],
-        ['verified', 'Verified', 'default'],
-        ['approved', 'Approved', 'success'],
-        ['promoted', 'Live', 'success'],
-    ] as const)('shows the revision status %s as "%s", coloured %s', async (status, text, tone) => {
+        ['in_review', 'In review', 'default'],
+        ['reviewed', 'Reviewed', 'default'],
+        ['decomposed', 'Decomposed', 'default'],
+        ['published', 'Live', 'success'],
+    ] as const)('shows the status %s as "%s", coloured %s', async (status, text, tone) => {
         await renderCard(<TemplateCard id="12" name="Shop" status={status} pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         expect(screen.getByText(text)).toHaveAttribute('data-tone', tone);
@@ -83,9 +84,9 @@ describe('TemplateCard', () => {
 
     it('speaks German', async () => {
         await i18n.changeLanguage('de');
-        await renderCard(<TemplateCard id="12" name="Shop" status="approved" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
+        await renderCard(<TemplateCard id="12" name="Shop" status="reviewed" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
-        expect(screen.getByText('Freigegeben')).toBeInTheDocument();
+        expect(screen.getByText('Geprüft')).toBeInTheDocument();
         expect(screen.getByText('vor 2 Std.')).toBeInTheDocument();
         expect(screen.getByText('3 Seiten')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Set „Shop“ löschen' })).toBeInTheDocument();

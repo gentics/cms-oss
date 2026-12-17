@@ -7,12 +7,11 @@ import { deflate, zip } from '@/test/zip';
 
 import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, linkedTemplate, templateFile, TemplateSetNameTakenError } from './templateSetService';
 
-function design(targetId: string, status: string, at: string, revisionCount = 1) {
-    const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status: 'verified', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
+function design(name: string, status: string, at: string, revisionCount = 1) {
+    const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${i + 1}-aaaa`, previous: i ? `r000${i}-aaaa` : null, label: 'Imported site.zip', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
+    const current = { ...revisions.pop()!, at };
 
-    revisions[0] = { ...revisions[0]!, status, at };
-
-    return { target_id: targetId, source_node_id: 3, node_id: 41, base: 'base/', current_revision: revisions[0]!.id, revisions };
+    return { set_id: `set-${name}`, name, status, variant: 'imported', branch_id: 12, node_id: 41, current_revision: current.id, revisions: [...revisions, current] };
 }
 
 // The files-private storage of the package `design-studio`.
@@ -26,7 +25,7 @@ function set(branch: string, designJson: ReturnType<typeof design>, pages: strin
 
     return {
         [`${dir}/design.json`]: designJson,
-        ...Object.fromEntries(pages.map((page) => [`${dir}/revisions/${designJson.current_revision}/pages/${page}`, '<html></html>'])),
+        ...Object.fromEntries(pages.map((page) => [`${dir}/revisions/${designJson.current_revision}/variants/${designJson.variant}/pages/${page}`, '<html></html>'])),
     };
 }
 
@@ -159,16 +158,16 @@ describe('fetchTemplateSets', () => {
         vi.restoreAllMocks();
     });
 
-    it('lists the branch directories with a design.json as sets: named by target, with the current revision\'s status, time and page files', async () => {
+    it('lists the branch directories with a design.json as sets, with their name and status, and the current revision\'s time and page files', async () => {
         stubCms({
-            ...set('12', design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z', 3), ['home.de.html', 'home.en.html', 'news.de.html']),
+            ...set('12', design('umdasch-2026-11', 'decomposed', '2026-12-14T10:12:00Z', 3), ['home.de.html', 'home.en.html', 'news.de.html']),
             ...set('15', design('messe-2027', 'draft', '2026-12-10T08:00:00Z')),
             'branches/20/notes.txt': 'no design here',
             'branches/readme.txt': 'not a branch',
         });
 
         expect(await fetchTemplateSets()).toEqual([
-            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 3, pageCount: 3, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41 },
+            { id: '12', name: 'umdasch-2026-11', status: 'decomposed', versionCount: 3, pageCount: 3, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41 },
             { id: '15', name: 'messe-2027', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-10T08:00:00Z'), nodeId: 41 },
         ]);
     });
@@ -181,16 +180,17 @@ describe('fetchTemplateSets', () => {
 
         expect(fetchMock).toHaveBeenCalledWith(`${ROOT}?path=branches`, expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }));
         expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/design.json`, expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }));
-        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}?path=branches%2F12%2Fdesign%2Frevisions%2Fr0001-aaaa%2Fpages`, expect.objectContaining({ signal: controller.signal }));
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}?path=branches%2F12%2Fdesign%2Frevisions%2Fr0001-aaaa%2Fvariants%2Fimported%2Fpages`, expect.objectContaining({ signal: controller.signal }));
     });
 
-    it('counts the files of the current revision\'s pages, not its directories nor another revision\'s pages', async () => {
+    it('counts the files of the current revision\'s pages, not its directories nor another revision\'s or variant\'s pages', async () => {
         const designJson = design('umdasch-2026-11', 'draft', '2026-12-14T10:12:00Z', 2);
 
         stubCms({
             ...set('12', designJson, ['home.de.html', 'home.en.html']),
-            'branches/12/design/revisions/r0002-aaaa/pages/assets/logo.svg': '<svg></svg>',
-            'branches/12/design/revisions/r0001-aaaa/pages/old.de.html': '<html></html>',
+            'branches/12/design/revisions/r0002-aaaa/variants/imported/pages/assets/logo.svg': '<svg></svg>',
+            'branches/12/design/revisions/r0001-aaaa/variants/imported/pages/old.de.html': '<html></html>',
+            'branches/12/design/revisions/r0002-aaaa/variants/b/pages/other.de.html': '<html></html>',
         });
 
         expect((await fetchTemplateSets())[0]?.pageCount).toBe(2);
@@ -199,8 +199,8 @@ describe('fetchTemplateSets', () => {
     it('lists the sets last changed first, whatever the order of the branches', async () => {
         stubCms({
             ...set('1', design('older', 'draft', '2026-12-01T00:00:00Z')),
-            ...set('2', design('newest', 'promoted', '2026-12-14T00:00:00Z')),
-            ...set('3', design('middle', 'approved', '2026-12-07T00:00:00Z')),
+            ...set('2', design('newest', 'published', '2026-12-14T00:00:00Z')),
+            ...set('3', design('middle', 'reviewed', '2026-12-07T00:00:00Z')),
         });
 
         expect((await fetchTemplateSets()).map((templateSet) => templateSet.name)).toEqual(['newest', 'middle', 'older']);
@@ -218,7 +218,7 @@ describe('fetchTemplateSets', () => {
 
     it('skips, without a request, a directory whose CMS branch is gone, such as that of a deleted set', async () => {
         const fetchMock = stubCms({
-            ...set('12', design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z')),
+            ...set('12', design('umdasch-2026-11', 'decomposed', '2026-12-14T10:12:00Z')),
             ...set('15', design('messe-2027', 'draft', '2026-12-10T08:00:00Z')),
             'branches/16/design/notes.txt': 'left behind',
         }, { branches: ['12'] });
@@ -228,23 +228,26 @@ describe('fetchTemplateSets', () => {
         expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => /branches%2F1[56]|branches\/1[56]/.test(url))).toEqual([]);
     });
 
-    it('lists a set without a revision yet as a draft since its created_at, by its name, with no versions and no pages', async () => {
+    it('counts the pages of the variant the design.json names, and none, without a request, for a set without one', async () => {
         const fetchMock = stubCms({
-            'branches/21/design/design.json': {
-                target_id: '21', source_node_id: null, node_id: null, base: null, current_revision: null, revisions: [],
-                branch_id: 21, branch_name: 'Agentur Nordlicht', name: 'Agentur Nordlicht', file_count: 2, import_type: 'zip', created_at: '2026-12-15T09:00:00.000Z',
-            },
+            ...set('12', { ...design('Briefing B', 'reviewed', '2026-12-14T10:12:00Z'), variant: 'b' }, ['home.de.html', 'home.en.html']),
+            'branches/15/design/design.json': { ...design('Iterating', 'draft', '2026-12-10T08:00:00Z'), variant: null },
+            'branches/15/design/revisions/r0001-aaaa/variants/a/pages/home.de.html': '<html></html>',
         });
 
-        expect(await fetchTemplateSets()).toEqual([
-            { id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00.000Z'), nodeId: null },
-        ]);
-        expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('revisions'), expect.anything());
+        expect((await fetchTemplateSets()).map(({ name, pageCount }) => [name, pageCount])).toEqual([['Briefing B', 2], ['Iterating', 0]]);
+        expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining('15%2Fdesign%2Frevisions'), expect.anything());
+    });
+
+    it('names a set without a name by its set_id', async () => {
+        stubCms(set('12', { ...design('Umdasch', 'draft', '2026-12-14T10:12:00Z'), name: ' ' }));
+
+        expect((await fetchTemplateSets()).map(({ name }) => name)).toEqual(['set-Umdasch']);
     });
 
     it('takes a set\'s node from its node_id, and none when that is not a number', async () => {
         stubCms({
-            ...set('12', { ...design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z'), node_id: 42 }),
+            ...set('12', { ...design('umdasch-2026-11', 'decomposed', '2026-12-14T10:12:00Z'), node_id: 42 }),
             'branches/15/design/design.json': { ...design('messe-2027', 'draft', '2026-12-10T08:00:00Z'), node_id: '42' },
         });
 
@@ -252,12 +255,12 @@ describe('fetchTemplateSets', () => {
     });
 
     it.each([
-        ['not JSON', '{ target_id: '],
-        ['without target_id', { current_revision: 'r0001-aaaa', revisions: [{ id: 'r0001-aaaa', status: 'draft', at: '2026-12-01T00:00:00Z' }] }],
-        ['whose current revision is not listed', { target_id: 'x', current_revision: 'r0009-aaaa', revisions: [{ id: 'r0001-aaaa', status: 'draft', at: '2026-12-01T00:00:00Z' }] }],
+        ['not JSON', '{ set_id: '],
+        ['of the format before rc.8', { target_id: 'x', source_node_id: null, node_id: 41, base: null, current_revision: 'r0001-aaaa', revisions: [{ id: 'r0001-aaaa', previous: null, status: 'draft', by: 'design-studio', at: '2026-12-01T00:00:00Z' }], name: 'x' }],
+        ['whose current revision is not listed', { ...design('x', 'draft', '2026-12-01T00:00:00Z'), current_revision: 'r0009-aaaa' }],
         ['with an unknown status', design('x', 'frozen', '2026-12-01T00:00:00Z')],
         ['without a valid time', design('x', 'draft', 'yesterday')],
-        ['without a revision and without created_at', { target_id: 'x', current_revision: null, revisions: [] }],
+        ['without a revision', { ...design('x', 'draft', '2026-12-01T00:00:00Z'), current_revision: null, revisions: [] }],
     ])('leaves out a design.json %s with a warning, and lists the others', async (_case, broken) => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -284,31 +287,31 @@ describe('fetchTemplateSet', () => {
         vi.restoreAllMocks();
     });
 
-    it('reads one set from its branch directory\'s design.json, with its current revision', async () => {
+    it('reads one set from its branch directory\'s design.json, with its current revision and variant', async () => {
         const fetchMock = stubCms({
-            ...set('12', { ...design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z'), current_revision: 'r0012-7f3a', revisions: [{ id: 'r0012-7f3a', status: 'verified', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }, ['home.de.html']),
+            ...set('12', { ...design('umdasch-2026-11', 'decomposed', '2026-12-14T10:12:00Z'), current_revision: 'r0012-7f3a', revisions: [{ id: 'r0012-7f3a', previous: null, label: 'Decomposed', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }, ['home.de.html']),
         });
         const controller = new AbortController();
 
         expect(await fetchTemplateSet('12', controller.signal)).toEqual(
-            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41, currentRevision: 'r0012-7f3a' },
+            { id: '12', name: 'umdasch-2026-11', status: 'decomposed', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41, currentRevision: 'r0012-7f3a', variant: 'imported' },
         );
         expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/design.json`, expect.objectContaining({ signal: controller.signal }));
     });
 
-    it('has no revision for a set without one, and takes a revision id of any form', async () => {
+    it('has no variant for a set whose design.json names none, and takes a revision id of any form', async () => {
         stubCms({
-            'branches/21/design/design.json': { target_id: '21', node_id: 41, current_revision: null, revisions: [], name: 'Nordlicht', created_at: '2026-12-16T09:00:00Z' },
-            ...set('22', { ...design('odd', 'draft', '2026-12-14T10:12:00Z'), current_revision: 'first', revisions: [{ id: 'first', status: 'draft', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }),
+            'branches/21/design/design.json': { ...design('Nordlicht', 'draft', '2026-12-16T09:00:00Z'), variant: null },
+            ...set('22', { ...design('odd', 'draft', '2026-12-14T10:12:00Z'), current_revision: 'first', revisions: [{ id: 'first', previous: null, label: 'First', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }),
         });
 
-        expect(await fetchTemplateSet('21')).toMatchObject({ id: '21', currentRevision: null });
-        expect(await fetchTemplateSet('22')).toMatchObject({ id: '22', currentRevision: 'first' });
+        expect(await fetchTemplateSet('21')).toMatchObject({ id: '21', variant: null });
+        expect(await fetchTemplateSet('22')).toMatchObject({ id: '22', currentRevision: 'first', variant: 'imported' });
     });
 
     it('resolves null for a branch directory without a design.json, or one it cannot read', async () => {
         vi.spyOn(console, 'warn').mockImplementation(() => {});
-        stubCms({ 'branches/13/design/design.json': '{ target_id: ' });
+        stubCms({ 'branches/13/design/design.json': '{ set_id: ' });
 
         expect(await fetchTemplateSet('12')).toBeNull();
         expect(await fetchTemplateSet('13')).toBeNull();
@@ -326,7 +329,7 @@ describe('fetchSetTemplates', () => {
         vi.unstubAllGlobals();
     });
 
-    const pages = 'branches/12/design/revisions/r0002-7f3a/pages';
+    const pages = 'branches/12/design/revisions/r0002-7f3a/variants/imported/pages';
     const file = (name: string, directory = false) => ({ path: `${pages}/${name}`, name, directory, size: 1, lastModified: 0 });
 
     /** A CMS whose listing of the revision's pages answers `items`, or `status`. */
@@ -338,17 +341,17 @@ describe('fetchSetTemplates', () => {
         return fetchMock;
     }
 
-    it('lists the page files of the revision as templates by page key, sorted by key, with their file per language', async () => {
+    it('lists the page files of the revision as templates by page type, sorted by it, with their file per language', async () => {
         const fetchMock = stubListing([file('news.de.html'), file('home.en.html'), file('home.de.html'), file('kontakt.de.html')]);
         const controller = new AbortController();
 
-        expect(await fetchSetTemplates('12', 'r0002-7f3a', controller.signal)).toEqual([
+        expect(await fetchSetTemplates('12', 'r0002-7f3a', 'imported', controller.signal)).toEqual([
             { key: 'home', files: { en: `${pages}/home.en.html`, de: `${pages}/home.de.html` } },
             { key: 'kontakt', files: { de: `${pages}/kontakt.de.html` } },
             { key: 'news', files: { de: `${pages}/news.de.html` } },
         ]);
         expect(fetchMock).toHaveBeenCalledWith(
-            `${ROOT}?path=branches%2F12%2Fdesign%2Frevisions%2Fr0002-7f3a%2Fpages`,
+            `${ROOT}?path=branches%2F12%2Fdesign%2Frevisions%2Fr0002-7f3a%2Fvariants%2Fimported%2Fpages`,
             expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }),
         );
     });
@@ -356,13 +359,13 @@ describe('fetchSetTemplates', () => {
     it('ignores directories and files that are no page file of a language', async () => {
         stubListing([file('assets', true), file('home.html'), file('notes.txt'), file('home.de.html')]);
 
-        expect((await fetchSetTemplates('12', 'r0002-7f3a')).map(({ key }) => key)).toEqual(['home']);
+        expect((await fetchSetTemplates('12', 'r0002-7f3a', 'imported')).map(({ key }) => key)).toEqual(['home']);
     });
 
     it('has none for a revision without pages', async () => {
         stubListing([], 404);
 
-        expect(await fetchSetTemplates('12', 'r0002-7f3a')).toEqual([]);
+        expect(await fetchSetTemplates('12', 'r0002-7f3a', 'imported')).toEqual([]);
     });
 });
 
@@ -379,7 +382,7 @@ describe('templateFile', () => {
 });
 
 describe('linkedTemplate', () => {
-    const pages = 'branches/12/design/revisions/r0002-7f3a/pages';
+    const pages = 'branches/12/design/revisions/r0002-7f3a/variants/imported/pages';
     const template = (key: string, ...languages: string[]) => ({ key, files: Object.fromEntries(languages.map((language) => [language, `${pages}/${key}.${language}.html`])) });
     const templates = [template('home', 'de', 'en'), template('kontakt', 'de'), template('ueber-uns', 'de')];
     const linked = (href: string, set = templates) => linkedTemplate(set, `${pages}/kontakt.de.html`, href)?.key;
@@ -419,8 +422,8 @@ describe('fetchTemplatePage', () => {
 
         vi.stubGlobal('fetch', fetchMock);
 
-        expect(await fetchTemplatePage('branches/12/design/revisions/r0002-7f3a/pages/home.de.html')).toBe('<h1>Home</h1>');
-        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/pages/home.de.html`, expect.anything());
+        expect(await fetchTemplatePage('branches/12/design/revisions/r0002-7f3a/variants/imported/pages/home.de.html')).toBe('<h1>Home</h1>');
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/variants/imported/pages/home.de.html`, expect.anything());
     });
 });
 
@@ -434,11 +437,11 @@ describe('fetchTemplateFile', () => {
 
         vi.stubGlobal('fetch', fetchMock);
 
-        const blob = await fetchTemplateFile('branches/12/design/revisions/r0002-7f3a/assets/site.css');
+        const blob = await fetchTemplateFile('branches/12/design/revisions/r0002-7f3a/variants/imported/assets/site.css');
 
         expect(blob.type).toBe('text/css');
         expect(await blob.text()).toBe('body{}');
-        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/assets/site.css`, expect.anything());
+        expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/revisions/r0002-7f3a/variants/imported/assets/site.css`, expect.anything());
     });
 });
 
@@ -463,8 +466,8 @@ describe('deleteTemplateSet', () => {
 
         expect(calls.slice(0, 3).sort()).toEqual([
             `${ROOT}/branches/12/design/identity.json`,
-            `${ROOT}/branches/12/design/revisions/r0001-aaaa/pages/home.de.html`,
-            `${ROOT}/branches/12/design/revisions/r0001-aaaa/pages/home.en.html`,
+            `${ROOT}/branches/12/design/revisions/r0001-aaaa/variants/imported/pages/home.de.html`,
+            `${ROOT}/branches/12/design/revisions/r0001-aaaa/variants/imported/pages/home.en.html`,
         ]);
         expect(calls.slice(3)).toEqual(['/rest/branch/12', `${ROOT}/branches/12/design/design.json`]);
         expect(fetchMock).toHaveBeenCalledWith('/rest/branch/12', expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }));
@@ -517,7 +520,7 @@ describe('deleteTemplateSet', () => {
         return { fetchMock, sent };
     }
 
-    const page = `DELETE ${ROOT}/branches/12/design/revisions/r0001-aaaa/pages/home.de.html`;
+    const page = `DELETE ${ROOT}/branches/12/design/revisions/r0001-aaaa/variants/imported/pages/home.de.html`;
     // The listing of the set's own directory, the first request of a delete.
     const listing = `GET ${ROOT}?path=branches%2F12`;
 
@@ -584,7 +587,7 @@ describe('importTemplateSet', () => {
         const fetchMock = stubCms({});
 
         expect(await importTemplateSet('Agentur Nordlicht', 41, zipImport)).toEqual({
-            id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-15T09:00:00Z'), nodeId: 41,
+            id: '21', name: 'Agentur Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-15T09:00:00Z'), nodeId: 41,
         });
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/branch');
@@ -596,40 +599,32 @@ describe('importTemplateSet', () => {
 
         expect(upload.name).toBe('design.json');
         expect(JSON.parse(await upload.text())).toEqual({
-            target_id: '21',
-            source_node_id: null,
-            node_id: 41,
-            base: null,
-            current_revision: 'r0001-3c9e',
-            revisions: [{ id: 'r0001-3c9e', previous: null, status: 'draft', by: 'design-studio', at: '2026-12-15T09:00:00.000Z' }],
-            branch_id: 21,
-            branch_name: 'Agentur Nordlicht',
+            set_id: '21',
             name: 'Agentur Nordlicht',
-            file_count: 2,
-            import_type: 'zip',
-            created_at: '2026-12-15T09:00:00.000Z',
+            status: 'reviewed',
+            variant: 'imported',
+            branch_id: 21,
+            node_id: 41,
+            current_revision: 'r0001-3c9e',
+            revisions: [{ id: 'r0001-3c9e', previous: null, label: 'Imported nordlicht-release.zip', by: 'ui', at: '2026-12-15T09:00:00.000Z' }],
         });
     });
 
-    it('counts the HTML templates only, records an HTML file as such, and the new set is listed', async () => {
-        const fetchMock = stubCms({});
+    it('lists the new set, reviewed at once, with its page', async () => {
+        stubCms({});
 
         await importTemplateSet('Startseite', 41, htmlImport);
 
-        // After the revision's two uploads.
-        const upload = (fetchMock.mock.calls[3]![1]?.body as FormData).get('file') as File;
-
-        expect(JSON.parse(await upload.text())).toMatchObject({ file_count: 1, import_type: 'html' });
-        expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21', name: 'Startseite', status: 'draft', pageCount: 1 })]);
+        expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21', name: 'Startseite', status: 'reviewed', pageCount: 1, nodeId: 41 })]);
     });
 
-    it('stores an HTML file, unchanged, as the first revision, a draft, in the language of its <html lang>, and names it in the design.json written last', async () => {
+    it('stores an HTML file, unchanged, as the first revision, in the language of its <html lang>, and names it in the design.json written last', async () => {
         vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T15:00:00Z') });
         vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
         const fetchMock = stubCms({});
 
         expect(await importTemplateSet('Startseite', 41, htmlImport)).toEqual({
-            id: '21', name: 'Startseite', status: 'draft', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-16T15:00:00Z'), nodeId: 41,
+            id: '21', name: 'Startseite', status: 'reviewed', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-16T15:00:00Z'), nodeId: 41,
         });
 
         const [revisionFile, decompositionFile, pageFile, designFile] = await uploads(fetchMock);
@@ -637,33 +632,32 @@ describe('importTemplateSet', () => {
         expect([revisionFile?.path, decompositionFile?.path, pageFile?.path, designFile?.path]).toEqual([
             'branches/21/design/revisions/r0001-3c9e/revision.json',
             'branches/21/design/revisions/r0001-3c9e/decomposition.json',
-            'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html',
+            'branches/21/design/revisions/r0001-3c9e/variants/imported/pages/Startseite.de.html',
             'branches/21/design/design.json',
         ]);
-        expect(JSON.parse(revisionFile!.text)).toEqual({ id: 'r0001-3c9e', previous: null, by: 'design-studio', at: '2026-12-16T15:00:00.000Z' });
+        expect(JSON.parse(revisionFile!.text)).toEqual({ id: 'r0001-3c9e', previous: null, label: 'Imported Startseite.html', by: 'ui', at: '2026-12-16T15:00:00.000Z' });
         expect(pageFile).toMatchObject({ type: 'text/html', text: page });
         expect(JSON.parse(designFile!.text)).toMatchObject({
             current_revision: 'r0001-3c9e',
-            revisions: [{ id: 'r0001-3c9e', previous: null, status: 'draft', by: 'design-studio', at: '2026-12-16T15:00:00.000Z' }],
-            created_at: '2026-12-16T15:00:00.000Z',
+            revisions: [{ id: 'r0001-3c9e', previous: null, label: 'Imported Startseite.html', by: 'ui', at: '2026-12-16T15:00:00.000Z' }],
         });
     });
 
-    it('names the page file after the file, its dots and characters not allowed as dashes and .htm as .html, in the UI language without an <html lang>', async () => {
+    it('names the page file after the file, its dots as dashes and .htm as .html, in the UI language without an <html lang>', async () => {
         const language = i18n.language;
         const fetchMock = stubCms({});
 
         await i18n.changeLanguage('en');
 
         try {
-            const file = new File(['<html><body>Start</body></html>'], 'simple-modern-page 1.v2.htm');
+            const file = new File(['<html><body>Start</body></html>'], 'simple-modern-page-1.v2.htm');
 
             await importTemplateSet('Simple', 41, { ...htmlImport, file, fileName: file.name, templates: [file.name] });
         } finally {
             await i18n.changeLanguage(language);
         }
 
-        expect((await uploads(fetchMock))[2]?.path).toMatch(/\/pages\/simple-modern-page-1-v2\.en\.html$/);
+        expect((await uploads(fetchMock))[2]?.path).toMatch(/\/variants\/imported\/pages\/simple-modern-page-1-v2\.en\.html$/);
     });
 
     it('opens the imported set on its revision, with the page as its template', async () => {
@@ -672,8 +666,8 @@ describe('importTemplateSet', () => {
 
         await importTemplateSet('Startseite', 41, htmlImport);
 
-        expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', versionCount: 1, pageCount: 1 });
-        expect(await fetchSetTemplates('21', 'r0001-3c9e')).toEqual([{ key: 'Startseite', files: { de: 'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html' } }]);
+        expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', variant: 'imported', versionCount: 1, pageCount: 1 });
+        expect(await fetchSetTemplates('21', 'r0001-3c9e', 'imported')).toEqual([{ key: 'Startseite', files: { de: 'branches/21/design/revisions/r0001-3c9e/variants/imported/pages/Startseite.de.html' } }]);
     });
 
     it('stores a ZIP below the folder it was compressed in: its top-level pages renamed, every other file at its path below pages/, unchanged', async () => {
@@ -709,11 +703,11 @@ describe('importTemplateSet', () => {
         expect(stored.map((upload) => upload.path)).toEqual([
             `${revision}/revision.json`,
             `${revision}/decomposition.json`,
-            `${revision}/pages/index.en.html`,
-            `${revision}/pages/kontakt.de.html`,
-            `${revision}/pages/news/artikel.html`,
-            `${revision}/pages/css/style.css`,
-            `${revision}/pages/img/logo.png`,
+            `${revision}/variants/imported/pages/index.en.html`,
+            `${revision}/variants/imported/pages/kontakt.de.html`,
+            `${revision}/variants/imported/pages/news/artikel.html`,
+            `${revision}/variants/imported/pages/css/style.css`,
+            `${revision}/variants/imported/pages/img/logo.png`,
             'branches/21/design/design.json',
         ]);
         expect(stored[2]).toMatchObject({ type: 'text/html', text: index });
@@ -722,82 +716,62 @@ describe('importTemplateSet', () => {
         // One upload per directory.
         const directories = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith(`${ROOT}/`) && init?.method === 'POST').map(([url]) => String(url).slice(ROOT.length + 1));
 
-        expect(directories).toEqual([`${revision}/`, `${revision}/pages/`, `${revision}/pages/news/`, `${revision}/pages/css/`, `${revision}/pages/img/`, 'branches/21/design/']);
-        expect(JSON.parse(stored.at(-1)!.text)).toMatchObject({ current_revision: 'r0001-3c9e', import_type: 'zip', file_count: 3 });
+        expect(directories).toEqual([`${revision}/`, `${revision}/variants/imported/pages/`, `${revision}/variants/imported/pages/news/`, `${revision}/variants/imported/pages/css/`, `${revision}/variants/imported/pages/img/`, 'branches/21/design/']);
+        expect(JSON.parse(stored.at(-1)!.text)).toMatchObject({ current_revision: 'r0001-3c9e' });
 
         // Its pages at the top level are the revision's templates; the page in a folder is not.
-        expect((await fetchSetTemplates('21', 'r0001-3c9e')).map((template) => template.key)).toEqual(['index', 'kontakt']);
+        expect((await fetchSetTemplates('21', 'r0001-3c9e', 'imported')).map((template) => template.key)).toEqual(['index', 'kontakt']);
     });
 
-    it('stores a ZIP\'s files with umlauts and spaces under allowed names, and the references to them with those', async () => {
+    it('stores every file byte-identical: the links between pages keep their names, and still lead to the pages', async () => {
         vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
-        const file = new File([zip([
-            { name: 'Müller AG/index.html', data: '<html lang="de"><link rel="stylesheet" href="css/mein stil.css"><a href="Über uns.html">Über uns</a></html>' },
-            { name: 'Müller AG/Über uns.html', data: '<html lang="de"><img src="img/Größe 1.png"></html>' },
-            { name: 'Müller AG/css/mein stil.css', data: 'body { background: url("../img/Größe 1.png") }' },
-            { name: 'Müller AG/img/Größe 1.png', data: 'PNG' },
-        ])], 'mueller.zip');
+        const contents = {
+            'index.html': '<html lang="en"><a href="kontakt.html#form">Contact</a><a href="/kontakt.html">C</a><a href="news/artikel.html">News</a></html>',
+            'kontakt.html': '<html lang="de"><link rel="stylesheet" href="css/style.css"><a href="./index.html?a=1">Start</a></html>',
+            'news/artikel.html': '<html lang="de"><a href="../index.html">Start</a><a href="../kontakt.html">Kontakt</a></html>',
+            'css/style.css': 'body { background: url("../img/logo.png") }',
+        };
+        // The shared folder may have any name, as it is not stored.
+        const file = new File([zip(Object.entries(contents).map(([name, data]) => ({ name: `Müller AG/${name}`, data })))], 'site.zip');
         const fetchMock = stubCms({});
 
-        await importTemplateSet('Müller', 41, {
+        await importTemplateSet('Site', 41, {
             file,
-            fileName: 'mueller.zip',
-            templates: ['Müller AG/index.html', 'Müller AG/Über uns.html'],
-            shared: ['Müller AG/css/mein stil.css', 'Müller AG/img/Größe 1.png'],
+            fileName: 'site.zip',
+            templates: ['Müller AG/index.html', 'Müller AG/kontakt.html', 'Müller AG/news/artikel.html'],
+            shared: ['Müller AG/css/style.css'],
             unassignable: [],
             unsupported: 0,
         });
 
-        const pages = 'branches/21/design/revisions/r0001-3c9e/pages';
-        const written = new Map((await uploads(fetchMock)).map((upload) => [upload.path, upload.text]));
+        const pages = 'branches/21/design/revisions/r0001-3c9e/variants/imported/pages';
+        const written = new Map((await uploads(fetchMock)).slice(2, -1).map((upload) => [upload.path, upload.text]));
 
-        expect([...written.keys()].slice(2, -1)).toEqual([`${pages}/index.de.html`, `${pages}/Ueber-uns.de.html`, `${pages}/css/mein-stil.css`, `${pages}/img/Groesse-1.png`]);
-        expect(written.get(`${pages}/index.de.html`)).toBe('<html lang="de"><link rel="stylesheet" href="css/mein-stil.css"><a href="Ueber-uns.de.html">Über uns</a></html>');
-        expect(written.get(`${pages}/Ueber-uns.de.html`)).toBe('<html lang="de"><img src="img/Groesse-1.png"></html>');
-        expect(written.get(`${pages}/css/mein-stil.css`)).toBe('body { background: url("../img/Groesse-1.png") }');
+        expect(Object.fromEntries(written)).toEqual({
+            [`${pages}/index.en.html`]: contents['index.html'],
+            [`${pages}/kontakt.de.html`]: contents['kontakt.html'],
+            [`${pages}/news/artikel.html`]: contents['news/artikel.html'],
+            [`${pages}/css/style.css`]: contents['css/style.css'],
+        });
 
-        // The link in the stored page opens the renamed page.
-        const templates = await fetchSetTemplates('21', 'r0001-3c9e');
+        const templates = await fetchSetTemplates('21', 'r0001-3c9e', 'imported');
 
-        expect(linkedTemplate(templates, `${pages}/index.de.html`, 'Ueber-uns.de.html')?.key).toBe('Ueber-uns');
+        expect(linkedTemplate(templates, `${pages}/index.en.html`, 'kontakt.html#form')?.key).toBe('kontakt');
+        expect(linkedTemplate(templates, `${pages}/kontakt.de.html`, './index.html?a=1')?.key).toBe('index');
     });
 
-    it('leads the links between pages to the names the pages are stored under, each in its own language', async () => {
-        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
-        const index = '<html lang="en"><a href="kontakt.html#form">Contact</a><a href="/kontakt.html">C</a><a href="news/artikel.html">News</a><a href="https://example.com/kontakt.html">x</a><a href="missing.html">y</a></html>';
-        const file = new File([zip([
-            { name: 'site/index.html', data: index },
-            { name: 'site/kontakt.html', data: '<html lang="de"><a href="./index.html?a=1">Start</a></html>' },
-            { name: 'site/news/artikel.html', data: '<html lang="de"><a href="../index.html">Start</a><a href="../kontakt.html">Kontakt</a></html>' },
-        ])], 'site.zip');
-        const fetchMock = stubCms({});
-
-        await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['site/index.html', 'site/kontakt.html', 'site/news/artikel.html'], shared: [], unassignable: [], unsupported: 0 });
-
-        const pages = 'branches/21/design/revisions/r0001-3c9e/pages';
-        const written = new Map((await uploads(fetchMock)).map((upload) => [upload.path, upload.text]));
-
-        expect(written.get(`${pages}/index.en.html`)).toBe('<html lang="en"><a href="kontakt.de.html#form">Contact</a><a href="/kontakt.de.html">C</a><a href="news/artikel.html">News</a><a href="https://example.com/kontakt.html">x</a><a href="missing.html">y</a></html>');
-        expect(written.get(`${pages}/kontakt.de.html`)).toBe('<html lang="de"><a href="index.en.html?a=1">Start</a></html>');
-        expect(written.get(`${pages}/news/artikel.html`)).toBe('<html lang="de"><a href="../index.en.html">Start</a><a href="../kontakt.de.html">Kontakt</a></html>');
-
-        const templates = await fetchSetTemplates('21', 'r0001-3c9e');
-
-        expect(linkedTemplate(templates, `${pages}/index.en.html`, 'kontakt.de.html#form')?.key).toBe('kontakt');
-    });
-
-    it('locks every imported file: the decomposition.json has the SHA-256 of each as stored, and no regions', async () => {
+    it('locks every imported file: the decomposition.json has the SHA-256 of each as stored, and no page or tag types', async () => {
         vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
         const file = new File([zip([
-            { name: 'index.html', data: '<html lang="en"><img src="mein logo.png"></html>' },
+            { name: 'index.html', data: '<html lang="en"><img src="mein-logo.png"></html>' },
             { name: 'news/artikel.html', data: '<html lang="en"></html>' },
             { name: 'css/abc.css', data: 'abc' },
-            { name: 'mein logo.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]) },
+            { name: 'mein-logo.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]) },
             { name: 'README.md', data: '# Site' },
         ])], 'site.zip');
         const fetchMock = stubCms({});
 
-        await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['index.html', 'news/artikel.html'], shared: ['css/abc.css', 'mein logo.png'], unassignable: ['README.md'], unsupported: 0 });
+        await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['index.html', 'news/artikel.html'], shared: ['css/abc.css', 'mein-logo.png'], unassignable: ['README.md'], unsupported: 0 });
 
         const revision = `${ROOT}/branches/21/design/revisions/r0001-3c9e/`;
         const sent = new Map<string, File>();
@@ -812,12 +786,12 @@ describe('importTemplateSet', () => {
 
         const decomposition = JSON.parse(await sent.get('decomposition.json')!.text()) as { locked_files: Record<string, string> };
 
-        expect(decomposition).toEqual({ revision_id: 'r0001-3c9e', locked_files: expect.any(Object) as object, regions: [] });
-        expect(Object.keys(decomposition.locked_files).sort()).toEqual(['pages/README.md', 'pages/css/abc.css', 'pages/index.en.html', 'pages/mein-logo.png', 'pages/news/artikel.html']);
+        expect(decomposition).toEqual({ revision_id: 'r0001-3c9e', page_types: [], locked_files: expect.any(Object) as object, tag_types: [] });
+        expect(Object.keys(decomposition.locked_files).sort()).toEqual(['README.md', 'css/abc.css', 'index.en.html', 'mein-logo.png', 'news/artikel.html'].map((path) => `variants/imported/pages/${path}`));
         // The known SHA-256 of "abc" (FIPS 180-4).
-        expect(decomposition.locked_files['pages/css/abc.css']).toBe('sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+        expect(decomposition.locked_files['variants/imported/pages/css/abc.css']).toBe('sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 
-        // Of the bytes uploaded: the page with its changed reference, the image as it is.
+        // Of the bytes uploaded.
         for (const [path, hash] of Object.entries(decomposition.locked_files)) {
             const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await sent.get(path)!.arrayBuffer()));
 
@@ -833,19 +807,19 @@ describe('importTemplateSet', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it('stores a page that is not UTF-8 unchanged', async () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('stores a page that is not UTF-8 byte-identical', async () => {
         // "ü" in Latin-1.
-        const latin = new Uint8Array([...new TextEncoder().encode('<html lang="de"><img src="a b.png">'), 0xfc]);
+        const latin = new Uint8Array([...new TextEncoder().encode('<html lang="de">'), 0xfc]);
         const fetchMock = stubCms({});
-        const file = new File([zip([{ name: 'index.html', data: latin }, { name: 'a b.png', data: 'PNG' }])], 'latin.zip');
+        const file = new File([zip([{ name: 'index.html', data: latin }])], 'latin.zip');
 
-        await importTemplateSet('Latin', 41, { file, fileName: 'latin.zip', templates: ['index.html'], shared: ['a b.png'], unassignable: [], unsupported: 0 });
+        await importTemplateSet('Latin', 41, { file, fileName: 'latin.zip', templates: ['index.html'], shared: [], unassignable: [], unsupported: 0 });
 
-        const page = (await uploads(fetchMock)).find((upload) => upload.path.endsWith('/index.de.html'));
+        const sent = fetchMock.mock.calls
+            .flatMap(([, init]) => init?.body instanceof FormData ? init.body.getAll('file') as File[] : [])
+            .find((part) => part.name === 'index.de.html');
 
-        expect(page?.text).toContain('src="a b.png"');
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('index.html is not UTF-8'));
+        expect([...new Uint8Array(await sent!.arrayBuffer())]).toEqual([...latin]);
     });
 
     it('is deleted again with every file it wrote, then its branch, its design.json last, and is no longer listed', async () => {
@@ -856,7 +830,7 @@ describe('importTemplateSet', () => {
 
         const written = (await uploads(fetchMock)).map((upload) => upload.path);
 
-        expect(written).toContain('branches/21/design/revisions/r0001-3c9e/pages/news/detail.html');
+        expect(written).toContain('branches/21/design/revisions/r0001-3c9e/variants/imported/pages/news/detail.html');
         expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21' })]);
 
         fetchMock.mockClear();

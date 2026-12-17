@@ -8,7 +8,6 @@ import { Input } from '@shared/components/ui/input';
 import { Label } from '@shared/components/ui/label';
 import { useToast } from '@shared/components/ui/use-toast';
 
-import { storedNames } from '@/helper/importNames/importNames';
 import {
     fileTypes,
     readTemplateImport,
@@ -93,11 +92,14 @@ function ChooseStep({ onCancel, onImport }: { onCancel: () => void; onImport: ()
     );
 }
 
+/** How many of the file names not allowed are listed; a ZIP may have hundreds. */
+const LISTED_NAMES = 5;
+
 type Reading =
     | { state: 'none' }
     | { state: 'reading'; fileName: string }
     | { state: 'read'; result: TemplateImport }
-    | { state: 'failed'; problem: Exclude<TemplateImportProblem, 'type'> };
+    | { state: 'failed'; problem: Exclude<TemplateImportProblem, 'type'>; names: readonly string[] };
 
 function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number; onBack: () => void; onCancel: () => void; onImport: NewTemplateSetDialogProps['onImport'] }) {
     const { t, i18n } = useTranslation();
@@ -157,7 +159,9 @@ function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number
             }
         } catch (error) {
             if (taken === takenRef.current) {
-                setReading({ state: 'failed', problem: error instanceof TemplateImportError && error.problem === 'noHtml' ? 'noHtml' : 'unreadable' });
+                const isKnown = error instanceof TemplateImportError && error.problem !== 'type';
+
+                setReading({ state: 'failed', problem: isKnown ? error.problem as Exclude<TemplateImportProblem, 'type'> : 'unreadable', names: isKnown ? error.names : [] });
             }
         }
     }
@@ -256,10 +260,18 @@ function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number
                         {reading.state === 'none' && dropZone}
                         {reading.state === 'failed' && (
                             <>
-                                <p className={styles.problem} role="alert">
-                                    <CircleAlertIcon size={14} />
-                                    {t(`studio.newSet.${reading.problem}`)}
-                                </p>
+                                <div role="alert">
+                                    <p className={styles.problem}>
+                                        <CircleAlertIcon size={14} />
+                                        {t(`studio.newSet.${reading.problem}`, { count: reading.names.length })}
+                                    </p>
+                                    {reading.names.length > 0 && (
+                                        <ul className={styles.names}>
+                                            {reading.names.slice(0, LISTED_NAMES).map((fileName) => <li key={fileName}><code>{fileName}</code></li>)}
+                                            {reading.names.length > LISTED_NAMES && <li>{t('studio.newSet.moreNames', { count: reading.names.length - LISTED_NAMES })}</li>}
+                                        </ul>
+                                    )}
+                                </div>
                                 {dropZone}
                             </>
                         )}
@@ -313,16 +325,12 @@ function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number
     );
 }
 
-// What the file holds: the templates, the shared resources and their file types, the files that fit neither. Files are
-// named as they are stored (`storedNames`), a renamed template with its name before. A page in
-// a folder below the import's top level is stored, but is no template (`importTemplateSet`).
+// What the file holds: the templates, the shared resources and their file types, the files that fit neither. A page in a
+// folder below the import's top level is stored, but is no template (`importTemplateSet`).
 function Overview({ result }: { result: TemplateImport }) {
     const { t } = useTranslation();
     const types = fileTypes(result.shared);
-    const names = [...result.templates, ...result.shared, ...result.unassignable];
-    const root = zipRoot(names);
-    const stored = storedNames(names);
-    const renamedCount = names.filter((name) => stored.get(name) !== name).length;
+    const root = zipRoot([...result.templates, ...result.shared, ...result.unassignable]);
     const title = t('studio.newSet.overview', { file: result.fileName });
 
     return (
@@ -338,10 +346,7 @@ function Overview({ result }: { result: TemplateImport }) {
                 </div>
                 {result.templates.map((template) => (
                     <div key={template} className={styles.row}>
-                        <dt>
-                            <code>{stored.get(template)}</code>
-                            {stored.get(template) !== template && <span className={styles.before}>{t('studio.newSet.before', { name: template })}</span>}
-                        </dt>
+                        <dt><code>{template}</code></dt>
                         <dd>{template.slice(root.length).includes('/') ? t('studio.newSet.notShown') : t('studio.newSet.template')}</dd>
                     </div>
                 ))}
@@ -356,14 +361,13 @@ function Overview({ result }: { result: TemplateImport }) {
                         {result.unassignable.length > 0 && (
                             <>
                                 {' · '}
-                                <code>{stored.get(result.unassignable[0]!)}</code>
+                                <code>{result.unassignable[0]}</code>
                                 {result.unassignable.length > 1 && ' …'}
                             </>
                         )}
                     </dd>
                 </div>
             </dl>
-            {renamedCount > 0 && <p className={styles.partFoot}>{t('studio.newSet.renamed', { count: renamedCount })}</p>}
             {result.unsupported > 0 && <p className={styles.partFoot}>{t('studio.newSet.unsupported', { count: result.unsupported })}</p>}
         </section>
     );

@@ -82,7 +82,10 @@
             "revise_plan_missing": "Es gibt keinen Plan zum Überarbeiten.",
             "design_target_required": "Ein Design braucht ein Designziel.",
             "design_target_immutable": "Das Designziel einer Sitzung kann nicht geändert werden.",
-            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere."
+            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere.",
+            "design_merge_conflict": "Das Design konnte nicht veröffentlicht werden: Es steht in Konflikt mit Änderungen, die inzwischen im CMS gemacht wurden.",
+            "design_branch_changed": "Das Design wurde seit der Prüfung geändert. Bitte die Prüfung erneut starten.",
+            "design_action_invalid": "Diese Design-Aktion ist hier nicht möglich."
         },
         "cms": {
             "AUTHREQUIRED": "Bitte melden Sie sich im CMS an.",

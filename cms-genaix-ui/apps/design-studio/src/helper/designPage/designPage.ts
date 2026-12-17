@@ -222,7 +222,7 @@ function srcsetReferences(srcset: string): string[] {
 }
 
 /** The `srcset` `a.png 1x, b.png 2x` with each candidate's URL replaced by what `replace` returns for it, its descriptor kept. */
-export function replaceSrcsetReferences(srcset: string, replace: ReferenceReplacer): string {
+function replaceSrcsetReferences(srcset: string, replace: ReferenceReplacer): string {
     return srcset.replace(SRCSET_CANDIDATE, (_candidate, reference: string, rest: string) => (replace(reference) ?? reference) + rest);
 }
 

@@ -18,8 +18,10 @@ const DESKTOP_WIDTH = 1100;
 interface TemplateCanvasProps {
     /** The set, the id of its CMS branch. */
     setId: string;
-    /** The revision whose templates are shown: the set's current one; `null` for a set without a revision, which has none. */
-    revisionId: string | null;
+    /** The revision whose templates are shown: the set's current one. */
+    revisionId: string;
+    /** The variant whose templates are shown; `null` for a set without one, which has none. */
+    variant: string | null;
     /** On a phone: shows the set's panel instead of the canvas; without it there is no panel button. */
     onShowPanel?: () => void;
 }
@@ -34,9 +36,9 @@ interface TemplateCanvasProps {
  * `fitPreview`); "All templates" is only its icon, and the navigation sits in one row on top. A link in a template
  * opens the template it leads to (`linkedTemplate`), at the place its `#fragment` names; any other link does nothing.
  */
-export function TemplateCanvas({ setId, revisionId, onShowPanel }: TemplateCanvasProps) {
+export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: TemplateCanvasProps) {
     const { t, i18n } = useTranslation();
-    const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId);
+    const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId, variant);
     // The open template's key; `null`: the overview.
     const [openKey, setKey] = useState<string | null>(null);
     // The place in the open template the link that led to it names; none when it was opened another way.

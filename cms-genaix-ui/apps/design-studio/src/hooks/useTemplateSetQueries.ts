@@ -13,8 +13,8 @@ export const templateSetKeys = {
     list: () => ['template-sets', 'list'] as const,
     /** One set, by its id (the id of its CMS branch). */
     set: (id: string) => ['template-sets', 'set', id] as const,
-    /** The templates of a revision of a set; `null`: a set without a revision. */
-    templates: (id: string, revisionId: string | null) => ['template-sets', 'set', id, 'templates', revisionId] as const,
+    /** The templates of a variant in a revision of a set; `null`: a set without a variant. */
+    templates: (id: string, revisionId: string, variant: string | null) => ['template-sets', 'set', id, 'templates', revisionId, variant] as const,
     /** A page file of a set, ready for the frame with its files (`buildTemplateDocument`). */
     document: (id: string, path: string) => ['template-sets', 'set', id, 'document', path] as const,
     /** Any file of a set, e.g. a page's stylesheet or image. */
@@ -43,13 +43,13 @@ export function useTemplateSet(id: string) {
 }
 
 /**
- * The templates of the revision `revisionId` of the set `id` (`fetchSetTemplates`); none, without a request, for a set
- * without a revision (`null`). A notification once loading them has failed for good.
+ * The templates of the variant `variant` in the revision `revisionId` of the set `id` (`fetchSetTemplates`); none,
+ * without a request, for a set without a variant (`null`). A notification once loading them has failed for good.
  */
-export function useSetTemplates(id: string, revisionId: string | null) {
+export function useSetTemplates(id: string, revisionId: string, variant: string | null) {
     return useQuery({
-        queryKey: templateSetKeys.templates(id, revisionId),
-        queryFn: ({ signal }) => (revisionId === null ? [] : fetchSetTemplates(id, revisionId, signal)),
+        queryKey: templateSetKeys.templates(id, revisionId, variant),
+        queryFn: ({ signal }) => (variant === null ? [] : fetchSetTemplates(id, revisionId, variant, signal)),
         meta: { errorMessageKey: 'studio.canvas.loadFailed' },
     });
 }

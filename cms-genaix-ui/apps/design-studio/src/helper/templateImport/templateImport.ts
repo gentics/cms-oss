@@ -15,16 +15,22 @@ export interface TemplateImport {
     unsupported: number;
 }
 
-/** Why a file cannot be imported: not a ZIP or HTML file, not readable as a ZIP, or no HTML in it. */
-export type TemplateImportProblem = 'type' | 'unreadable' | 'noHtml';
+/**
+ * Why a file cannot be imported: not a ZIP or HTML file, not readable as a ZIP, no HTML in it, or file or folder names
+ * with characters not allowed (`ALLOWED_NAME`).
+ */
+export type TemplateImportProblem = 'type' | 'unreadable' | 'noHtml' | 'names';
 
 export class TemplateImportError extends Error {
     readonly problem: TemplateImportProblem;
+    /** For `names`: the files whose path is not allowed, below the ZIP's shared folder (`zipRoot`). */
+    readonly names: readonly string[];
 
-    constructor(problem: TemplateImportProblem) {
+    constructor(problem: TemplateImportProblem, names: readonly string[] = []) {
         super(`Template import: ${problem}`);
         this.name = 'TemplateImportError';
         this.problem = problem;
+        this.names = names;
     }
 }
 
@@ -41,6 +47,10 @@ const HTML = /\.html?$/i;
 const SHARED = /\.(css|m?js|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf)$/i;
 // A file in a hidden folder or a hidden file, and what macOS adds to a ZIP (`__MACOSX/`).
 const IGNORED = /(^|\/)(__MACOSX\/|\.)/;
+// A file or folder name GenAIx's design file tools take (`mcp-tools.json`, `write_design_files`). Others are refused, not
+// renamed, as an import is stored byte-identical (`12-design-studio-files.md` §2) and a new name would break the
+// references to it (user decision 2026-12-17).
+const ALLOWED_NAME = /^[A-Za-z0-9._-]+$/;
 
 /**
  * The folder every one of the files `names` lies in, e.g. `agentur/` for a ZIP made by compressing that folder, or `''`
@@ -69,10 +79,13 @@ export function zipRoot(names: readonly string[]): string {
 
 /**
  * Reads `file` (one HTML file, or a ZIP of templates and their resources) and sorts its files. A ZIP is read only as
- * far as its directory (`listZipEntries`). Throws a `TemplateImportError` naming the problem.
+ * far as its directory (`listZipEntries`). Throws a `TemplateImportError` naming the problem. The name of the ZIP and of
+ * the folder all its files share may have any characters, as neither is stored in a path.
  */
 export async function readTemplateImport(file: File): Promise<TemplateImport> {
     if (HTML.test(file.name)) {
+        refuseNames([file.name]);
+
         return { file, fileName: file.name, templates: [file.name], shared: [], unassignable: [], unsupported: 0 };
     }
 
@@ -96,6 +109,10 @@ export async function readTemplateImport(file: File): Promise<TemplateImport> {
         throw new TemplateImportError('noHtml');
     }
 
+    const root = zipRoot(supported);
+
+    refuseNames(supported.map((name) => name.slice(root.length)));
+
     return {
         file,
         fileName: file.name,
@@ -104,6 +121,15 @@ export async function readTemplateImport(file: File): Promise<TemplateImport> {
         unassignable: supported.filter((name) => !HTML.test(name) && !SHARED.test(name)),
         unsupported: files.length - supported.length,
     };
+}
+
+// Throws a `TemplateImportError` if a file or folder name in the paths `names` is not allowed (`ALLOWED_NAME`).
+function refuseNames(names: readonly string[]): void {
+    const refused = names.filter((name) => !name.split('/').every((part) => ALLOWED_NAME.test(part)));
+
+    if (refused.length > 0) {
+        throw new TemplateImportError('names', refused);
+    }
 }
 
 /** The file types among `names`, lower case, each once, in order: `css, js, png`. */

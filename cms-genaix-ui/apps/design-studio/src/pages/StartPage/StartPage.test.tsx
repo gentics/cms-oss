@@ -21,23 +21,23 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
 
 const hour = 3_600_000;
 
-// Four design targets, each in its branch's directory of files-private (`design.json` and the page files of the current
+// Four sets, each in its branch's directory of files-private (`design.json` and the page files of the current
 // revision), changed 2 hours to 6 days ago, and a branch directory that is none.
 function designFiles(now: number): Record<string, string> {
-    const design = (branch: string, targetId: string, status: string, hoursAgo: number, revisionCount: number, pages: string[]) => {
-        const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status, by: 'genaix', at: new Date(now - (hoursAgo + i) * hour).toISOString() }));
+    const design = (branch: string, name: string, status: string, hoursAgo: number, revisionCount: number, pages: string[]) => {
+        const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, previous: null, label: 'Imported site.zip', by: 'ui', at: new Date(now - (hoursAgo + i) * hour).toISOString() }));
         const dir = `branches/${branch}/design`;
 
         return {
-            [`${dir}/design.json`]: JSON.stringify({ target_id: targetId, source_node_id: 3, node_id: 41, base: 'base/', current_revision: revisions[0]!.id, revisions }),
-            ...Object.fromEntries(pages.map((page) => [`${dir}/revisions/${revisions[0]!.id}/pages/${page}`, '<html></html>'])),
+            [`${dir}/design.json`]: JSON.stringify({ set_id: branch, name, status, variant: 'imported', branch_id: branch, node_id: 41, current_revision: revisions[0]!.id, revisions }),
+            ...Object.fromEntries(pages.map((page) => [`${dir}/revisions/${revisions[0]!.id}/variants/imported/pages/${page}`, '<html></html>'])),
         };
     };
 
     return {
         ...design('s1', 'Stadtwerke relaunch', 'draft', 2, 2, ['home.de.html', 'home.en.html', 'news.de.html']),
-        ...design('s2', 'Messe 2027 microsite', 'verified', 5, 2, []),
-        ...design('s3', 'Agentur Nordlicht import', 'approved', 72, 1, ['home.de.html']),
+        ...design('s2', 'Messe 2027 microsite', 'decomposed', 5, 2, []),
+        ...design('s3', 'Agentur Nordlicht import', 'reviewed', 72, 1, ['home.de.html']),
         ...design('s4', 'Karriereportal', 'draft', 144, 1, []),
         'branches/s5/notes.txt': 'no design here',
     };
@@ -65,7 +65,7 @@ function stubCms(deleteStatus = 204, uploadMaxBytes?: number, nodes: object[] = 
     const branchIds = new Set(Object.keys(files).map((path) => path.split('/')[1]!));
     const names = Object.values(files).flatMap((text) => {
         try {
-            return [(JSON.parse(text) as { target_id: string }).target_id];
+            return [(JSON.parse(text) as { name: string }).name];
         } catch {
             return [];
         }
@@ -176,7 +176,7 @@ describe('StartPage', () => {
 
         expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual(['Stadtwerke relaunch', 'Messe 2027 microsite', 'Agentur Nordlicht import', 'Karriereportal']);
         expect(within(cards[0]!).getByText('2 hr. ago')).toBeInTheDocument();
-        expect(within(cards[1]!).getByText('Verified')).toBeInTheDocument();
+        expect(within(cards[1]!).getByText('Decomposed')).toBeInTheDocument();
         expect(within(cards[2]!).getByText('3 days ago')).toBeInTheDocument();
     });
 
@@ -302,7 +302,7 @@ describe('StartPage', () => {
         // By its name: the toast is a dialog too.
         await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'New template set' })).not.toBeInTheDocument());
         await vi.waitFor(() => expect(screen.getAllByRole('article')[0]).toHaveAccessibleName('Startseite'));
-        expect(within(screen.getAllByRole('article')[0]!).getByText('Draft')).toBeInTheDocument();
+        expect(within(screen.getAllByRole('article')[0]!).getByText('Reviewed')).toBeInTheDocument();
         expect(screen.getByText('5')).toBeInTheDocument();
         expect(fetch).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ method: 'POST' }));
         expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/21/design/`, expect.objectContaining({ method: 'POST' }));

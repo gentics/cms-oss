@@ -1,27 +1,26 @@
 import i18n from '@shared/i18n';
-import type { DesignMapping } from '@shared/services/apiService/genaix/types';
+import type { DesignDecomposition, DesignRevisionPart } from '@shared/services/apiService/genaix/types';
 import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, loadCmsPackageFileBlob, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
 import { resolveDesignPath } from '@/helper/designPage/designPage';
-import { renameReferences, storedNames } from '@/helper/importNames/importNames';
 import { type TemplateImport, zipRoot } from '@/helper/templateImport/templateImport';
 import { readZipFiles } from '@/helper/zipEntries/zipEntries';
 
 /**
- * Where a template set stands: the status of its current revision (`openapi.yaml`, `DesignRevisionPart.status`).
- * `draft` until the render check passes, `verified` after it, `approved` when the plan is released, `promoted` when
- * the promotion plan has written it to the live node.
+ * Where a template set stands (`status` in its `design.json`, `12-design-studio-files.md` §2): `draft` while variants
+ * are iterated, `in_review` once sent to review, `reviewed` when frozen (an import at once), `decomposed` once a
+ * decomposition exists, `published` when its branch is merged.
  */
-export type TemplateSetStatus = 'draft' | 'verified' | 'approved' | 'promoted';
+export type TemplateSetStatus = DesignRevisionPart['status'];
 
-const STATUSES: readonly string[] = ['draft', 'verified', 'approved', 'promoted'];
+const STATUSES: readonly string[] = ['draft', 'in_review', 'reviewed', 'decomposed', 'published'] satisfies TemplateSetStatus[];
 
 /** A template set of the Design Studio, as far as its overview needs it. */
 export interface TemplateSet {
     /** The id of the CMS branch the set is worked on in: its directory under `BRANCHES_DIR`. */
     id: string;
-    /** The set's name (`name` in its `design.json`), else its design target's id, e.g. `umdasch-2026-11`. */
+    /** The set's name (`name` in its `design.json`), else its `set_id`. */
     name: string;
     status: TemplateSetStatus;
     /** How many versions (revisions) the set has, all deleted with it. */
@@ -34,64 +33,50 @@ export interface TemplateSet {
     nodeId: number | null;
 }
 
-/** A template set as its working area needs it (`fetchTemplateSet`): the set, and its current revision. */
+/** A template set as its working area needs it (`fetchTemplateSet`): the set, and where its current pages lie. */
 export interface OpenTemplateSet extends TemplateSet {
-    /** The id of the current revision, e.g. `r0002-7f3a`; `null` before the first. */
-    currentRevision: string | null;
+    /** The id of the current revision, e.g. `r0002-7f3a`. */
+    currentRevision: string;
+    /** The variant shown, e.g. `imported`; `null` while a briefing's variants are iterated, with none signed off yet. */
+    variant: string | null;
 }
 
 /**
- * A design target's `design.json` (`12-design-studio-files.md` §2): its current revision and an index of all of
- * them. The only design file that changes. A set the Design Studio imported starts without a revision, with the node
- * chosen on the overview as `node_id` and no `source_node_id` (`null`, user decision 2026-12-16), and adds the members after `revisions`, which the contract does
- * not have.
+ * A set's `design.json` (`12-design-studio-files.md` §2), the only design file that changes: its status, its current
+ * revision and an index of all of them. The contract gives an example and no schema.
  */
 export interface DesignFile {
-    /** For an imported set its branch's id. */
-    target_id: string;
-    /** The live node an approved design is promoted to. */
-    source_node_id: number | null;
-    /** The node GenAIx writes to while designing. */
-    node_id: number | null;
-    /** The original package as it was when the target was created, e.g. `base/`. */
-    base: string | null;
-    /** The id of the current revision, e.g. `r0004-7f3a`; `null` before the first. */
-    current_revision: string | null;
-    revisions: DesignRevisionEntry[];
-    /** The CMS branch the set is worked on in. */
-    branch_id?: number;
-    branch_name?: string;
+    /** For an imported set its branch's id (ASSUMED: the contract shows a name, `umdasch-2026-12`). */
+    set_id: string;
     /** The set's name, as given at its import. */
-    name?: string;
-    /** How many HTML templates the import held. */
-    file_count?: number;
-    /** What was imported: a ZIP or one HTML file. */
-    import_type?: 'zip' | 'html';
-    /** When the set was created, ISO 8601: its last change while it has no revision. */
-    created_at?: string;
-}
-
-/** A revision in the index of `design.json`. */
-export interface DesignRevisionEntry {
-    id: string;
-    /** The revision it started from; `null` for the first (assumed: the contract shows only a later revision). */
-    previous: string | null;
+    name: string;
     status: TemplateSetStatus;
-    /** Who wrote it, e.g. `genaix`. */
-    by: string;
-    /** When it was written, ISO 8601. */
-    at: string;
+    /** The signed-off variant, the directory of its files in a revision's `variants/`. */
+    variant: string | null;
+    /** The CMS branch the set is worked on in. */
+    branch_id: number;
+    /** The node the design is for. */
+    node_id: number;
+    /** The id of the current revision, e.g. `r0004-7f3a`. */
+    current_revision: string;
+    /** All revisions, oldest first. */
+    revisions: DesignRevisionEntry[];
 }
 
 /**
- * A revision's own `revision.json`, written once with its directory (`revisions/<id>/revision.json`): "id,
- * previous revision, writer, time" (`12-design-studio-files.md` §2). The contract gives no JSON for it; the field
- * names are those of its entry in `design.json` (ASSUMED until the contract shows the file).
+ * A revision in the index of `design.json`, and its own `revision.json`, written once with its directory
+ * (`revisions/<id>/revision.json`): "id, previous revision, label, writer, time" (`12-design-studio-files.md` §2). The
+ * contract gives no JSON for `revision.json`; its field names are ASSUMED to be those of the entry.
  */
-export interface DesignRevisionFile {
+export interface DesignRevisionEntry {
     id: string;
+    /** The revision it started from; `null` for the first. */
     previous: string | null;
+    /** What made it, e.g. `Imported site.zip`. */
+    label: string;
+    /** Who wrote it: `ui` or `genaix`. */
     by: string;
+    /** When it was written, ISO 8601. */
     at: string;
 }
 
@@ -103,14 +88,18 @@ const DESIGN_STORAGE: CmsPackageStorage = 'files-private';
 
 /**
  * The directory of `DESIGN_STORAGE` with one directory per template set, named by the id of the CMS branch the set is
- * worked on in, so that working on it changes nothing in the production branch. Unlike `12-design-studio-files.md` §2
- * (one package per design target), all sets share `DESIGN_PACKAGE` (user decision 2026-12-15).
+ * worked on in, so that working on it changes nothing in the production branch (`12-design-studio-files.md` §1).
  */
 const BRANCHES_DIR = 'branches';
 
 // The design directory of the set of the branch `branchId`: `design/` of `12-design-studio-files.md` §2.
 function designDir(branchId: string): string {
     return `${BRANCHES_DIR}/${branchId}/design`;
+}
+
+// The directory of the pages of the variant `variant` in a revision's directory (`12-design-studio-files.md` §2).
+function pagesDir(variant: string): string {
+    return `variants/${variant}/pages`;
 }
 
 // Where the set's `design.json` lies in `DESIGN_STORAGE`.
@@ -144,21 +133,21 @@ export async function fetchTemplateSets(signal?: AbortSignal): Promise<TemplateS
 }
 
 /**
- * The template set of the branch `branchId`, with its current revision, or `null` if there is no such set: its
- * directory has no `design.json`, or one that cannot be read (with a warning, as in `fetchTemplateSets`). Every other
+ * The template set of the branch `branchId`, with its current revision and variant, or `null` if there is no such set:
+ * its directory has no `design.json`, or one that cannot be read (with a warning, as in `fetchTemplateSets`). Every other
  * failure is thrown.
  */
 export async function fetchTemplateSet(branchId: string, signal?: AbortSignal): Promise<OpenTemplateSet | null> {
     const read = await readSet(branchId, signal);
 
-    return read && { ...read.set, currentRevision: read.currentRevision };
+    return read && { ...read.set, currentRevision: read.currentRevision, variant: read.variant };
 }
 
-// The set of the branch `branchId` and the id of its current revision, or `null` if its directory has no `design.json`
-// or one `readDesign` refuses. Its page count is the number of page files in `revisions/<current>/pages/` (`PAGE_FILE`):
-// one per page and language (`home.de.html`), as `fetchSetTemplates` lists them; none without a revision. Other files
-// there, such as those an imported ZIP has beside its pages, are not counted.
-async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: TemplateSet; currentRevision: string | null } | null> {
+// The set of the branch `branchId`, the id of its current revision and its variant, or `null` if its directory has no
+// `design.json` or one `readDesign` refuses. Its page count is the number of page files in the current revision's
+// `pagesDir` (`PAGE_FILE`): one per page and language (`home.de.html`), as `fetchSetTemplates` lists them; none without
+// a variant. Other files there, such as those an imported ZIP has beside its pages, are not counted.
+async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: TemplateSet; currentRevision: string; variant: string | null } | null> {
     let text: string;
 
     try {
@@ -177,21 +166,20 @@ async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: T
         return null;
     }
 
-    if (design.currentRevision === null) {
-        return { set: { ...design.set, pageCount: 0 }, currentRevision: null };
-    }
+    const { currentRevision, variant } = design;
+    const pages = variant === null
+        ? []
+        : await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${designDir(branchId)}/revisions/${currentRevision}/${pagesDir(variant)}`, signal);
 
-    const pages = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${designDir(branchId)}/revisions/${design.currentRevision}/pages`, signal);
-
-    return { set: { ...design.set, pageCount: pages.filter((entry) => !entry.directory && PAGE_FILE.test(entry.name)).length }, currentRevision: design.currentRevision };
+    return { set: { ...design.set, pageCount: pages.filter((entry) => !entry.directory && PAGE_FILE.test(entry.name)).length }, currentRevision, variant };
 }
 
 // What the `design.json` `text` of the branch `branchId` says about its set, or `null` (with a warning) if it is not
-// JSON or lacks what the overview needs: `target_id`, and the current revision with its `status` and `at`, or, with no
-// revision yet (`current_revision: null`), `created_at`; such a set is a draft. Its name is `name`, else `target_id`;
-// its node is `node_id` if that is a number.
+// JSON or lacks what the overview needs: `set_id`, a known `status`, and the current revision with its `at`. So a set
+// imported before contract rc.8, which has no `set_id`, is left out (user decision 2026-12-17). Its name is `name`, else
+// `set_id`; its node is `node_id` if that is a number.
 // The text is not trusted to be a `DesignFile`, so only these members are read, each checked.
-function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'pageCount'>; currentRevision: string | null } | null {
+function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'pageCount'>; currentRevision: string; variant: string | null } | null {
     const path = `${DESIGN_PACKAGE}/${designFile(branchId)}`;
     let design: unknown;
 
@@ -203,46 +191,27 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
         return null;
     }
 
-    const { target_id: targetId, node_id: nodeIdValue, current_revision: currentId, revisions, name, created_at: createdAt } = (design ?? {}) as {
-        target_id?: unknown;
-        node_id?: unknown;
-        current_revision?: unknown;
-        revisions?: unknown;
-        name?: unknown;
-        created_at?: unknown;
-    };
+    const { set_id: setId, name, status, variant, node_id: nodeId, current_revision: currentId, revisions } = (design ?? {}) as Partial<Record<keyof DesignFile, unknown>>;
 
-    if (typeof targetId !== 'string') {
-        console.warn(`Design Studio: ${path} has no target_id; the set is left out.`);
+    if (typeof setId !== 'string') {
+        console.warn(`Design Studio: ${path} has no set_id; the set is left out.`);
 
         return null;
     }
 
-    const setName = typeof name === 'string' && name.trim() ? name : targetId;
-    const nodeId = typeof nodeIdValue === 'number' ? nodeIdValue : null;
+    if (typeof status !== 'string' || !STATUSES.includes(status)) {
+        console.warn(`Design Studio: ${path} has no known status; the set is left out.`);
 
-    if (currentId === null) {
-        const created = typeof createdAt === 'string' ? new Date(createdAt) : null;
-
-        if (!created || Number.isNaN(created.getTime())) {
-            console.warn(`Design Studio: ${path} has no revision and no valid created_at; the set is left out.`);
-
-            return null;
-        }
-
-        return {
-            set: { id: branchId, name: setName, status: 'draft', versionCount: Array.isArray(revisions) ? revisions.length : 0, updatedAt: created, nodeId },
-            currentRevision: null,
-        };
+        return null;
     }
 
     const current = Array.isArray(revisions) && typeof currentId === 'string'
-        ? (revisions as { id?: unknown; status?: unknown; at?: unknown }[]).find((revision) => revision?.id === currentId)
+        ? (revisions as { id?: unknown; at?: unknown }[]).find((revision) => revision?.id === currentId)
         : undefined;
     const updatedAt = typeof current?.at === 'string' ? new Date(current.at) : null;
 
-    if (typeof currentId !== 'string' || !current || typeof current.status !== 'string' || !STATUSES.includes(current.status) || !updatedAt || Number.isNaN(updatedAt.getTime())) {
-        console.warn(`Design Studio: ${path} has no current revision with a known status and time; the set is left out.`);
+    if (typeof currentId !== 'string' || !updatedAt || Number.isNaN(updatedAt.getTime())) {
+        console.warn(`Design Studio: ${path} has no current revision with a valid time; the set is left out.`);
 
         return null;
     }
@@ -250,36 +219,37 @@ function readDesign(branchId: string, text: string): { set: Omit<TemplateSet, 'p
     return {
         set: {
             id: branchId,
-            name: setName,
-            status: current.status as TemplateSetStatus,
+            name: typeof name === 'string' && name.trim() ? name : setId,
+            status: status as TemplateSetStatus,
             versionCount: (revisions as unknown[]).length,
             updatedAt,
-            nodeId,
+            nodeId: typeof nodeId === 'number' ? nodeId : null,
         },
         currentRevision: currentId,
+        variant: typeof variant === 'string' && variant ? variant : null,
     };
 }
 
 /**
- * A template of a revision: its page key, e.g. `home`, and its page file in each language, e.g. `{ de:
- * 'branches/12/design/revisions/r0002-7f3a/pages/home.de.html' }`, paths in `DESIGN_STORAGE` of `DESIGN_PACKAGE`.
+ * A template of a revision: its key, the page type, e.g. `home`, and its page file in each language, e.g. `{ de:
+ * 'branches/12/design/revisions/r0002-7f3a/variants/imported/pages/home.de.html' }`, paths in `DESIGN_STORAGE` of
+ * `DESIGN_PACKAGE`.
  */
 export interface DesignTemplate {
     key: string;
     files: Record<string, string>;
 }
 
-// A page file of a revision: `<page_key>.<language>.html` ("one file per page and language, e.g. home.de.html",
-// `12-design-studio-files.md` §2).
+// A page file of a revision: `<page_type>.<language>.html`, e.g. `home.de.html` (`12-design-studio-files.md` §2).
 const PAGE_FILE = /^([^.]+)\.([^.]+)\.html$/;
 
 /**
- * The templates of the revision `revisionId` of the set `setId`: its page files (`revisions/<id>/pages/` in the set's
- * design directory, `listCmsPackageFiles`) grouped by page key, sorted by key, as the format gives no order. Other
- * files are ignored. A revision without pages has none.
+ * The templates of the variant `variant` in the revision `revisionId` of the set `setId`: its page files
+ * (`revisions/<id>/variants/<variant>/pages/` in the set's design directory, `listCmsPackageFiles`) grouped by page
+ * type, sorted by it, as the format gives no order. Other files are ignored. A revision without pages has none.
  */
-export async function fetchSetTemplates(setId: string, revisionId: string, signal?: AbortSignal): Promise<DesignTemplate[]> {
-    const directory = `${designDir(setId)}/revisions/${revisionId}/pages`;
+export async function fetchSetTemplates(setId: string, revisionId: string, variant: string, signal?: AbortSignal): Promise<DesignTemplate[]> {
+    const directory = `${designDir(setId)}/revisions/${revisionId}/${pagesDir(variant)}`;
     const files = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, directory, signal);
     const templates = new Map<string, DesignTemplate>();
 
@@ -306,9 +276,9 @@ export function templateFile(template: DesignTemplate, language: string): string
 }
 
 /**
- * The template of `templates` the link `href` in the page file `from` leads to; `undefined` for any other target. An
- * import leads the links between its pages to the page files; a set imported before 2026-12-17 and a page that is not
- * UTF-8 still have the names before the import (`kontakt.html`), so those count too. `/` is the import's top level, and alone the template `index`, else `home`: the contract names no
+ * The template of `templates` the link `href` in the page file `from` leads to; `undefined` for any other target. The
+ * pages of an import link to each other by the names before the import (`kontakt.html`), as their content is not changed,
+ * so those count too. `/` is the import's top level, and alone the template `index`, else `home`: the contract names no
  * start page (user decision 2026-12-17).
  */
 export function linkedTemplate(templates: readonly DesignTemplate[], from: string, href: string): DesignTemplate | undefined {
@@ -411,10 +381,13 @@ export class TemplateSetNameTakenError extends Error {
 }
 
 /**
- * Who writes the revision an import creates: `by` in its `revision.json` and `design.json` entry. ASSUMED: the contract
- * names only "writer" and shows `genaix` (`12-design-studio-files.md` §2).
+ * Who writes the revision an import creates: `by` in its `revision.json` and `design.json` entry, as the contract's
+ * example names the Design Studio (`12-design-studio-files.md` §2).
  */
-const IMPORT_WRITER = 'design-studio';
+const IMPORT_WRITER = 'ui';
+
+/** The one variant of an import (`12-design-studio-files.md` §2). */
+const IMPORT_VARIANT = 'imported';
 
 // The page key of an imported HTML file: its name without `.html` or `.htm`, each `.` a `-`, as a key has no dot, and
 // `page` if that leaves nothing.
@@ -422,7 +395,7 @@ function pageKey(fileName: string): string {
     return fileName.replace(/\.html?$/i, '').replaceAll('.', '-') || 'page';
 }
 
-// The name an imported HTML file `fileName` is stored under in its revision's `pages/`: `<page_key>.<language>.html`
+// The name an imported HTML file `fileName` is stored under in its variant's `pages/`: `<page_type>.<language>.html`
 // (`PAGE_FILE`, `pageKey`). The language is the primary subtag of the page's `<html lang>`, else of the UI language.
 async function importedPageName(content: Blob, fileName: string): Promise<string> {
     const declared = new DOMParser().parseFromString(await content.text(), 'text/html').documentElement.lang;
@@ -432,87 +405,56 @@ async function importedPageName(content: Blob, fileName: string): Promise<string
     return `${pageKey(fileName)}.${language}.html`;
 }
 
-// A file of an import as it is stored: its directory in the revision's directory, e.g. `pages/css`, and the file.
+// A file of an import as it is stored: its directory in the revision's directory, e.g.
+// `variants/imported/pages/css`, and the file.
 interface ImportedFile {
     directory: string;
     file: File;
 }
 
-// The content `content` of the import's file `name` as it is stored: in an HTML or CSS file the references to files
-// `stored` renames lead to their new names (`renameReferences`); any other content is returned as it is, and so is a
-// file that is not UTF-8, as writing it back would change its characters.
-async function importedContent(content: Blob, name: string, stored: ReadonlyMap<string, string>): Promise<Blob> {
-    if (!/\.(html?|css)$/i.test(name) || [...stored].every(([original, path]) => original === path)) {
-        return content;
-    }
-
-    const bytes = new Uint8Array(await content.arrayBuffer());
-    let text: string;
-
-    try {
-        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-    } catch {
-        console.warn(`Design Studio: ${name} is not UTF-8; its references to renamed files are not changed.`);
-
-        return content;
-    }
-
-    const renamed = renameReferences(text, name, stored);
-
-    return renamed === text ? content : new Blob([renamed]);
-}
-
-// The files the import `templateImport` stores in its revision, under names GenAIx can read (`storedNames`). An HTML
-// file: itself in `pages/` (`importedPageName`). A ZIP: every file `readTemplateImport` listed, its top level (below
-// `zipRoot`) being `pages/`. A page at the top level is renamed as an HTML file is; every other file keeps its path
-// but for characters not allowed. All new names are worked out first, so that the references to a renamed file, links
-// to a page included, lead to the name it is stored under (`importedContent`). A page whose new name another page took
-// keeps its own. Pages in folders are stored but are no templates of the revision (`fetchSetTemplates` lists `pages/`
-// only).
+// The files the import `templateImport` stores in its revision, byte-identical (`12-design-studio-files.md` §2). An HTML
+// file: itself in `pages/` of `IMPORT_VARIANT` (`importedPageName`). A ZIP: every file `readTemplateImport` listed, its
+// top level (below `zipRoot`) being `pages/`. A page at the top level is named as an HTML file is; every other file keeps
+// its path. Links between the pages still name `kontakt.html`, not `kontakt.de.html`; `linkedTemplate` follows them. A
+// page whose new name another page took keeps its own. Pages in folders are stored but are no templates of the revision
+// (`fetchSetTemplates` lists `pages/` only).
 async function importedFiles(templateImport: TemplateImport): Promise<ImportedFile[]> {
     const isZip = /\.zip$/i.test(templateImport.fileName);
     // The templates first: the pages at the top level take their new names in the ZIP's order.
     const names = isZip ? [...templateImport.templates, ...templateImport.shared, ...templateImport.unassignable] : [templateImport.file.name];
     const contents = isZip ? await readZipFiles(templateImport.file, names) : new Map<string, Blob>([[templateImport.file.name, templateImport.file]]);
-    const stored = storedNames(names);
-    // One folder with its slash, or `''`; renamed with its files.
-    const hasRoot = zipRoot(names) !== '';
+    const root = zipRoot(names);
     const pages = new Set<string>();
+    const files: ImportedFile[] = [];
 
-    for (const [name, path] of stored) {
-        const segments = path.split('/');
+    for (const name of names) {
+        const content = contents.get(name)!;
+        const folders = name.slice(root.length).split('/');
+        // `split` gives at least one part.
+        const fileName = folders.pop()!;
+        const directory = [pagesDir(IMPORT_VARIANT), ...folders].join('/');
+        const page = folders.length === 0 && /\.html?$/i.test(fileName) ? await importedPageName(content, fileName) : null;
 
-        if (segments.length === (hasRoot ? 2 : 1) && /\.html?$/i.test(path)) {
-            // `split` gives at least one part.
-            const page = [...segments.slice(0, -1), await importedPageName(contents.get(name)!, segments.at(-1)!)].join('/');
-
-            if (!pages.has(page)) {
-                pages.add(page);
-                stored.set(name, page);
-            }
+        if (page !== null && !pages.has(page)) {
+            pages.add(page);
+            files.push({ directory, file: new File([content], page, { type: 'text/html' }) });
+        } else {
+            files.push({ directory, file: new File([content], fileName) });
         }
     }
 
-    return Promise.all(names.map(async (name) => {
-        const path = stored.get(name)!;
-        const folders = path.split('/').slice(hasRoot ? 1 : 0);
-        const fileName = folders.pop()!;
-        const content = await importedContent(contents.get(name)!, name, stored);
-
-        return { directory: ['pages', ...folders].join('/'), file: new File([content], fileName, pages.has(path) ? { type: 'text/html' } : undefined) };
-    }));
+    return files;
 }
 
 /**
- * The file of a revision that says what its regions become and which files are frozen, beside its `revision.json`. The
- * contract rc.7 calls it `mapping.json` (`12-design-studio-files.md` §3); GenAIx's checks read `decomposition.json`
- * (ioflair, 2026-12-17). ASSUMED until the contract shows it: its format is still that of `DesignMapping`.
+ * The file of a revision that says what its tag types and page types become and which files are frozen, beside its
+ * `revision.json` (`DesignDecomposition`, `12-design-studio-files.md` §3).
  */
 const DECOMPOSITION_FILE = 'decomposition.json';
 
 // The design lock of an import: the SHA-256 of each of its files as stored, by its path in the revision's directory, so
-// that GenAIx's checks can prove them unchanged (`DesignMapping.locked_files`).
-async function lockedFiles(files: readonly ImportedFile[]): Promise<NonNullable<DesignMapping['locked_files']>> {
+// that GenAIx's checks can prove them unchanged (`DesignDecomposition.locked_files`).
+async function lockedFiles(files: readonly ImportedFile[]): Promise<NonNullable<DesignDecomposition['locked_files']>> {
     const entries = await Promise.all(files.map(async ({ directory, file }) => {
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
         const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -527,13 +469,12 @@ async function lockedFiles(files: readonly ImportedFile[]): Promise<NonNullable<
  * Creates the template set `name` for the CMS node `nodeId` from the import `templateImport` (read in the browser,
  * `readTemplateImport`) and resolves it: a CMS branch named `name` (`createCmsBranch`; a name another branch has throws
  * a `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` with `nodeId` as its
- * `node_id`.
+ * `node_id`. The set is `reviewed` at once: an import is frozen.
  *
- * The imported file is stored as the set's first revision, a `draft` (user decisions 2026-12-16 for an HTML file,
- * 2026-12-17 for a ZIP): `revisions/r0001-<hex>/` with its `revision.json`, its `decomposition.json`, which locks every
- * imported file (`lockedFiles`) and has no regions yet, and its files (`importedFiles`), unchanged but for references to
- * renamed files and pages, one upload per directory; then the `design.json` naming that revision
- * as current (`12-design-studio-files.md` §4, steps 1 and 3; steps 2 and 4 guard against another writer, which a branch
+ * The imported file is stored as the set's first revision: `revisions/r0001-<hex>/` with its `revision.json`, its
+ * `decomposition.json`, which locks every imported file (`lockedFiles`) and has no tag types yet, and its files,
+ * byte-identical (`importedFiles`), one upload per directory; then the `design.json` naming that revision as current
+ * (`12-design-studio-files.md` §4, steps 1 and 3; steps 2 and 4 guard against another writer, which a branch
  * just created has not). A ZIP is read, and the files are hashed, before the branch is created, so an import that fails
  * there creates nothing.
  *
@@ -557,22 +498,23 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
 
     const branchId = String(branch.id);
     const createdAt = new Date();
-    const at = createdAt.toISOString();
-    const revision: DesignRevisionFile = { id: `r0001-${crypto.randomUUID().slice(0, 4)}`, previous: null, by: IMPORT_WRITER, at };
-    const decomposition: DesignMapping = { revision_id: revision.id, locked_files: locked, regions: [] };
+    const revision: DesignRevisionEntry = {
+        id: `r0001-${crypto.randomUUID().slice(0, 4)}`,
+        previous: null,
+        label: `Imported ${templateImport.fileName}`,
+        by: IMPORT_WRITER,
+        at: createdAt.toISOString(),
+    };
+    const decomposition: DesignDecomposition = { revision_id: revision.id, page_types: [], locked_files: locked, tag_types: [] };
     const design: DesignFile = {
-        target_id: branchId,
-        source_node_id: null,
-        node_id: nodeId,
-        base: null,
-        current_revision: revision.id,
-        revisions: [{ id: revision.id, previous: null, status: 'draft', by: IMPORT_WRITER, at }],
-        branch_id: branch.id,
-        branch_name: branch.name,
+        set_id: branchId,
         name,
-        file_count: templateImport.templates.length,
-        import_type: /\.zip$/i.test(templateImport.fileName) ? 'zip' : 'html',
-        created_at: at,
+        status: 'reviewed',
+        variant: IMPORT_VARIANT,
+        branch_id: branch.id,
+        node_id: nodeId,
+        current_revision: revision.id,
+        revisions: [revision],
     };
 
     try {
@@ -603,7 +545,7 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
         throw error;
     }
 
-    const pageCount = files.filter(({ directory, file }) => directory === 'pages' && PAGE_FILE.test(file.name)).length;
+    const pageCount = files.filter(({ directory, file }) => directory === pagesDir(IMPORT_VARIANT) && PAGE_FILE.test(file.name)).length;
 
-    return { id: branchId, name, status: 'draft', versionCount: 1, pageCount, updatedAt: createdAt, nodeId };
+    return { id: branchId, name, status: design.status, versionCount: 1, pageCount, updatedAt: createdAt, nodeId };
 }

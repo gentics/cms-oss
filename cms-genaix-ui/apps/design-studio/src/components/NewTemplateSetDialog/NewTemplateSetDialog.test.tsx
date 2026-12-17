@@ -104,21 +104,40 @@ describe('NewTemplateSetDialog', () => {
         expect(within(overview).queryByText(/hashed/)).not.toBeInTheDocument();
     });
 
-    it('names the files as they are stored, a renamed template with its name before, and counts the renamed files', async () => {
+    it('refuses an import with file names not allowed, lists the first five and offers the drop tile again', async () => {
         const user = userEvent.setup();
+        const { onImport } = renderDialog();
 
-        vi.mocked(readTemplateImport).mockResolvedValueOnce({ ...nordlicht, templates: ['index.html', 'Über uns.html'], shared: ['img/mein logo.png'], unassignable: ['Lies mich.md'], unsupported: 0 });
-        renderDialog();
+        vi.mocked(readTemplateImport).mockRejectedValueOnce(new TemplateImportError('names', ['Über uns.html', 'a b.css', 'c d.css', 'e f.css', 'g h.css', 'i j.css', 'k l.css']));
         await openImport(user);
-
         await user.upload(screen.getByLabelText('Template file'), zip);
 
-        const overview = await screen.findByRole('region', { name: 'Import overview · nordlicht-release.zip' });
+        const alert = await screen.findByRole('alert');
 
-        expect(within(overview).getByText('Ueber-uns.html').closest('div')).toHaveTextContent('before: Über uns.html');
-        expect(within(overview).getByText('index.html').closest('div')).not.toHaveTextContent('before');
-        expect(within(overview).getByText('Lies-mich.md')).toBeInTheDocument();
-        expect(within(overview).getByText(/^3 file names were adjusted/)).toBeInTheDocument();
+        expect(alert).toHaveTextContent('7 file names are not allowed. Use only A–Z, a–z, 0–9, dots, hyphens and underscores, in folder names too.');
+        expect(within(alert).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Über uns.html', 'a b.css', 'c d.css', 'e f.css', 'g h.css', 'and 2 more']);
+        expect(screen.getByRole('button', { name: 'Drop HTML files or a ZIP' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Import & lock' })).toBeDisabled();
+        expect(onImport).not.toHaveBeenCalled();
+    });
+
+    it('says in German which HTML file has a name not allowed, and takes it once renamed', async () => {
+        const user = userEvent.setup();
+
+        await i18n.changeLanguage('de');
+        renderDialog();
+        await user.click(await screen.findByRole('button', { name: 'Templates importieren' }));
+        await user.upload(screen.getByLabelText('Template-Datei'), new File(['<html></html>'], 'Über uns.html', { type: 'text/html' }));
+
+        const alert = await screen.findByRole('alert');
+
+        expect(alert).toHaveTextContent('1 Dateiname ist nicht erlaubt.');
+        expect(within(alert).getByText('Über uns.html')).toBeInTheDocument();
+
+        await user.upload(screen.getByLabelText('Template-Datei'), new File(['<html></html>'], 'Ueber-uns.html', { type: 'text/html' }));
+
+        expect(await screen.findByRole('region', { name: 'Import-Übersicht · Ueber-uns.html' })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('keeps a name already given', async () => {

@@ -9,7 +9,7 @@ import i18n from '@/i18n';
 
 import { TemplateCanvas } from './TemplateCanvas';
 
-const pages = 'branches/12/design/revisions/r0002-7f3a/pages';
+const pages = 'branches/12/design/revisions/r0002-7f3a/variants/imported/pages';
 // The page files of the revision: home in German and English, kontakt and news in German only.
 const files: Record<string, string> = {
     'home.de.html': '<h1>Startseite</h1>',
@@ -37,7 +37,7 @@ function stubCms(names = Object.keys(files)) {
 
 async function renderCanvas() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const result = render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" />, { wrapper: createWrapper(queryClient) });
+    const result = render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { wrapper: createWrapper(queryClient) });
 
     await screen.findAllByRole('tab');
 
@@ -212,7 +212,7 @@ describe('TemplateCanvas', () => {
         stubCms();
         render(
             <>
-                <TemplateCanvas setId="12" revisionId="r0002-7f3a" />
+                <TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />
                 <aside aria-label="Panel">
                     <a href="#tag-types">Tag types</a>
                     <div role="separator" aria-label="Resize" aria-valuenow={380} tabIndex={0} />
@@ -312,7 +312,7 @@ describe('TemplateCanvas', () => {
         stubCms([]);
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-        render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" />, { wrapper: createWrapper(queryClient) });
+        render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { wrapper: createWrapper(queryClient) });
 
         expect(await screen.findByText('This version has no templates yet.')).toBeInTheDocument();
         expect(screen.queryByRole('tab')).not.toBeInTheDocument();

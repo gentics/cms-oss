@@ -14,14 +14,16 @@ function stubCms() {
 
         if (url === '/rest/devtools/packages/design-studio/files-private/branches/12/design/design.json') {
             return Response.json({
-                target_id: 'stadtwerke-relaunch',
-                source_node_id: 3,
+                set_id: '12',
+                name: 'stadtwerke-relaunch',
+                status: 'decomposed',
+                variant: 'imported',
+                branch_id: 12,
                 node_id: 41,
-                base: 'base/',
                 current_revision: 'r0002-7f3a',
                 revisions: [
-                    { id: 'r0002-7f3a', previous: 'r0001-4c2d', status: 'verified', by: 'genaix', at },
-                    { id: 'r0001-4c2d', previous: null, status: 'verified', by: 'genaix', at },
+                    { id: 'r0001-4c2d', previous: null, label: 'Imported site.zip', by: 'ui', at },
+                    { id: 'r0002-7f3a', previous: 'r0001-4c2d', label: 'Decomposed', by: 'genaix', at },
                 ],
             });
         }
@@ -77,7 +79,7 @@ describe('SetPage', () => {
         // This CMS has no pages for the revision.
         expect(await within(await screen.findByRole('main')).findByText('This version has no templates yet.')).toBeInTheDocument();
         expect(fetchMock).toHaveBeenCalledWith(
-            `/rest/devtools/packages/design-studio/files-private?path=${encodeURIComponent('branches/12/design/revisions/r0002-7f3a/pages')}`,
+            `/rest/devtools/packages/design-studio/files-private?path=${encodeURIComponent('branches/12/design/revisions/r0002-7f3a/variants/imported/pages')}`,
             expect.anything(),
         );
     });

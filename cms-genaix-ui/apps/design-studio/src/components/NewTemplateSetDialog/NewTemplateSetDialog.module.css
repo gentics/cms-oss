@@ -73,6 +73,18 @@
     color: var(--warning);
   }
 }
+/* The file names not allowed, below the problem's text (its icon and gap wide). */
+.names {
+  margin: 4px 0 0;
+  padding: 0 0 0 20px;
+  list-style: none;
+  color: var(--fg-secondary);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+  & code {
+    font-family: var(--font-mono);
+  }
+}
 /* "Only read in this browser" (mockup `.diff`). */
 .note {
   display: flex;
@@ -150,12 +162,6 @@
     font-family: var(--font-mono);
     font-size: var(--font-size-xs);
   }
-}
-/* The name a renamed template had. */
-.before {
-  display: block;
-  color: var(--fg-muted);
-  font-size: var(--font-size-xs);
 }
 .partFoot {
   margin: 0;

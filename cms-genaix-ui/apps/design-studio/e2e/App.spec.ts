@@ -19,14 +19,14 @@ test.describe('App', () => {
         await expect(node).toHaveText('Stadtwerke');
         await expect(cards).toHaveCount(1);
         await expect(cards.nth(0)).toHaveAccessibleName('stadtwerke-relaunch');
-        await expect(cards.nth(0)).toContainText('Verified');
+        await expect(cards.nth(0)).toContainText('Decomposed');
 
         await node.click();
         await page.getByRole('menuitemradio', { name: 'Messe' }).click();
 
         await expect(cards).toHaveCount(1);
         await expect(cards.nth(0)).toHaveAccessibleName('messe-2027');
-        await expect(cards.nth(0)).toContainText('Draft');
+        await expect(cards.nth(0)).toContainText('Reviewed');
     });
 
     // devCmsStub's stadtwerke-relaunch (branch 12) is at revision r0002-7f3a, written 2 hours before the dev server

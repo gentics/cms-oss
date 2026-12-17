@@ -10,7 +10,7 @@ import styles from './SetPage.module.css';
 
 /**
  * A template set's working area (route `/sets/$setId`, below the Studio's topbar, `StudioLayout`): the canvas with the
- * templates of its current revision (`TemplateCanvas`; none for a set without a revision) beside the panel (`SetPanel`)
+ * templates of its current revision (`TemplateCanvas`; none for a set without a variant) beside the panel (`SetPanel`)
  * on its left. The set's name is only the area's accessible name. On a phone (≤ 640 px) one of them at a time, as the
  * Workspace's left column: the canvas, or the panel at full width, each with the button that switches to the other. A
  * set that does not exist gets a notice with a link back to all sets.
@@ -27,7 +27,7 @@ export function SetPage() {
             {set && (
                 <>
                     <div className={styles.canvas}>
-                        <TemplateCanvas setId={set.id} revisionId={set.currentRevision} onShowPanel={() => setIsPanelShown(true)} />
+                        <TemplateCanvas setId={set.id} revisionId={set.currentRevision} variant={set.variant} onShowPanel={() => setIsPanelShown(true)} />
                     </div>
                     <SetPanel onHide={() => setIsPanelShown(false)} />
                 </>

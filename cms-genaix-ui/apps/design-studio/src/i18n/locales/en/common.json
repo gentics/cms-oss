@@ -32,9 +32,10 @@
         },
         "status": {
             "draft": "Draft",
-            "verified": "Verified",
-            "approved": "Approved",
-            "promoted": "Live"
+            "in_review": "In review",
+            "reviewed": "Reviewed",
+            "decomposed": "Decomposed",
+            "published": "Live"
         },
         "newSet": {
             "title": "New template set",
@@ -58,9 +59,6 @@
             "notShown": "Stored, not shown as a template",
             "shared": "Shared resources",
             "unassignable": "Not assignable",
-            "before": "before: {{name}}",
-            "renamed_one": "{{count}} file name was adjusted (umlauts, spaces, special characters). References in HTML and CSS are changed with it.",
-            "renamed_other": "{{count}} file names were adjusted (umlauts, spaces, special characters). References in HTML and CSS are changed with them.",
             "unsupported_one": "{{count}} file in the ZIP is password-protected or uses an unsupported compression and was left out",
             "unsupported_other": "{{count}} files in the ZIP are password-protected or use an unsupported compression and were left out",
             "notAdded": "{{name}} was not attached",
@@ -68,6 +66,9 @@
             "tooLarge": "It is {{size}} MB; files can be up to {{max}} MB.",
             "unreadable": "The file cannot be read",
             "noHtml": "No HTML file found – a template set needs at least one",
+            "names_one": "{{count}} file name is not allowed. Use only A–Z, a–z, 0–9, dots, hyphens and underscores, in folder names too. Rename it, adjust the references to it and import again.",
+            "names_other": "{{count}} file names are not allowed. Use only A–Z, a–z, 0–9, dots, hyphens and underscores, in folder names too. Rename them, adjust the references to them and import again.",
+            "moreNames": "and {{count}} more",
             "submit": "Import & lock",
             "imported": "Imported · design lock active"
         },

@@ -67,6 +67,30 @@ describe('readTemplateImport', () => {
     it('refuses a ZIP without HTML', async () => {
         await expect(readTemplateImport(zipWith('css/main.css', '.hidden.html'))).rejects.toMatchObject({ name: 'TemplateImportError', problem: 'noHtml' });
     });
+
+    it('refuses a ZIP with other characters than A-Z a-z 0-9 . _ - in a file or folder name, and names those files', async () => {
+        const file = zipWith('index.html', 'css/main_v1.2-min.css', 'Über uns.html', 'U\u0308ber.html', 'Bilder Ö/logo.png', 'img/a b.png', 'img/日本.png', 'a(1).txt', 'a\\b.css');
+
+        await expect(readTemplateImport(file)).rejects.toMatchObject({
+            name: 'TemplateImportError',
+            problem: 'names',
+            names: ['Über uns.html', 'U\u0308ber.html', 'Bilder Ö/logo.png', 'img/a b.png', 'img/日本.png', 'a(1).txt', 'a\\b.css'],
+        });
+    });
+
+    it('refuses an HTML file with such a name', async () => {
+        await expect(readTemplateImport(new File(['<html></html>'], 'Über uns.html'))).rejects.toMatchObject({ problem: 'names', names: ['Über uns.html'] });
+    });
+
+    it('takes any name for the folder all files share, and for files it leaves out', async () => {
+        const file = zipWith('Müller AG/index.html', 'Müller AG/css/main.css', 'Müller AG/.mein cache', '__MACOSX/Müller AG/._index.html');
+
+        expect(await readTemplateImport(file)).toMatchObject({ templates: ['Müller AG/index.html'], shared: ['Müller AG/css/main.css'] });
+    });
+
+    it('names the files not allowed below the folder they share', async () => {
+        await expect(readTemplateImport(zipWith('Müller AG/index.html', 'Müller AG/mein stil.css'))).rejects.toMatchObject({ names: ['mein stil.css'] });
+    });
 });
 
 describe('fileTypes', () => {

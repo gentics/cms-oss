@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { BadgeCheckIcon, CircleCheckIcon, LayoutTemplateIcon, type LucideIcon, PencilIcon, RocketIcon, TrashIcon } from 'lucide-react';
+import { BlocksIcon, CircleCheckIcon, EyeIcon, LayoutTemplateIcon, type LucideIcon, PencilIcon, RocketIcon, TrashIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
@@ -10,12 +10,13 @@ import type { TemplateSetStatus } from '@/services/templateSetService/templateSe
 import styles from './TemplateCard.module.css';
 
 // The badge of each status: its icon and its colour (design.md §3.3 status chips; `default` is the standard badge).
-// Being worked on (draft, render check passed) is the standard badge; released or live is a success.
+// Being worked on is the standard badge; live is a success.
 const statusBadges: Record<TemplateSetStatus, { icon: LucideIcon; tone: 'default' | 'warning' | 'success' }> = {
     draft: { icon: PencilIcon, tone: 'default' },
-    verified: { icon: CircleCheckIcon, tone: 'default' },
-    approved: { icon: BadgeCheckIcon, tone: 'success' },
-    promoted: { icon: RocketIcon, tone: 'success' },
+    in_review: { icon: EyeIcon, tone: 'default' },
+    reviewed: { icon: CircleCheckIcon, tone: 'default' },
+    decomposed: { icon: BlocksIcon, tone: 'default' },
+    published: { icon: RocketIcon, tone: 'success' },
 };
 
 interface TemplateCardProps {

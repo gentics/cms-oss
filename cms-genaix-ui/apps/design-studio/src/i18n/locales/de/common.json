@@ -32,9 +32,10 @@
         },
         "status": {
             "draft": "Entwurf",
-            "verified": "Geprüft",
-            "approved": "Freigegeben",
-            "promoted": "Live"
+            "in_review": "In Review",
+            "reviewed": "Geprüft",
+            "decomposed": "Zerlegt",
+            "published": "Live"
         },
         "newSet": {
             "title": "Neues Template-Set",
@@ -58,9 +59,6 @@
             "notShown": "Gespeichert, nicht als Template gezeigt",
             "shared": "Geteilte Ressourcen",
             "unassignable": "Nicht zuordenbar",
-            "before": "vorher: {{name}}",
-            "renamed_one": "{{count}} Dateiname wurde angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
-            "renamed_other": "{{count}} Dateinamen wurden angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
             "unsupported_one": "{{count}} Datei im ZIP ist passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlt",
             "unsupported_other": "{{count}} Dateien im ZIP sind passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlen",
             "notAdded": "{{name}} wurde nicht angehängt",
@@ -68,6 +66,9 @@
             "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
             "unreadable": "Die Datei lässt sich nicht lesen",
             "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
+            "names_one": "{{count}} Dateiname ist nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "names_other": "{{count}} Dateinamen sind nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "moreNames": "und {{count}} weitere",
             "submit": "Importieren & sperren",
             "imported": "Importiert · Design-Lock aktiv"
         },

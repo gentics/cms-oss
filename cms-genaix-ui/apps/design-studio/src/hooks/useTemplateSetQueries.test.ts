@@ -26,7 +26,7 @@ const sets: TemplateSet[] = [
 ];
 
 // The first set as its working area loads it, with its current revision.
-const openSet: OpenTemplateSet = { ...sets[0]!, currentRevision: 'r0002-aaaa' };
+const openSet: OpenTemplateSet = { ...sets[0]!, currentRevision: 'r0002-aaaa', variant: 'imported' };
 
 describe('useTemplateSets', () => {
     afterEach(() => {
@@ -93,22 +93,22 @@ describe('useSetTemplates and useTemplateDocument', () => {
     });
 
     it('loads the templates of a revision under their key', async () => {
-        const templates = [{ key: 'home', files: { de: 'branches/s1/design/revisions/r0002-aaaa/pages/home.de.html' } }];
+        const templates = [{ key: 'home', files: { de: 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/home.de.html' } }];
 
         vi.mocked(fetchSetTemplates).mockResolvedValue(templates);
         const queryClient = createQueryClient();
 
-        const { result } = renderHook(() => useSetTemplates('s1', 'r0002-aaaa'), { wrapper: createWrapper(queryClient) });
+        const { result } = renderHook(() => useSetTemplates('s1', 'r0002-aaaa', 'imported'), { wrapper: createWrapper(queryClient) });
 
         await waitFor(() => expect(result.current.data).toEqual(templates));
-        expect(fetchSetTemplates).toHaveBeenCalledWith('s1', 'r0002-aaaa', expect.any(AbortSignal));
-        expect(queryClient.getQueryData(templateSetKeys.templates('s1', 'r0002-aaaa'))).toEqual(templates);
+        expect(fetchSetTemplates).toHaveBeenCalledWith('s1', 'r0002-aaaa', 'imported', expect.any(AbortSignal));
+        expect(queryClient.getQueryData(templateSetKeys.templates('s1', 'r0002-aaaa', 'imported'))).toEqual(templates);
     });
 
-    it('has no templates, without a request, for a set without a revision', async () => {
+    it('has no templates, without a request, for a set without a variant', async () => {
         const queryClient = createQueryClient();
 
-        const { result } = renderHook(() => useSetTemplates('s1', null), { wrapper: createWrapper(queryClient) });
+        const { result } = renderHook(() => useSetTemplates('s1', 'r0002-aaaa', null), { wrapper: createWrapper(queryClient) });
 
         await waitFor(() => expect(result.current.data).toEqual([]));
         expect(fetchSetTemplates).not.toHaveBeenCalled();
@@ -120,8 +120,8 @@ describe('useSetTemplates and useTemplateDocument', () => {
         vi.mocked(fetchTemplatePage).mockResolvedValue('<link rel="stylesheet" href="../assets/site.css"><h1>Home</h1>');
         vi.mocked(fetchTemplateFile).mockResolvedValue(css);
         const queryClient = createQueryClient();
-        const home = 'branches/s1/design/revisions/r0002-aaaa/pages/home.de.html';
-        const news = 'branches/s1/design/revisions/r0002-aaaa/pages/news.de.html';
+        const home = 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/home.de.html';
+        const news = 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/news.de.html';
 
         const { result, unmount } = renderHook(() => useTemplateDocument('s1', home), { wrapper: createWrapper(queryClient) });
 
@@ -137,15 +137,15 @@ describe('useSetTemplates and useTemplateDocument', () => {
         expect(fetchTemplatePage).toHaveBeenCalledTimes(2);
         expect(fetchTemplatePage).toHaveBeenCalledWith(home, expect.any(AbortSignal));
         expect(fetchTemplateFile).toHaveBeenCalledTimes(1);
-        expect(fetchTemplateFile).toHaveBeenCalledWith('branches/s1/design/revisions/r0002-aaaa/assets/site.css', expect.any(AbortSignal));
-        expect(queryClient.getQueryData(templateSetKeys.file('s1', 'branches/s1/design/revisions/r0002-aaaa/assets/site.css'))).toBe(css);
+        expect(fetchTemplateFile).toHaveBeenCalledWith('branches/s1/design/revisions/r0002-aaaa/variants/imported/assets/site.css', expect.any(AbortSignal));
+        expect(queryClient.getQueryData(templateSetKeys.file('s1', 'branches/s1/design/revisions/r0002-aaaa/variants/imported/assets/site.css'))).toBe(css);
     });
 
     it('notifies once loading a page has failed for good', async () => {
         vi.mocked(fetchTemplatePage).mockRejectedValue(new TypeError('Failed to fetch'));
         const queryClient = createQueryClient({ defaultOptions: { queries: { retry: false } } });
 
-        renderHook(() => useTemplateDocument('s1', 'branches/s1/design/revisions/r0002-aaaa/pages/home.de.html'), { wrapper: createWrapper(queryClient) });
+        renderHook(() => useTemplateDocument('s1', 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/home.de.html'), { wrapper: createWrapper(queryClient) });
 
         await waitFor(() => expect(useErrorNotificationStore.getState().errors).toEqual([expect.objectContaining({ messageKey: 'studio.canvas.loadFailed' })]));
         expect(fetchTemplateFile).not.toHaveBeenCalled();
@@ -155,7 +155,7 @@ describe('useSetTemplates and useTemplateDocument', () => {
         vi.mocked(fetchSetTemplates).mockRejectedValue(new TypeError('Failed to fetch'));
         const queryClient = createQueryClient({ defaultOptions: { queries: { retry: false } } });
 
-        const { result } = renderHook(() => useSetTemplates('s1', 'r0002-aaaa'), { wrapper: createWrapper(queryClient) });
+        const { result } = renderHook(() => useSetTemplates('s1', 'r0002-aaaa', 'imported'), { wrapper: createWrapper(queryClient) });
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(useErrorNotificationStore.getState().errors).toEqual([expect.objectContaining({ messageKey: 'studio.canvas.loadFailed' })]);
@@ -165,7 +165,7 @@ describe('useSetTemplates and useTemplateDocument', () => {
 describe('useDeleteTemplateSet', () => {
     const twoSets: TemplateSet[] = [
         sets[0]!,
-        { id: 's2', name: 'Messe 2027 microsite', status: 'verified', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T07:00:00Z'), nodeId: 41 },
+        { id: 's2', name: 'Messe 2027 microsite', status: 'decomposed', versionCount: 2, pageCount: 0, updatedAt: new Date('2026-12-14T07:00:00Z'), nodeId: 41 },
     ];
 
     afterEach(() => {
@@ -230,7 +230,7 @@ describe('useImportTemplateSet', () => {
     });
 
     it('imports the set for its node, puts it at the top of the cached list and reads the list again', async () => {
-        const imported: TemplateSet = { id: 'import-1', name: 'Nordlicht', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-14T12:00:00Z'), nodeId: 41 };
+        const imported: TemplateSet = { id: 'import-1', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 0, updatedAt: new Date('2026-12-14T12:00:00Z'), nodeId: 41 };
 
         vi.mocked(importTemplateSet).mockResolvedValue(imported);
         vi.mocked(fetchTemplateSets).mockResolvedValue([imported, ...sets]);

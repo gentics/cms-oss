@@ -11,7 +11,7 @@ export interface TemplateImport {
     shared: string[];
     /** Every other file. */
     unassignable: string[];
-    /** Files of the ZIP packed with a method the browser cannot unpack, left out of the lists above. */
+    /** Files of the ZIP the browser cannot unpack (another method, or password-protected), left out of the lists above. */
     unsupported: number;
 }
 
@@ -41,6 +41,31 @@ const HTML = /\.html?$/i;
 const SHARED = /\.(css|m?js|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf)$/i;
 // A file in a hidden folder or a hidden file, and what macOS adds to a ZIP (`__MACOSX/`).
 const IGNORED = /(^|\/)(__MACOSX\/|\.)/;
+
+/**
+ * The folder every one of the files `names` lies in, e.g. `agentur/` for a ZIP made by compressing that folder, or `''`
+ * when they do not share one. The files below it are the import's top level (`importTemplateSet`).
+ */
+export function zipRoot(names: readonly string[]): string {
+    const firstName = names[0];
+
+    // No files: no shared folder.
+    if (firstName === undefined) {
+        return '';
+    }
+
+    const slashAt = firstName.indexOf('/');
+
+    // The first file lies at the top (no "/"), or its path starts with "/": no shared folder.
+    if (slashAt <= 0) {
+        return '';
+    }
+
+    // Its first folder, the slash included, e.g. "agentur/" of "agentur/index.html".
+    const folder = firstName.slice(0, slashAt + 1);
+
+    return names.every((name) => name.startsWith(folder)) ? folder : '';
+}
 
 /**
  * Reads `file` (one HTML file, or a ZIP of templates and their resources) and sorts its files. A ZIP is read only as

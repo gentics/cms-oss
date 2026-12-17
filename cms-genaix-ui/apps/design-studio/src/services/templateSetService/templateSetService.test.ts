@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@shared/i18n';
 import { HttpError } from '@shared/services/httpService/httpService';
 
+import { deflate, zip } from '@/test/zip';
+
 import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, templateFile, TemplateSetNameTakenError } from './templateSetService';
 
 function design(targetId: string, status: string, at: string, revisionCount = 1) {
@@ -411,6 +413,7 @@ describe('fetchTemplateFile', () => {
 
 describe('deleteTemplateSet', () => {
     afterEach(() => {
+        vi.useRealTimers();
         vi.unstubAllGlobals();
     });
 
@@ -454,10 +457,87 @@ describe('deleteTemplateSet', () => {
         expect(deleted(fetchMock)).not.toContain(`${ROOT}/branches/12/design/design.json`);
         expect((await fetchTemplateSets()).map((templateSet) => templateSet.id)).toEqual(['12', '15']);
     });
+
+    // The CMS stand-in, except that the requests in `failures` (by method and URL) fail first: each as often as given,
+    // with a 502 or a network error. Answers how often each request was sent.
+    function stubFlakyCms(failures: Record<string, { times: number; error: 502 | 'network' }>) {
+        const fetchMock = stubCms(files);
+        const cms = fetchMock.getMockImplementation()!;
+        const sent = new Map<string, number>();
+
+        fetchMock.mockImplementation(async (input, init) => {
+            const request = `${init?.method ?? 'GET'} ${String(input)}`;
+            const count = (sent.get(request) ?? 0) + 1;
+            const failure = failures[request];
+
+            sent.set(request, count);
+
+            if (failure && count <= failure.times) {
+                if (failure.error === 'network') {
+                    throw new TypeError('Failed to fetch');
+                }
+
+                return new Response(null, { status: 502 });
+            }
+
+            return cms(input, init);
+        });
+
+        return { fetchMock, sent };
+    }
+
+    const page = `DELETE ${ROOT}/branches/12/design/revisions/r0001-aaaa/pages/home.de.html`;
+    // The listing of the set's own directory, the first request of a delete.
+    const listing = `GET ${ROOT}?path=branches%2F12`;
+
+    it('tries a request again that fails with a 502 or a network error, and deletes the set', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        const { sent } = stubFlakyCms({
+            [listing]: { times: 1, error: 502 },
+            [page]: { times: 2, error: 502 },
+            'DELETE /rest/branch/12': { times: 1, error: 'network' },
+        });
+
+        const deleting = deleteTemplateSet('12');
+
+        await vi.runAllTimersAsync();
+        await deleting;
+
+        expect([sent.get(listing), sent.get(page), sent.get('DELETE /rest/branch/12')]).toEqual([2, 3, 2]);
+        expect((await fetchTemplateSets()).map((templateSet) => templateSet.id)).toEqual(['15']);
+    });
+
+    it('gives up after three tries: throws the 502 and keeps the design.json, so the delete can be repeated', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        const { fetchMock, sent } = stubFlakyCms({ [page]: { times: 3, error: 502 } });
+
+        const deleting = expect(deleteTemplateSet('12')).rejects.toMatchObject({ name: 'HttpError', status: 502 });
+
+        await vi.runAllTimersAsync();
+        await deleting;
+
+        expect(sent.get(page)).toBe(3);
+        expect(deleted(fetchMock)).not.toContain(`${ROOT}/branches/12/design/design.json`);
+        expect((await fetchTemplateSets()).map((templateSet) => templateSet.id)).toEqual(['12', '15']);
+    });
+
+    it('does not try any other failure again', async () => {
+        const fetchMock = stubCms(files, { deleteStatus: 500 });
+
+        await expect(deleteTemplateSet('12')).rejects.toMatchObject({ name: 'HttpError', status: 500 });
+        expect(deleted(fetchMock).filter((url) => `DELETE ${url}` === page)).toHaveLength(1);
+    });
 });
 
 describe('importTemplateSet', () => {
-    const zipImport = { file: new File([''], 'nordlicht-release.zip'), fileName: 'nordlicht-release.zip', templates: ['index.html', 'news/detail.html'], shared: ['css/main.css'], unassignable: ['README.md'], unsupported: 1 };
+    const zipFile = new File([zip([
+        { name: 'index.html', data: '<html lang="en"><body>Home</body></html>' },
+        { name: 'news/detail.html', data: '<html lang="en"><body>News</body></html>' },
+        { name: 'css/main.css', data: 'body { color: black }' },
+        { name: 'README.md', data: '# Nordlicht' },
+        { name: 'packed.html', method: 12 },
+    ])], 'nordlicht-release.zip');
+    const zipImport = { file: zipFile, fileName: 'nordlicht-release.zip', templates: ['index.html', 'news/detail.html'], shared: ['css/main.css'], unassignable: ['README.md'], unsupported: 1 };
     const page = '<!DOCTYPE html><html lang="de-AT"><head><title>Grüße</title></head><body>Start</body></html>';
     const htmlImport = { file: new File([page], 'Startseite.html', { type: 'text/html' }), fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 };
 
@@ -467,19 +547,21 @@ describe('importTemplateSet', () => {
         vi.restoreAllMocks();
     });
 
-    it('creates a CMS branch named after the set and, in its directory, a design.json for its node without a revision', async () => {
+    it('creates a CMS branch named after the set and, in its directory, a design.json for its node naming its first revision', async () => {
         vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T09:00:00Z') });
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
         const fetchMock = stubCms({});
 
         expect(await importTemplateSet('Agentur Nordlicht', 41, zipImport)).toEqual({
-            id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 0, pageCount: 0, updatedAt: new Date('2026-12-15T09:00:00Z'), nodeId: 41,
+            id: '21', name: 'Agentur Nordlicht', status: 'draft', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-15T09:00:00Z'), nodeId: 41,
         });
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/branch');
         expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({ name: 'Agentur Nordlicht' });
         expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/21/design/`, expect.objectContaining({ method: 'POST', credentials: 'same-origin' }));
 
-        const upload = (fetchMock.mock.calls[1]![1]?.body as FormData).get('file') as File;
+        // The design.json is written last.
+        const upload = (fetchMock.mock.calls.at(-1)![1]?.body as FormData).get('file') as File;
 
         expect(upload.name).toBe('design.json');
         expect(JSON.parse(await upload.text())).toEqual({
@@ -487,8 +569,8 @@ describe('importTemplateSet', () => {
             source_node_id: null,
             node_id: 41,
             base: null,
-            current_revision: null,
-            revisions: [],
+            current_revision: 'r0001-3c9e',
+            revisions: [{ id: 'r0001-3c9e', previous: null, status: 'draft', by: 'design-studio', at: '2026-12-15T09:00:00.000Z' }],
             branch_id: 21,
             branch_name: 'Agentur Nordlicht',
             name: 'Agentur Nordlicht',
@@ -560,6 +642,109 @@ describe('importTemplateSet', () => {
 
         expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', revision: 1, versionCount: 1, pageCount: 1 });
         expect(await fetchSetTemplates('21', 'r0001-3c9e')).toEqual([{ key: 'Startseite', files: { de: 'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html' } }]);
+    });
+
+    it('stores a ZIP below the folder it was compressed in: its top-level pages renamed, every other file at its path below pages/, unchanged', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const index = '<!DOCTYPE html><html lang="en"><head><link rel="stylesheet" href="css/style.css"></head><body>Willkommen – Grüße</body></html>';
+        const kontakt = '<html lang="de"><body>Kontakt</body></html>';
+        const artikel = '<html lang="en"><head><link rel="stylesheet" href="../css/style.css"></head></html>';
+        const logo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+        const file = new File([zip([
+            { name: 'agentur/', data: '' },
+            { name: 'agentur/index.html', method: 8, data: await deflate(index) },
+            { name: 'agentur/kontakt.html', data: kontakt },
+            { name: 'agentur/news/artikel.html', data: artikel },
+            { name: 'agentur/css/style.css', data: 'body { background: url(../img/logo.png) }' },
+            { name: 'agentur/img/logo.png', data: logo },
+        ])], 'agentur.zip');
+        const fetchMock = stubCms({});
+
+        const set = await importTemplateSet('Agentur', 41, {
+            file,
+            fileName: 'agentur.zip',
+            templates: ['agentur/index.html', 'agentur/kontakt.html', 'agentur/news/artikel.html'],
+            shared: ['agentur/css/style.css', 'agentur/img/logo.png'],
+            unassignable: [],
+            unsupported: 0,
+        });
+
+        expect(set).toMatchObject({ versionCount: 1, pageCount: 2 });
+
+        const stored = await uploads(fetchMock);
+        const revision = 'branches/21/design/revisions/r0001-3c9e';
+
+        expect(stored.map((upload) => upload.path)).toEqual([
+            `${revision}/revision.json`,
+            `${revision}/pages/index.en.html`,
+            `${revision}/pages/kontakt.de.html`,
+            `${revision}/pages/news/artikel.html`,
+            `${revision}/pages/css/style.css`,
+            `${revision}/pages/img/logo.png`,
+            'branches/21/design/design.json',
+        ]);
+        expect(stored[1]).toMatchObject({ type: 'text/html', text: index });
+        expect(stored[3]?.text).toBe(artikel);
+
+        // One upload per directory.
+        const directories = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith(`${ROOT}/`) && init?.method === 'POST').map(([url]) => String(url).slice(ROOT.length + 1));
+
+        expect(directories).toEqual([`${revision}/`, `${revision}/pages/`, `${revision}/pages/news/`, `${revision}/pages/css/`, `${revision}/pages/img/`, 'branches/21/design/']);
+        expect(JSON.parse(stored.at(-1)!.text)).toMatchObject({ current_revision: 'r0001-3c9e', import_type: 'zip', file_count: 3 });
+
+        // Its pages at the top level are the revision's templates; the page in a folder is not.
+        expect((await fetchSetTemplates('21', 'r0001-3c9e')).map((template) => template.key)).toEqual(['index', 'kontakt']);
+    });
+
+    it('is deleted again with every file it wrote, then its branch, its design.json last, and is no longer listed', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const fetchMock = stubCms({});
+
+        await importTemplateSet('Agentur Nordlicht', 41, zipImport);
+
+        const written = (await uploads(fetchMock)).map((upload) => upload.path);
+
+        expect(written).toContain('branches/21/design/revisions/r0001-3c9e/pages/news/detail.html');
+        expect(await fetchTemplateSets()).toEqual([expect.objectContaining({ id: '21' })]);
+
+        fetchMock.mockClear();
+        await deleteTemplateSet('21');
+
+        const deletes = deleted(fetchMock);
+        const design = 'branches/21/design/design.json';
+
+        // Every file but the design.json, in any order, as they are deleted at the same time.
+        expect(deletes.slice(0, -2).sort()).toEqual(written.filter((path) => path !== design).map((path) => `${ROOT}/${path}`).sort());
+        expect(deletes.slice(-2)).toEqual(['/rest/branch/21', `${ROOT}/${design}`]);
+        expect(await fetchTemplateSets()).toEqual([]);
+    });
+
+    it('is listed with the same page count as the import gave: its pages only, not the other files at the ZIP\'s top level', async () => {
+        stubCms({});
+
+        const imported = await importTemplateSet('Agentur Nordlicht', 41, zipImport);
+        const [listed] = await fetchTemplateSets();
+
+        // index.html becomes a page; README.md lies beside it in pages/, news/detail.html in a folder.
+        expect(imported.pageCount).toBe(1);
+        expect(listed?.pageCount).toBe(1);
+    });
+
+    it('keeps the name of a top-level page whose new name another page took', async () => {
+        const fetchMock = stubCms({});
+        const file = new File([zip([{ name: 'index.html', data: '<html lang="en"></html>' }, { name: 'index.htm', data: '<html lang="en"></html>' }])], 'site.zip');
+
+        const set = await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['index.html', 'index.htm'], shared: [], unassignable: [], unsupported: 0 });
+
+        expect((await uploads(fetchMock)).map((upload) => upload.path.split('/').pop())).toEqual(['revision.json', 'index.en.html', 'index.htm', 'design.json']);
+        expect(set.pageCount).toBe(1);
+    });
+
+    it('creates no branch for a ZIP it cannot unpack', async () => {
+        const fetchMock = stubCms({});
+
+        await expect(importTemplateSet('Broken', 41, { ...zipImport, file: new File(['no zip'], 'broken.zip'), fileName: 'broken.zip' })).rejects.toThrow('No end of central directory record');
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('deletes the branch again when the revision cannot be written, and writes no design.json', async () => {

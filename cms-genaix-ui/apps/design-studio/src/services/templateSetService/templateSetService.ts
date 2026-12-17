@@ -2,7 +2,8 @@ import i18n from '@shared/i18n';
 import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, loadCmsPackageFileBlob, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
-import type { TemplateImport } from '@/helper/templateImport/templateImport';
+import { type TemplateImport, zipRoot } from '@/helper/templateImport/templateImport';
+import { readZipFiles } from '@/helper/zipEntries/zipEntries';
 
 /**
  * Where a template set stands: the status of its current revision (`openapi.yaml`, `DesignRevisionPart.status`).
@@ -163,8 +164,9 @@ export async function fetchTemplateSet(branchId: string, signal?: AbortSignal): 
 }
 
 // The set of the branch `branchId` and the id of its current revision, or `null` if its directory has no `design.json`
-// or one `readDesign` refuses. Its page count is the number of files in `revisions/<current>/pages/`: one per page and
-// language (`home.de.html`); none without a revision.
+// or one `readDesign` refuses. Its page count is the number of page files in `revisions/<current>/pages/` (`PAGE_FILE`):
+// one per page and language (`home.de.html`), as `fetchSetTemplates` lists them; none without a revision. Other files
+// there, such as those an imported ZIP has beside its pages, are not counted.
 async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: TemplateSet; currentRevision: string | null } | null> {
     let text: string;
 
@@ -190,7 +192,7 @@ async function readSet(branchId: string, signal?: AbortSignal): Promise<{ set: T
 
     const pages = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${designDir(branchId)}/revisions/${design.currentRevision}/pages`, signal);
 
-    return { set: { ...design.set, pageCount: pages.filter((entry) => !entry.directory).length }, currentRevision: design.currentRevision };
+    return { set: { ...design.set, pageCount: pages.filter((entry) => !entry.directory && PAGE_FILE.test(entry.name)).length }, currentRevision: design.currentRevision };
 }
 
 // What the `design.json` `text` of the branch `branchId` says about its set, or `null` (with a warning) if it is not
@@ -326,21 +328,46 @@ export function fetchTemplateFile(path: string, signal?: AbortSignal): Promise<B
  * Deletes the template set `id`: every file under its branch's directory (`deleteCmsPackageFile`; the CMS deletes no
  * directories, so they stay, empty), then its CMS branch (`deleteCmsBranch`), and its `design.json` last, so that a
  * delete that stops before the branch leaves the set listed and can be repeated; once the branch is gone, the set is
- * no longer listed (`fetchTemplateSets`). A `404` counts as deleted, as the file or branch is gone either way; every
- * other error is thrown.
+ * no longer listed (`fetchTemplateSets`). A `404` counts as deleted, as the file or branch is gone either way. Each
+ * request that fails with a `502` or a network error is tried again (`retryFailedRequest`), as a set imported from a
+ * ZIP takes hundreds of requests and one lost connection should not stop it; every other error is thrown.
  */
 export async function deleteTemplateSet(id: string): Promise<void> {
     const design = designFile(id);
     const files = (await listFilesUnder(`${BRANCHES_DIR}/${id}`)).filter((path) => path !== design);
 
-    await Promise.all(files.map((path) => ignoreNotFound(deleteCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, path))));
-    await ignoreNotFound(deleteCmsBranch(id));
-    await ignoreNotFound(deleteCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, design));
+    await Promise.all(files.map((path) => ignoreNotFound(retryFailedRequest(() => deleteCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, path)))));
+    await ignoreNotFound(retryFailedRequest(() => deleteCmsBranch(id)));
+    await ignoreNotFound(retryFailedRequest(() => deleteCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, design)));
+}
+
+/** How often a failed request of `deleteTemplateSet` is tried again, and how long it waits before each try. */
+const RETRIES = 2;
+const RETRY_DELAY_MS = 500;
+
+// Runs `request`, and again up to `RETRIES` times, `RETRY_DELAY_MS` apart, while it fails with a `502` (a proxy or
+// gateway got no answer from the CMS, as the dev server's proxy answers a lost connection) or a network error (`fetch`
+// rejects with a `TypeError`). Only for requests that may be repeated: listing, and deleting, whose repeat of a file
+// already deleted answers `404`. The last failure, and every other one, is thrown.
+async function retryFailedRequest<T>(request: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await request();
+        } catch (error) {
+            const isRetryable = (error instanceof HttpError && error.status === 502) || error instanceof TypeError;
+
+            if (!isRetryable || attempt === RETRIES) {
+                throw error;
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        }
+    }
 }
 
 // Every file under the directory `path` of `DESIGN_STORAGE`, at any depth, as paths from the storage's root.
 async function listFilesUnder(path: string): Promise<string[]> {
-    const entries = await listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, path);
+    const entries = await retryFailedRequest(() => listCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, path));
     const files = await Promise.all(entries.map((entry) => (entry.directory ? listFilesUnder(entry.path) : [entry.path])));
 
     return files.flat();
@@ -386,24 +413,68 @@ async function importedPageName(file: File): Promise<string> {
     return `${key}.${language}.html`;
 }
 
+// A file of an import as it is stored: its directory in the revision's directory, e.g. `pages/css`, and the file.
+interface ImportedFile {
+    directory: string;
+    file: File;
+}
+
+// The files the import `templateImport` stores in its revision. An HTML file: itself in `pages/` (`importedPageName`).
+// A ZIP: every file `readTemplateImport` listed, its top level (below `zipRoot`) being `pages/`. A page at the top
+// level is renamed as an HTML file is; every other file keeps its path, so the pages' relative references still
+// resolve. A page whose new name another page took keeps its own. Pages in folders are stored but are no templates of
+// the revision (`fetchSetTemplates` lists `pages/` only).
+async function importedFiles(templateImport: TemplateImport): Promise<ImportedFile[]> {
+    if (!/\.zip$/i.test(templateImport.fileName)) {
+        return [{ directory: 'pages', file: new File([templateImport.file], await importedPageName(templateImport.file), { type: 'text/html' }) }];
+    }
+
+    // The templates first: the pages at the top level take their new names in the ZIP's order.
+    const names = [...templateImport.templates, ...templateImport.shared, ...templateImport.unassignable];
+    const root = zipRoot(names);
+    const contents = await readZipFiles(templateImport.file, names);
+    const taken = new Set<string>();
+    const files: ImportedFile[] = [];
+
+    for (const name of names) {
+        const folders = name.slice(root.length).split('/');
+        // `split` gives at least one part.
+        const fileName = folders.pop()!;
+        const content = contents.get(name)!;
+
+        if (folders.length === 0 && /\.html?$/i.test(fileName)) {
+            const pageName = await importedPageName(new File([content], fileName));
+
+            if (!taken.has(pageName)) {
+                taken.add(pageName);
+                files.push({ directory: 'pages', file: new File([content], pageName, { type: 'text/html' }) });
+                continue;
+            }
+        }
+
+        files.push({ directory: ['pages', ...folders].join('/'), file: new File([content], fileName) });
+    }
+
+    return files;
+}
+
 /**
  * Creates the template set `name` for the CMS node `nodeId` from the import `templateImport` (read in the browser,
  * `readTemplateImport`) and resolves it: a CMS branch named `name` (`createCmsBranch`; a name another branch has throws
  * a `TemplateSetNameTakenError`), and in its directory under `BRANCHES_DIR` a `design.json` with `nodeId` as its
  * `node_id`.
  *
- * An HTML file is stored as the set's first revision, a `draft` (user decision 2026-12-16): `revisions/r0001-<hex>/`
- * with its `revision.json`, and the file itself, unchanged, in its `pages/` (`importedPageName`), one upload per
- * directory; then the `design.json` naming that revision as current (`12-design-studio-files.md` §4, steps 1 and 3;
- * steps 2 and 4 guard against another writer, which a branch just created has not). A ZIP is not stored: its set has
- * no revision.
+ * The imported file is stored as the set's first revision, a `draft` (user decisions 2026-12-16 for an HTML file,
+ * 2026-12-17 for a ZIP): `revisions/r0001-<hex>/` with its `revision.json` and its files (`importedFiles`), unchanged,
+ * one upload per directory; then the `design.json` naming that revision as current (`12-design-studio-files.md` §4,
+ * steps 1 and 3; steps 2 and 4 guard against another writer, which a branch just created has not). A ZIP is read
+ * before the branch is created, so one that cannot be read creates nothing.
  *
  * If an upload fails, the branch is deleted again, as without its `design.json` the branch is no set and would stay
  * behind unseen; the upload's error is thrown. Files of the revision written before stay behind, unlisted.
  */
 export async function importTemplateSet(name: string, nodeId: number, templateImport: TemplateImport): Promise<TemplateSet> {
-    const isZip = /\.zip$/i.test(templateImport.fileName);
-    const pageName = isZip ? null : await importedPageName(templateImport.file);
+    const files = await importedFiles(templateImport);
     let branch: CmsBranch;
 
     try {
@@ -419,28 +490,34 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
     const branchId = String(branch.id);
     const createdAt = new Date();
     const at = createdAt.toISOString();
-    const revision: DesignRevisionFile | null = pageName === null ? null : { id: `r0001-${crypto.randomUUID().slice(0, 4)}`, previous: null, by: IMPORT_WRITER, at };
+    const revision: DesignRevisionFile = { id: `r0001-${crypto.randomUUID().slice(0, 4)}`, previous: null, by: IMPORT_WRITER, at };
     const design: DesignFile = {
         target_id: branchId,
         source_node_id: null,
         node_id: nodeId,
         base: null,
-        current_revision: revision?.id ?? null,
-        revisions: revision ? [{ id: revision.id, previous: null, status: 'draft', by: IMPORT_WRITER, at }] : [],
+        current_revision: revision.id,
+        revisions: [{ id: revision.id, previous: null, status: 'draft', by: IMPORT_WRITER, at }],
         branch_id: branch.id,
         branch_name: branch.name,
         name,
         file_count: templateImport.templates.length,
-        import_type: isZip ? 'zip' : 'html',
+        import_type: /\.zip$/i.test(templateImport.fileName) ? 'zip' : 'html',
         created_at: at,
     };
 
     try {
-        if (revision && pageName !== null) {
-            const revisionDir = `${designDir(branchId)}/revisions/${revision.id}`;
+        const revisionDir = `${designDir(branchId)}/revisions/${revision.id}`;
+        const directories = new Map<string, File[]>();
 
-            await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' })]);
-            await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${revisionDir}/pages`, [new File([templateImport.file], pageName, { type: 'text/html' })]);
+        for (const { directory, file } of files) {
+            directories.set(directory, [...directories.get(directory) ?? [], file]);
+        }
+
+        await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' })]);
+
+        for (const [directory, directoryFiles] of directories) {
+            await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${revisionDir}/${directory}`, directoryFiles);
         }
 
         await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, designDir(branchId), [new File([JSON.stringify(design, null, 2)], 'design.json', { type: 'application/json' })]);
@@ -454,5 +531,7 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
         throw error;
     }
 
-    return { id: branchId, name, status: 'draft', versionCount: revision ? 1 : 0, pageCount: revision ? 1 : 0, updatedAt: createdAt, nodeId };
+    const pageCount = files.filter(({ directory, file }) => directory === 'pages' && PAGE_FILE.test(file.name)).length;
+
+    return { id: branchId, name, status: 'draft', versionCount: 1, pageCount, updatedAt: createdAt, nodeId };
 }

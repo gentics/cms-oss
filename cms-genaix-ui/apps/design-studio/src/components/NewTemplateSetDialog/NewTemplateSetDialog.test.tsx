@@ -69,7 +69,7 @@ describe('NewTemplateSetDialog', () => {
         await openImport(user);
 
         expect(screen.getByRole('button', { name: 'Import & lock' })).toBeDisabled();
-        expect(screen.getByText('An HTML file is stored as the set\'s first version. A ZIP is only read in this browser – nothing of it is uploaded.')).toBeInTheDocument();
+        expect(screen.getByText('The file is stored as the set\'s first version.')).toBeInTheDocument();
 
         await user.upload(screen.getByLabelText('Template file'), html);
 
@@ -96,10 +96,11 @@ describe('NewTemplateSetDialog', () => {
         const row = (term: string) => within(overview).getByText(term).closest('div');
 
         expect(row('Templates found')).toHaveTextContent('2');
-        expect(row('news/detail.html')).toHaveTextContent('Template');
+        expect(row('index.html')).toHaveTextContent('Template');
+        expect(row('news/detail.html')).toHaveTextContent('Stored, not shown as a template');
         expect(row('Shared resources')).toHaveTextContent('3 · css, js, svg');
         expect(row('Not assignable')).toHaveTextContent('2 · README.md …');
-        expect(within(overview).getByText('1 file in the ZIP uses an unsupported compression and was left out')).toBeInTheDocument();
+        expect(within(overview).getByText('1 file in the ZIP is password-protected or uses an unsupported compression and was left out')).toBeInTheDocument();
         expect(within(overview).queryByText(/hashed/)).not.toBeInTheDocument();
     });
 

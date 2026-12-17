@@ -15,6 +15,7 @@ import {
     type TemplateImport,
     TemplateImportError,
     type TemplateImportProblem,
+    zipRoot,
 } from '@/helper/templateImport/templateImport';
 import { TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
@@ -311,10 +312,12 @@ function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number
     );
 }
 
-// What the file holds: the templates, the shared resources and their file types, the files that fit neither.
+// What the file holds: the templates, the shared resources and their file types, the files that fit neither. A page in
+// a folder below the import's top level is stored, but is no template (`importTemplateSet`).
 function Overview({ result }: { result: TemplateImport }) {
     const { t } = useTranslation();
     const types = fileTypes(result.shared);
+    const root = zipRoot([...result.templates, ...result.shared, ...result.unassignable]);
     const title = t('studio.newSet.overview', { file: result.fileName });
 
     return (
@@ -331,7 +334,7 @@ function Overview({ result }: { result: TemplateImport }) {
                 {result.templates.map((template) => (
                     <div key={template} className={styles.row}>
                         <dt><code>{template}</code></dt>
-                        <dd>{t('studio.newSet.template')}</dd>
+                        <dd>{template.slice(root.length).includes('/') ? t('studio.newSet.notShown') : t('studio.newSet.template')}</dd>
                     </div>
                 ))}
                 <div className={styles.row}>

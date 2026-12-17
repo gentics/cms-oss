@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { listZipEntries, ZipReadError } from '@/helper/zipEntries/zipEntries';
 
-import { fileTypes, readTemplateImport } from './templateImport';
+import { fileTypes, readTemplateImport, zipRoot } from './templateImport';
 
 vi.mock('@/helper/zipEntries/zipEntries', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/helper/zipEntries/zipEntries')>(),
@@ -72,5 +72,18 @@ describe('readTemplateImport', () => {
 describe('fileTypes', () => {
     it('names each file type once, in lower case, in order', () => {
         expect(fileTypes(['a.css', 'b.CSS', 'c.js', 'd.png', 'e.min.js'])).toEqual(['css', 'js', 'png']);
+    });
+});
+
+describe('zipRoot', () => {
+    it('is the one folder all files lie in, as when a folder was compressed', () => {
+        expect(zipRoot(['agentur/index.html', 'agentur/css/style.css', 'agentur/news/artikel.html'])).toBe('agentur/');
+    });
+
+    it('is empty when the files lie at the top or in different folders', () => {
+        expect(zipRoot(['index.html', 'css/style.css'])).toBe('');
+        expect(zipRoot(['site/index.html', 'assets/style.css'])).toBe('');
+        expect(zipRoot(['Startseite.html'])).toBe('');
+        expect(zipRoot([])).toBe('');
     });
 });

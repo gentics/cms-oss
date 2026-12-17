@@ -17,7 +17,12 @@ In order to use the feature, it must be activated in the configuration:
 <shell filename="conf/features.yml">
 feature:
 	forms: true
+cn_external_server: "https://cms.domain.com"
 </shell>
+
+The setting @cn_external_server@ is necessary for the CMS to create the base download URL for form reports and download of binary data.
+This base download URL is available in mail templates as @baseUrl@ and will point to the Editor User Interface of the CMS, which means
+that it requires a CMS user with permissions to access the form reports.
 
 Each form is based on a form type, which must also be configured.
 For each of these types, a list of available form elements and their settings must be created.
@@ -1036,6 +1041,72 @@ It is possible to create special pages in the CMS, which can be used as template
 The pages must be created from templates, which use the markup language +Forms e-mail template+ and must render valid "Handlebars":https://handlebarsjs.com/ code.
 
 Those pages will be excluded from publishing, they will neither be written into the filesystem nor into a Content.Repository.
+
+h4. Example template
+
+This is a simple template for rendering the submitted form data for admin and/or user mails. This can either be the contents of a template page as described above, or a template file named @mailtemplate.hbs@ and configured in the forms configuration (either @adminEmailTemplateOptions@ or @userEmailTemplateOptions@) with the filename without extension as the value (so in this example @mailtemplate@).
+
+<div class="code_container">
+<pre class="brush: plain; toolbar: false; gutter: true;">
+{{#*inline "oneLine"}}
+<tr>
+  <td style='padding:3.75pt 3.75pt 3.75pt 3.75pt'>
+    <p class=MsoNormal>
+      <span style='font-size:10.0pt;font-family:"Tahoma","sans-serif";color:black'>
+         {{ this.label }}
+      </span>
+    </p>
+  </td>
+  <td style='padding:3.75pt 3.75pt 3.75pt 3.75pt'>
+    <p class=MsoNormal>
+      <span style='font-size:10.0pt;font-family:"Tahoma","sans-serif";color:black'>
+{{#if isList}}
+<ul>
+	{{#if valueLabel}}
+		{{#each valueLabel}}<li>{{this}}</li>{{/each}}
+	{{else}}
+    {{#if isFile}}
+		  {{#each value}}<li><a href="{{baseUrl}}/{{dataUuid}}/binary/{{../name}}/{{@index}}" download="{{this}}">{{this}}</a></li>{{/each}}
+    {{else}}
+      {{#each value}}<li>{{this}}</li>{{/each}}
+    {{/if}}
+	{{/if}}
+</ul>
+{{else if this.isFile}}
+<a href="{{baseUrl}}/{{dataUuid}}/binary/{{this.name}}" download="{{value}}">{{value}}</a>
+{{else}}
+	{{#if valueLabel}}
+		{{valueLabel}}
+	{{else}}
+		{{#equals validation "date"}}
+			Formatted date (MM/dd/yyyy): {{formatDate value "MM/dd/yyyy"}}
+		{{else}}
+			Raw value ({{type}}/{{validation}}): {{value}}
+		{{/equals}}
+	{{/if}}
+{{/if}}
+      </span>
+    </p>
+  </td>
+</tr>
+{{/inline}}
+
+<table>
+  <tr>
+    <td style='padding:0cm 0cm 0cm 0cm'>
+       <div class=MsoNormal align=center style='text-align:center'>
+          <span style='font-family:"Tahoma","sans-serif";color:black'>
+             <h1>Formulardaten</h1>
+          </span>
+       </div>
+    </td>
+  </tr>
+  {{#each data}}
+  {{#> oneLine}}{{/oneLine}}
+  {{/each}}
+</table>
+</pre>
+</div>
 
 h3. Forms Frontend Rendering
 

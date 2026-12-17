@@ -1,15 +1,15 @@
-import {Injectable} from '@angular/core';
+import { Injectable } from '@angular/core';
 import { ActivatedRouteSnapshot, RouterStateSnapshot, ParamMap } from '@angular/router';
-import {ModalService} from '@gentics/ui-core';
-import {ContentFrameComponent} from '../components/content-frame/content-frame.component';
-import {ConfirmNavigationModal} from '../components/confirm-navigation-modal/confirm-navigation-modal.component';
+import { ModalService } from '@gentics/ui-core';
+import { ContentFrameComponent } from '../components/content-frame/content-frame.component';
+import { ConfirmNavigationModal } from '../components/confirm-navigation-modal/confirm-navigation-modal.component';
 import { EditorStateUrlOptions } from '../../state';
 
 /**
  * This guard prevents navigating away from the current ContentFrame route if some content is modified.
  */
 @Injectable()
-export class ContentFrameGuard  {
+export class ContentFrameGuard {
 
     constructor(private modalService: ModalService) {}
 
@@ -29,13 +29,13 @@ export class ContentFrameGuard  {
         };
 
         const allowSaving = (!contentFrame.objectPropertyModified || contentFrame.modifiedObjectPropertyValid)
-            && !readOnly
-            && (!contentFrame.currentItem || contentFrame.currentItem.type !== 'form' || contentFrame.itemValid);
+          && !readOnly
+          && (!contentFrame.currentItem || contentFrame.currentItem.type !== 'form' || contentFrame.itemValid);
 
         return this.modalService.fromComponent(
             ConfirmNavigationModal,
             options,
             { contentFrame, allowSaving },
-        ).then(modal => modal.open());
+        ).then((modal) => modal.open());
     }
 }

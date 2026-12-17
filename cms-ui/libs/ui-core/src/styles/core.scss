@@ -26,6 +26,15 @@ html {
     --gtx-off-black: #{$gtx-color-off-black};
 }
 
+/*
+ * Generic label for form elements which don't use `gtx-form-element-container`,
+ * styled the same as the label of the container.
+ */
+.gtx-form-element-label {
+    @include form-element-label;
+    display: block;
+}
+
 hr {
     box-sizing: content-box;
     height: 1px;

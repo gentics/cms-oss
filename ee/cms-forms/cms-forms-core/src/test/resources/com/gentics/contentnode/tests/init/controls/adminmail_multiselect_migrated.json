@@ -1,0 +1,78 @@
+{
+	"adminEmailAddress": "",
+	"adminEmailSubject": {},
+	"adminEmailPageId": 0,
+	"adminEmailNodeId": 0,
+	"adminEmailTemplate": "",
+	"successPageId": 4711,
+	"successNodeId": 42,
+	"successUrl": {},
+	"templateContext": "theme-red",
+	"schema": {
+		"properties": {
+			"adminmail1": {
+				"type": "adminmail",
+				"updateOnChange": false,
+				"validation": {},
+				"mandatory": true,
+				"isList": true,
+				"name": "adminmail1",
+				"formGridOptions": {
+					"selectOptions": [
+						{
+							"value": "admin1@green.mail",
+							"label": {
+								"de": "Admin 1",
+								"en": "Admin 1"
+							}
+						},
+						{
+							"value": "admin2@green.mail",
+							"label": {
+								"de": "Admin 2",
+								"en": "Admin 2"
+							}
+						},
+						{
+							"value": "admin3@green.mail",
+							"label": {
+								"de": "Admin 3",
+								"en": "Admin 3"
+							}
+						}
+					]
+				}
+			}
+		}
+	},
+	"ui-schema": {
+		"formname": {
+			"de": "Test Form",
+			"en": "Test Form"
+		},
+		"formdescription": {
+			"de": "This is the Test Form",
+			"en": "This is the Test Form"
+		},
+		"pages": [
+			{
+				"elements": [
+					{
+						"type": "property",
+						"id": "adminmail1",
+						"label": {
+							"de": "Admin E-Mail",
+							"en": "Admin email"
+						},
+						"description": {},
+						"formGridOptions": {
+							"columns": "6",
+							"onNewLine": true,
+							"numberOfColumns": 6
+						}
+					}
+				]
+			}
+		]
+	}
+}

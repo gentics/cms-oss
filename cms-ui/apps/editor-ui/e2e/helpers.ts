@@ -261,7 +261,7 @@ export async function ensureObjectPropertyGroupExpanded(group: Locator): Promise
 }
 
 export function getPropertiesTabs(page: Page): Locator {
-    return page.locator('content-frame combined-properties-editor .properties-tabs');
+    return page.locator('content-frame combined-properties-editor .properties-editor-wrapper > .properties-tabs');
 }
 
 export async function openObjectPropertyEditor(page: Page, categoryId: string | number, name: string): Promise<void> {
@@ -915,6 +915,9 @@ export async function fgMoveElementToPage(grid: Locator, source: Locator, pageIn
  */
 export async function fgHoldDrag(grid: Locator, source: Locator, whileDragging: () => Promise<void>): Promise<void> {
     const page = grid.page();
+    // The grid is animated when it's opened or when the mode changes. Hovering waits until the element
+    // doesn't move anymore, as we'd otherwise get an outdated position and miss the element.
+    await source.hover({ position: { x: 20, y: 20 } });
     // Grab it near its own header, for the same reasons as in `fgMoveElement`.
     const sourceBox = await source.boundingBox();
     const startX = sourceBox.x + 20;
@@ -930,6 +933,26 @@ export async function fgHoldDrag(grid: Locator, source: Locator, whileDragging: 
         await page.mouse.move(startX, startY, { steps: 5 });
         await page.mouse.up();
     }
+}
+
+/**
+ * Attempts to resize an element by dragging its right edge (where the resize-handle is located) by the
+ * given amount of columns. Intentionally doesn't use the handle itself, so it can also be used to verify
+ * that resizing is not possible when there is no handle.
+ */
+export async function fgDragElementEdge(grid: Locator, element: Locator, columns: number): Promise<void> {
+    const page = grid.page();
+    await element.hover();
+
+    const elementBox = await element.boundingBox();
+    const containerBox = await element.locator('xpath=..').boundingBox();
+    const startX = elementBox.x + elementBox.width - (DRAG_THRESHOLD * 2);
+    const y = elementBox.y + (elementBox.height / 2);
+
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    await page.mouse.move(startX + ((containerBox.width / 12) * columns), y, { steps: 10 });
+    await page.mouse.up();
 }
 
 export async function fgAddBlock(grid: Locator, blockId: string, target: FGDropTarget): Promise<Locator> {

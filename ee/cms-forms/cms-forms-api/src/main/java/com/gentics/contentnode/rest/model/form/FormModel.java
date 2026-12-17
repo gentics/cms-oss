@@ -57,6 +57,10 @@ public class FormModel extends PublishableContentItem {
 	 */
 	private JsonNode data;
 
+	/**
+	 * Path to the page, separated by '/', starting and ending with '/'
+	 */
+	private String path;
 
 	/**
 	 * The online status of the form.
@@ -220,6 +224,14 @@ public class FormModel extends PublishableContentItem {
 	 */
 	public void setData(JsonNode data) {
 		this.data = data;
+	}
+
+	public String getPath() {
+		return path;
+	}
+
+	public void setPath(String path) {
+		this.path = path;
 	}
 
 	/**

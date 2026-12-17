@@ -1,4 +1,14 @@
-import { booleanAttribute, ChangeDetectionStrategy, Component, EventEmitter, Input, Output, ViewEncapsulation } from '@angular/core';
+import {
+    booleanAttribute,
+    ChangeDetectionStrategy,
+    Component,
+    ElementRef,
+    EventEmitter,
+    Input,
+    Output,
+    ViewChild,
+    ViewEncapsulation,
+} from '@angular/core';
 import { cancelEvent } from '@gentics/common';
 import { BaseComponent } from '../base-component/base.component';
 
@@ -64,6 +74,17 @@ export class FormElementContainerComponent extends BaseComponent {
     @Output()
     // eslint-disable-next-line @angular-eslint/no-output-native
     public focus = new EventEmitter<void>();
+
+    @ViewChild('boxWrapper', { static: true })
+    protected boxWrapper: ElementRef<HTMLElement>;
+
+    /**
+     * Focuses the box, if it is focusable.
+     * Allows content (i.E. dropdowns rendered outside of the box) to give the focus back to the element.
+     */
+    public focusBox(): void {
+        this.boxWrapper.nativeElement.focus();
+    }
 
     public handleKeyPress(event: KeyboardEvent): void {
         if (this.disabled || this.readonly || !this.clickable) {

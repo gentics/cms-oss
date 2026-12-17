@@ -1,6 +1,6 @@
 <div
     class="editor-shell"
-    [ngClass]="'mode-' + mode()"
+    [ngClass]="'mode-' + effectiveMode"
     [class.left-panel-expanded]="viewMode() === FormGridViewMode.EDITOR && leftSidebarExpanded()"
     [class.right-panel-wide]="(editingPage() != null || (selectedElement() != null && selectedElementConfiguration() != null)) && rightSidebarExpanded()"
     [class.no-left-panel]="viewMode() === FormGridViewMode.PREVIEW"
@@ -84,7 +84,7 @@
                     </gtx-sortable-list>
                 </ng-template>
 
-                @if (mode() === FormGridEditMode.FULL && config().controls != null) {
+                @if (effectiveMode === FormGridEditMode.FULL && config().controls != null) {
                     <div class="panel-section control-section">
                         <ng-container [ngTemplateOutlet]="paletteList" [ngTemplateOutletContext]="{
                             title: 'form_grid.section_controls' | gtxI18n,
@@ -117,7 +117,7 @@
                     (pageIndexChange)="pageIndex.set($event)"
                     [schema]="schema()"
                     (schemaChange)="$event && updateSchema($event)"
-                    [mode]="mode()"
+                    [mode]="effectiveMode"
                     [controlTypeNames]="controlTypeNames()"
                     [elementMap]="elementMap()"
                     [rootId]="ELEMENT_ROOT_CONTAINER_ID"
@@ -138,13 +138,14 @@
                         [level]="0"
                         [pageIndex]="pageIndex()"
                         [languages]="languages()"
-                        [mode]="mode()"
+                        [mode]="effectiveMode"
                         [controlTypeNames]="controlTypeNames()"
                         [gridSurface]="gridSurface"
                         [isAggregate]="false"
 
                         [elementMap]="elementMap()"
                         [schemaPropertiesMap]="schemaPropertiesMap()"
+                        [elementValidations]="elementValidations()"
                         [elements]="elements()"
                         (elementsChange)="updatePageElements($event)"
                         [selectedElement]="selectedElement()"
@@ -226,15 +227,16 @@
                                 [value]="editingPage()!.pagename"
                                 [language]="selectedPageLanguage()"
                                 [availableLanguages]="languages()"
-                                [disabled]="mode() !== FormGridEditMode.FULL"
+                                [disabled]="effectiveMode !== FormGridEditMode.FULL"
                                 (valueChange)="updateEditingPageName($event)"
                             ></gtx-i18n-input>
                         </div>
                     } @else {
-                        <gtx-tabs [pure]="true" [activeId]="editingSidebarTab()" class="element-tabs">
+                        <gtx-tabs [pure]="true" [activeId]="editingSidebarTab()" class="element-tabs" [ngClass]="tabValidationClasses()">
                             @if (selectedElementSchema() != null) {
                                 <gtx-tab
                                     [id]="EditTabs.DEFINITION"
+                                    [icon]="tabIcons()[EditTabs.DEFINITION]"
                                     [title]="'form_grid.edit_tab_definition' | gtxI18n"
                                     (select)="changeEditingTab(EditTabs.DEFINITION)"
                                 >
@@ -245,17 +247,17 @@
                                         [element]="selectedElement()!"
                                         [elementConfig]="selectedElementConfiguration()!"
                                         [elementSchema]="selectedElementSchema()!"
-                                        [mode]="mode()"
+                                        [mode]="effectiveMode"
                                         [languages]="languages()"
                                         (elementChange)="upsetElementChanges($event)"
                                         (elementSchemaChange)="updateElementSchema($event)"
-                                        (validChange)="definitionValid.set($event)"
                                     ></gtx-form-element-definition>
                                 </gtx-tab>
                             }
 
                             <gtx-tab
                                 [id]="EditTabs.SETTINGS"
+                                [icon]="tabIcons()[EditTabs.SETTINGS]"
                                 [title]="'form_grid.edit_tab_settings' | gtxI18n"
                                 (select)="changeEditingTab(EditTabs.SETTINGS)"
                             >
@@ -267,18 +269,17 @@
                                     [element]="selectedElement()!"
                                     [elementConfig]="selectedElementConfiguration()!"
                                     [elementSchema]="selectedElementSchema()"
-                                    [mode]="mode()"
+                                    [mode]="effectiveMode"
                                     [languages]="languages()"
                                     (elementChange)="upsetElementChanges($event)"
-                                    (validChange)="settingsValid.set($event)"
                                 ></gtx-form-element-settings>
                             </gtx-tab>
 
                             <gtx-tab
                                 [id]="EditTabs.TRANSLATIONS"
-                                [icon]="hasMissingTranslations() ? 'warning' : ''"
+                                [icon]="tabIcons()[EditTabs.TRANSLATIONS]"
                                 [title]="'form_grid.edit_tab_translations' | gtxI18n"
-                                 (select)="changeEditingTab(EditTabs.TRANSLATIONS)"
+                                (select)="changeEditingTab(EditTabs.TRANSLATIONS)"
                             >
                                 <gtx-form-element-translation
                                     [element]="selectedElement()!"
@@ -287,11 +288,9 @@
                                     [elementConfig]="selectedElementConfiguration()!"
                                     [elementSchema]="selectedElementSchema()!"
                                     (elementSchemaChange)="updateElementSchema($event)"
-                                    [mode]="mode()"
+                                    [mode]="effectiveMode"
                                     [languages]="languages()"
                                     [(activeLanguage)]="activeLanguage"
-                                    (hasMissingTranslationsChange)="hasMissingTranslations.set($event)"
-                                    (validChange)="translationsValid.set($event)"
                                 ></gtx-form-element-translation>
                             </gtx-tab>
                         </gtx-tabs>

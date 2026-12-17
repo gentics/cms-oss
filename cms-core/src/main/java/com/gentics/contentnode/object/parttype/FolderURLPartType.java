@@ -85,6 +85,6 @@ public class FolderURLPartType extends UrlPartType {
 		Transaction t = TransactionManager.getCurrentTransaction();
 
 		setTargetFolder(t.getObject(Folder.class, property.getFolderId(), -1, false));
-		setNode(t.getObject(Node.class, property.getNodeId()));
+		setNode(t.getObject(Node.class, property.getNodeId(), -1, false));
 	}
 }

@@ -324,9 +324,39 @@
     .tab-links .tab-link {
         flex: 1 1 auto;
         text-align: center;
+        display: flex !important;
+        justify-content: center;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        padding: 0 0.5rem !important;
+
+        > a[role="tab"] {
+            padding: 0 !important;
+            overflow: inherit;
+            text-overflow: inherit;
+            display: flex;
+            gap: 0.5rem;
+
+            > icon {
+                margin: 0 !important;
+            }
+
+            > span {
+                display: inline;
+                overflow: inherit;
+                text-overflow: inherit;
+            }
+        }
     }
 }
 
-.element-tabs.missing-translations::ng-deep .tab-links .tab-link[data-id="translations"] icon {
-    color: $gtx-color-warning;
+// Validation icons of the edit-tabs
+@each $tab in (definition, settings, translations) {
+    .element-tabs.tab-validation-#{$tab}-alert::ng-deep .tab-links .tab-link[data-id="#{$tab}"] icon {
+        color: $gtx-color-alert;
+    }
+
+    .element-tabs.tab-validation-#{$tab}-warning::ng-deep .tab-links .tab-link[data-id="#{$tab}"] icon {
+        color: $gtx-color-warning;
+    }
 }

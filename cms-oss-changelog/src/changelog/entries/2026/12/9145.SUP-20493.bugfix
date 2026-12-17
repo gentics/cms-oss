@@ -1,0 +1,1 @@
+Formgen: Forms containing an Acta Nova aggregate no longer stay empty when the aggregate has no value (e.g. if preconditions are not met); the precondition dialog is shown instead.

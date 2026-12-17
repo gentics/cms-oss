@@ -530,8 +530,8 @@ export class GCMSRestClient implements GCMSRootAPI {
         unlock: (id) => this.executeMappedJsonRequest(DELETE, `/form/${id}/lock`),
         publish: (id, options) => this.executeMappedJsonRequest(PUT, `/form/${id}/online`, null, options),
         unpublish: (id, options) => this.executeMappedJsonRequest(DELETE, `/form/${id}/online`, null, options),
-        removeScheduledPublish: (id) => this.executeMappedJsonRequest(DELETE, `/form/${id}/online`),
-        removeScheduledUnpublish: (id) => this.executeMappedJsonRequest(DELETE, `/form/${id}/offline`),
+        removeScheduledPublish: (id) => this.executeMappedJsonRequest(DELETE, `/form/${id}/publish/at`),
+        removeScheduledUnpublish: (id) => this.executeMappedJsonRequest(DELETE, `/form/${id}/offline/at`),
 
         listConfigurations: (options) => this.executeMappedJsonRequest(GET, '/form/types', null, options),
         getConfiguration: (type) => this.executeMappedJsonRequest(GET, `/form/types/${type}`),

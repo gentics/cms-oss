@@ -1,39 +1,46 @@
-@if (SOURCE_TYPE_OPTIONS.length > 1) {
+@if (label) {
+    <label class="gtx-form-element-label">{{ label }}</label>
+}
+
+@if (unsupported()) {
+    <div class="unsupported-condition">
+        <icon>warning</icon>
+        <span class="unsupported-message">{{ 'form_grid.condition_unsupported' | gtxI18n }}</span>
+        <gtx-button
+            size="small"
+            type="alert"
+            flat
+            data-action="clear-condition"
+            [disabled]="disabled"
+            (click)="clearCondition()"
+        >{{ 'form_grid.condition_remove' | gtxI18n }}</gtx-button>
+    </div>
+} @else if (chipValue(); as chip) {
+    <div class="chip-container">
+        <gtx-condition-chip
+            [disabled]="disabled"
+            [pure]="true"
+            [sources]="sources()"
+            [conditions]="conditions()"
+            [value]="chip"
+            [removeLabel]="'form_grid.condition_remove' | gtxI18n"
+            [valuePlaceholder]="'form_grid.condition_compare_value' | gtxI18n"
+            (valueChange)="updateChip($event)"
+            (remove)="clearCondition()"
+            (touch)="triggerTouch()"
+        />
+    </div>
+} @else {
     <gtx-select
-        class="source-type-selector"
-        [label]="'form_grid.condition_source_type' | gtxI18n"
-        [clearable]="true"
-        [value]="sourceType()"
-        (valueChange)="updateSourceType($event)"
+        class="condition-source-select"
+        data-control="condition-source"
+        [value]="null"
+        [placeholder]="'form_grid.condition_add' | gtxI18n"
+        [disabled]="disabled || sources().length === 0"
+        (valueChange)="addCondition($any($event))"
     >
-        @for (option of SOURCE_TYPE_OPTIONS; track option.value) {
-            <gtx-option [value]="option.value">{{ option.translationKey | gtxI18n }}</gtx-option>
+        @for (source of sources(); track source.id) {
+            <gtx-option [value]="source.id">{{ source.label }}</gtx-option>
         }
     </gtx-select>
 }
-
-@if (sourceType() === 'control') {
-    <div class="schema-source-container">
-        <gtx-select
-            class="source-target-selector"
-            [label]="'form_grid.condition_source_control' | gtxI18n"
-            [value]="$any(value)?.source?.control"
-            [clearable]="true"
-            (valueChange)="updateSourceTarget($event)"
-        >
-            @for (option of schemaOptions(); track option.value) {
-                <gtx-option [value]="option.value">{{ option.labelI18n | gtxI18nObject }}</gtx-option>
-            }
-        </gtx-select>
-
-        @if ($any(value)?.source?.control) {
-            <gtx-input
-                class="schema-compare"
-                [label]="'form_grid.condition_equals_compare_value' | gtxI18n"
-                [value]="$any(value)?.equals"
-                (valueChange)="updateCompareValue($event)"
-            />
-        }
-    </div>
-}
-

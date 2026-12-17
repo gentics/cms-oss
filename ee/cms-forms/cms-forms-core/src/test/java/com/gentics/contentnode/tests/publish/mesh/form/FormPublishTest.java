@@ -846,6 +846,73 @@ public class FormPublishTest extends AbstractFormPublishTest {
 	}
 
 	/**
+	 * Test that a page in a language, for which the referenced form has no translation, renders the "No Form" replacement,
+	 * and that adding the language to the form will dirt the page and render the form
+	 * @throws Exception
+	 */
+	@Test
+	public void testPublishReferenceMissingLanguage() throws Exception {
+		Folder folder = supply(() -> createFolder(node.getFolder(), "Folder"));
+
+		// create and publish form, which has no english translation
+		Form form = null;
+		try (Trx trx = new Trx()) {
+			trx.at(1);
+			form = create(Form.class, f -> {
+				f.setFormType(formType);
+				f.setName("Test Form");
+				f.setLanguages(Arrays.asList("de"));
+				f.setFolderId(folder.getId());
+				f.setData(getFormData("form_data.json"));
+			});
+			trx.success();
+		}
+		consume(Form::publish, form);
+		Form createdForm = form;
+
+		// create and publish english page
+		Page page = supply(() -> update(createPage(folder, template, "Page", null, getLanguage("en")), upd -> {
+			getPartType(CmsFormPartType.class, upd.getTag("form"), "form").setTarget(createdForm);
+		}));
+		consume(p -> update(p, Page::publish), page);
+
+		// run publish process
+		try (Trx trx = new Trx()) {
+			context.publish(false);
+			trx.success();
+		}
+
+		// we expect "No Form" (form has no english translation)
+		operate(() -> assertObject("", mesh.client(), MeshPublisher.getMeshProjectName(node), page, true, nodeResponse -> {
+			assertThat(nodeResponse.getFields().getStringField("content").getString()).isEqualTo("No Form");
+		}));
+
+		// add english translation to the form and publish it
+		try (Trx trx = new Trx()) {
+			trx.at(2);
+			form = update(form, f -> {
+				f.setLanguages(Arrays.asList("de", "en"));
+			});
+			trx.success();
+		}
+		consume(Form::publish, form);
+
+		// run publish process
+		try (Trx trx = new Trx()) {
+			context.publish(false);
+			trx.success();
+		}
+
+		// we expect form rendered for page
+		operate(() -> assertObject("", mesh.client(), MeshPublisher.getMeshProjectName(node), page, true,
+				nodeResponse -> {
+					assertThat(nodeResponse.getFields().getStringField("content").getString())
+							.isEqualTo(String.format("<eval>{ renderForm \"%s\" pluginName=\"%s\" language=data.node.language }</eval>",
+									MeshPublisher.getMeshUuid(createdForm), pluginName));
+				}));
+	}
+
+	/**
 	 * Test publishing the URL of a successPage
 	 * @throws Exception
 	 */

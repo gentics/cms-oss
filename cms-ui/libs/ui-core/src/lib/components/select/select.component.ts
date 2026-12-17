@@ -304,6 +304,10 @@ export class SelectComponent
         if (event.ctrlKey || event.altKey || event.metaKey) {
             return;
         }
+        // The clear/select-all buttons are inside the focusable container, but handle their own keys
+        if ((event.target as HTMLElement)?.closest?.('.addon-button')) {
+            return;
+        }
 
         const keyCode = event.keyCode;
 
@@ -463,7 +467,7 @@ export class SelectComponent
     private scrollToSelectedOption(): void {
         setTimeout(() => {
             const container: HTMLElement = this.dropdownContent.elementRef.nativeElement;
-            const selectedItem: HTMLLIElement = container.querySelector('li.selected');
+            const selectedItem: HTMLLIElement = container.querySelector('li.active');
             if (selectedItem) {
                 const belowContainer = container.offsetHeight + container.scrollTop < selectedItem.offsetTop + selectedItem.offsetHeight;
                 const aboveContainer = selectedItem.offsetTop < container.scrollTop;

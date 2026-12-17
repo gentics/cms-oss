@@ -7,6 +7,7 @@
     <ng-content select="label" />
 
     <div
+        #boxWrapper
         class="box-wrapper"
         [attr.tabindex]="focusable && !disabled ? 0 : null"
         (keypress)="handleKeyPress($event)"

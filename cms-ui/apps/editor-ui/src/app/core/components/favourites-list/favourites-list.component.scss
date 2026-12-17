@@ -27,115 +27,100 @@
     padding: 1rem 0;
 }
 
-gtx-sortable-list {
+.favourites-list {
     overflow-x: hidden;
     overflow-y: auto;
-}
 
-gtx-sortable-list ::ng-deep {
     @include item-icon-color(folder, $gcms-color-folder);
     @include item-icon-color(page, $gcms-color-page);
     @include item-icon-color(file, $gcms-color-file);
     @include item-icon-color(image, $gcms-color-image);
     @include item-icon-color(template, $gcms-color-template);
-}
 
-gtx-sortable-list::ng-deep gtx-sortable-item {
-    display: flex;
-    margin-bottom: 8px;
-    position: relative;
-
-    .material-icons {
-        display: block;
-    }
-
-    .item-icon {
-        cursor: default;
-    }
-
-    .item-primary {
+    .favourite-item {
         display: flex;
-        cursor: pointer;
-        padding-left: 10px;
-        flex-grow: 1;
-        flex-direction: column;
-        align-self: baseline;
-        align-items: baseline;
-        white-space: nowrap;
-        height: 3.5rem;
-        overflow: hidden;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
 
-        > a {
+        padding: 0.5rem 1rem;
+        gap: 0.75rem;
+
+        border-bottom: 1px solid var(--gtx-very-light-gray);
+
+        &:last-child {
+            border-bottom: none;
+        }
+
+        .item-icon {
+            display: contents;
+        }
+
+        .item-primary {
+            display: flex;
             flex: 1 1 auto;
-            line-height: 1.5;
-            overflow: hidden;
-            max-width: 100%;
-            text-overflow: ellipsis;
+            flex-direction: column;
+            flex-wrap: nowrap;
+
+            .item-name {
+                flex: 1 1 auto;
+                line-height: 1.5;
+                overflow: hidden;
+                max-width: 100%;
+                text-overflow: ellipsis;
+                cursor: pointer;
+            }
+
+            .breadcrumbs {
+                margin: 0;
+                vertical-align: top;
+                text-overflow: ellipsis;
+                overflow: hidden;
+                display: flex;
+                flex-direction: row;
+                width: 100%;
+                gap: 0.125rem;
+                font-size: 0.8rem;
+                line-height: 1;
+                align-items: center;
+                color: var(--gtx-dark-gray);
+
+                .breadcrumb-entry {
+                    display: inline-block;
+                    margin: 0;
+                }
+
+                .separator {
+                    font-size: 1em;
+                }
+            }
         }
-    }
 
-    ul.breadcrumbs {
-        margin: 0;
-        margin-left: 5px;
-        vertical-align: top;
-        flex: 0 1 auto;
-        text-overflow: ellipsis;
-        overflow: hidden;
-
-        li {
-            display: inline-block;
-            color: $gtx-color-mid-gray;
-            font-size: $gtx-font-size-small;
-            line-height: 22px;
-            margin: 0;
-
-        }
-
-        li::before {
-            content: '\E5CC';
-            color: $gtx-breadcrumbs-inactive-color;
-            vertical-align: top;
-            display: inline-block;
-            font-family: 'Material Symbols';
-            font-weight: normal;
-            font-style: normal;
-            font-size: $gtx-font-size-small;
-            margin: 0;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        li:first-child:before {
-            content: '';
-        }
-    }
-
-    .remove-button {
-        line-height: 0;
-        align-self: baseline;
-    }
-
-    // We can not use ":not(:hover)" here due to buggy CSS after drag&drop
-    .remove-button {
-        visibility: hidden;
-    }
-    &:hover .remove-button {
-        visibility: visible;
-    }
-
-    @media screen and (max-width: $small-screen){
         .remove-button {
-            visibility: visible;
+            line-height: 0;
+            transition: 200ms;
+            opacity: 0;
+        }
+
+        @media screen and (max-width: $small-screen) {
+            .remove-button {
+                opacity: 1;
+            }
+        }
+
+        .drag-handle {
+            color: var(--gtx-color-dark-gray);
+        }
+
+        &:hover {
+            .remove-button {
+                opacity: 1;
+            }
         }
     }
-}
-
-gtx-drag-handle {
-    height: 29px;
-    margin-top: -4px;
-    color: $gtx-color-mid-gray;
 }
 
 .empty-placeholder {
-    color: $gtx-color-mid-gray;
+    color: var(--gtx-mid-gray);
     align-self: center;
 }

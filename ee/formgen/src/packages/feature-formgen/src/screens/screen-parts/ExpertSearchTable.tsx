@@ -64,6 +64,7 @@ const CARD_PAGE_SIZE = 20;
  * @property {(row: number) => void} toggleRow - Callback to toggle selection for a single row.
  * @property {(row: number) => boolean} isChecked - Function to determine if a given row is selected.
  * @property {boolean} multiSelect - Whether multi-select mode is active.
+ * @property {(key: string) => string} t - Translation function for localized text.
  */
 interface TableViewProps {
   content: any[];
@@ -80,6 +81,7 @@ interface TableViewProps {
   toggleRow: (row: number) => void;
   isChecked: (row: number) => boolean;
   multiSelect: boolean;
+  t: (key: string) => string;
 }
 
 /**
@@ -251,6 +253,7 @@ const TableView: React.FC<TableViewProps> = (props) => {
                 toggleRow={props.toggleRow}
                 triggerFormEndpoint={props.triggerFormEndpoint}
                 isMultiSelect={props.multiSelect}
+                t={props.t}
               />
             )}
             keyExtractor={(item, index) => getRowKey(item, index)}
@@ -402,6 +405,7 @@ const CardView: React.FC<CardViewProps> = React.memo((props) => {
               isChecked={props.multiSelect ? props.isChecked : undefined}
               toggleRow={props.multiSelect ? props.toggleRow : undefined}
               triggerFormEndpoint={props.triggerFormEndpoint}
+              t={props.t}
             />
           );
         }}
@@ -533,6 +537,7 @@ class SearchTable extends PureComponent<SearchTableProps> {
         toggleRow={toggleRow}
         isChecked={isChecked}
         multiSelect={this.multiSelect}
+        t={t}
       />
     );
   }

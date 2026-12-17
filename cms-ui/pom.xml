@@ -119,4 +119,42 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- Attach the packed @gentics/cms-models (created by the CI build) as artifact with classifier "cms-models" -->
+        <profile>
+            <id>cms-models-package</id>
+            <activation>
+                <file>
+                    <exists>${basedir}/dist/cms-models.tgz</exists>
+                </file>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-cms-models</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>attach-artifact</goal>
+                                </goals>
+                                <configuration>
+                                    <artifacts>
+                                        <artifact>
+                                            <file>${project.basedir}/dist/cms-models.tgz</file>
+                                            <type>tgz</type>
+                                            <classifier>cms-models</classifier>
+                                        </artifact>
+                                    </artifacts>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

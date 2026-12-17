@@ -410,7 +410,8 @@ export function validateField(
   if (typeof elemState.visible === 'undefined') {
     // if visible is not set in data, evaluate condition as fallback
     if (formGridOptions?.condition) {
-      let isVisible = utils.evaluateCmsCondition(formState, formGridOptions.condition);
+      const conditionElement = { id, formGridOptions } as IFormElement;
+      let isVisible = utils.evaluateCondition(formState, conditionElement, null, null, formGridOptions.condition);
       if(!isVisible){
           return { isValid: true, errorMessage: '' };
       }
@@ -522,7 +523,7 @@ export function areSubElementsValid(
       //container elements are not part of data structure
       if (["container", "conditionalcontainer"].includes(obj.type)) {
         if (obj?.formGridOptions?.condition) {
-          let isVisible = utils.evaluateCmsCondition(formState, obj.formGridOptions.condition);
+          let isVisible = utils.evaluateCondition(formState, obj, null, null, obj.formGridOptions.condition);
           if(isVisible){
             let containerValid = areSubElementsValid(formState, obj.elements, updateErrorMessages, mockForm);
             //if any container subElement is invalid - report invalid
@@ -982,7 +983,10 @@ export const handleValidation = (
         ? errorMessages.length > 0
         : hasErrorsUpToCurrentPage;
 
-    uiState.loading = false;
+    // a validation that finishes while a submit is running must not unlock the form
+    if ((global as any).submitRunning !== true) {
+      uiState.loading = false;
+    }
     updateState(StatesToUpdateEnum.ALL);
   }
 };

@@ -1,54 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { listZipEntries, ZipReadError } from './zipEntries';
+import { deflate, zip } from '@/test/zip';
 
-const encoder = new TextEncoder();
-
-// A ZIP with empty files: a local header per file, then the central directory and its end record.
-function zip(files: { name: string; method?: number }[], comment = ''): Blob {
-    const locals: Uint8Array[] = [];
-    const directory: Uint8Array[] = [];
-    let offset = 0;
-
-    for (const { name, method = 0 } of files) {
-        const nameBytes = encoder.encode(name);
-        const local = new Uint8Array(30 + nameBytes.length);
-        const localView = new DataView(local.buffer);
-
-        localView.setUint32(0, 0x04034b50, true);
-        localView.setUint16(8, method, true);
-        localView.setUint16(26, nameBytes.length, true);
-        local.set(nameBytes, 30);
-
-        const entry = new Uint8Array(46 + nameBytes.length);
-        const entryView = new DataView(entry.buffer);
-
-        entryView.setUint32(0, 0x02014b50, true);
-        entryView.setUint16(10, method, true);
-        entryView.setUint16(28, nameBytes.length, true);
-        entryView.setUint32(42, offset, true);
-        entry.set(nameBytes, 46);
-
-        locals.push(local);
-        directory.push(entry);
-        offset += local.length;
-    }
-
-    const directorySize = directory.reduce((size, entry) => size + entry.length, 0);
-    const commentBytes = encoder.encode(comment);
-    const end = new Uint8Array(22 + commentBytes.length);
-    const endView = new DataView(end.buffer);
-
-    endView.setUint32(0, 0x06054b50, true);
-    endView.setUint16(8, files.length, true);
-    endView.setUint16(10, files.length, true);
-    endView.setUint32(12, directorySize, true);
-    endView.setUint32(16, offset, true);
-    endView.setUint16(20, commentBytes.length, true);
-    end.set(commentBytes, 22);
-
-    return new Blob([...locals, ...directory, end].map((part) => part.slice().buffer));
-}
+import { listZipEntries, readZipFiles, ZipReadError } from './zipEntries';
 
 describe('listZipEntries', () => {
     it('lists the files with their paths, folders left out', async () => {
@@ -65,6 +19,14 @@ describe('listZipEntries', () => {
         expect(await listZipEntries(zip([{ name: 'a.html', method: 12 }, { name: 'b.html', method: 8 }]))).toEqual([
             { name: 'a.html', isSupported: false },
             { name: 'b.html', isSupported: true },
+        ]);
+    });
+
+    it('marks a password-protected file as unsupported, stored or deflated', async () => {
+        expect(await listZipEntries(zip([{ name: 'secret.html', flags: 1 }, { name: 'secret.css', method: 8, flags: 1 }, { name: 'open.html', flags: 8 }]))).toEqual([
+            { name: 'secret.html', isSupported: false },
+            { name: 'secret.css', isSupported: false },
+            { name: 'open.html', isSupported: true },
         ]);
     });
 
@@ -89,5 +51,35 @@ describe('listZipEntries', () => {
         view.setUint32(bytes.length - 22 + 12, 5000, true);
 
         await expect(listZipEntries(new Blob([bytes]))).rejects.toThrow(ZipReadError);
+    });
+});
+
+describe('readZipFiles', () => {
+    it('reads stored and deflated files byte for byte, only those asked for', async () => {
+        const page = '<!DOCTYPE html><html lang="de"><body>Grüße aus der Agentur</body></html>';
+        const css = 'body { background: url(../img/bg.jpg) }';
+        const archive = zip([
+            { name: 'agentur/index.html', method: 8, data: await deflate(page) },
+            { name: 'agentur/css/style.css', data: css },
+            { name: 'agentur/img/logo.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]) },
+        ]);
+
+        const files = await readZipFiles(archive, ['agentur/index.html', 'agentur/img/logo.png']);
+
+        expect([...files.keys()]).toEqual(['agentur/index.html', 'agentur/img/logo.png']);
+        expect(await files.get('agentur/index.html')!.text()).toBe(page);
+        expect(new Uint8Array(await files.get('agentur/img/logo.png')!.arrayBuffer())).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]));
+        expect(await (await readZipFiles(archive, ['agentur/css/style.css'])).get('agentur/css/style.css')!.text()).toBe(css);
+    });
+
+    it('rejects a name the ZIP does not have, and a file packed another way', async () => {
+        const archive = zip([{ name: 'index.html', data: 'x' }, { name: 'packed.html', method: 12, data: 'x' }]);
+
+        await expect(readZipFiles(archive, ['missing.html'])).rejects.toThrow(ZipReadError);
+        await expect(readZipFiles(archive, ['packed.html'])).rejects.toThrow(ZipReadError);
+    });
+
+    it('rejects a password-protected file instead of returning its encrypted bytes', async () => {
+        await expect(readZipFiles(zip([{ name: 'secret.html', data: 'encrypted bytes', flags: 1 }]), ['secret.html'])).rejects.toThrow(ZipReadError);
     });
 });

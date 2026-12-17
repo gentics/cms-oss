@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { BadgeCheckIcon, CircleCheckIcon, LayoutTemplateIcon, type LucideIcon, PencilIcon, RocketIcon, TrashIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -18,6 +19,8 @@ const statusBadges: Record<TemplateSetStatus, { icon: LucideIcon; tone: 'default
 };
 
 interface TemplateCardProps {
+    /** The set's id, the id of its CMS branch: the name links to the set's working area, `/sets/$setId`. */
+    id: string;
     name: string;
     status: TemplateSetStatus;
     /** How many page files its current revision has. */
@@ -29,8 +32,12 @@ interface TemplateCardProps {
     now?: Date;
 }
 
-/** A template set in the overview: a preview area, its name, its status, its number of pages and when it last changed. */
-export function TemplateCard({ name, status, pageCount, updatedAt, onDelete, now }: TemplateCardProps) {
+/**
+ * A template set in the overview: a preview area, its name, its status, its number of pages and when it last changed.
+ * A click anywhere on the card opens the set: the name is its link, and the link's area covers the card (CSS); the
+ * delete button sits above.
+ */
+export function TemplateCard({ id, name, status, pageCount, updatedAt, onDelete, now }: TemplateCardProps) {
     const { t, i18n } = useTranslation();
     const { icon: StatusIcon, tone } = statusBadges[status];
 
@@ -42,7 +49,9 @@ export function TemplateCard({ name, status, pageCount, updatedAt, onDelete, now
             </div>
 
             <div className={styles.body}>
-                <h2 className={styles.name}>{name}</h2>
+                <h2 className={styles.name}>
+                    <Link to="/sets/$setId" params={{ setId: id }} className={styles.open}>{name}</Link>
+                </h2>
                 <div className={styles.meta}>
                     <span className={styles.badge} data-tone={tone}>
                         <StatusIcon size={11} aria-hidden="true" />

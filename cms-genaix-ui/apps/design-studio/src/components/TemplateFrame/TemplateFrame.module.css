@@ -1,0 +1,65 @@
+/* The page as a white sheet on the preview stage (design.md §11 "Vorschau-Bühne"), as the Workspace's preview. */
+.page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid rgba(var(--fg-primary-rgb), 0.15);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-1);
+  transition: width var(--duration-card) var(--easing);
+}
+
+/* Mobile: 390 px wide in a 6 px device frame, radius 22 px (design.md §11). */
+.mobile {
+  width: 390px;
+  border: 6px solid rgba(var(--fg-primary-rgb), 0.34);
+  border-radius: 22px;
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The overview's card (mockup `.vframe`): the page at a desktop width, shrunk to the column. The frame is 1 / 0.32 of
+   the card wide and high, scaled by 0.32 (the mockup's zoom), so it shows the page at about 1100 px. */
+.thumbnail {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid rgba(var(--fg-primary-rgb), 0.15);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-1);
+
+  & .frame {
+    width: 312.5%;
+    height: 312.5%;
+    transform: scale(0.32);
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+}
+
+/* Phone (mockup "Preview"): Mobile fills the stage without its device frame; Desktop keeps its 1100 px layout, zoomed
+   to the stage by `--page-zoom` (set by `TemplateCanvas`). */
+@media (max-width: 640px) {
+  .mobile {
+    width: 100%;
+    border: 0;
+    border-radius: var(--corner-lg);
+  }
+
+  .page:not(.mobile) {
+    flex: none;
+    width: 1100px;
+    zoom: var(--page-zoom, 1);
+  }
+}

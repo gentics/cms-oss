@@ -151,6 +151,12 @@
     font-size: var(--font-size-xs);
   }
 }
+/* The name a renamed template had. */
+.before {
+  display: block;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
 .partFoot {
   margin: 0;
   padding: 8px 10px;

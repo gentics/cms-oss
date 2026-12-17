@@ -112,5 +112,8 @@
         "showLeftColumn": "Linke Spalte einblenden",
         "hideRightColumn": "Rechte Spalte ausblenden",
         "showRightColumn": "Rechte Spalte einblenden"
+    },
+    "splitter": {
+        "resizeHint": "Ziehen · Doppelklick setzt zurück"
     }
 }

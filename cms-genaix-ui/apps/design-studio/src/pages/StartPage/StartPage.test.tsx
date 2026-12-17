@@ -1,14 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { createWrapper } from '@shared/test/renderWithProviders';
 
 import { cmsKeys } from '@/hooks/useCmsQueries';
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
 import { fetchTemplateSets, importTemplateSet } from '@/services/templateSetService/templateSetService';
+import { renderWithRouter } from '@/test/renderWithRouter';
 
 import { StartPage } from './StartPage';
 
@@ -140,10 +139,12 @@ function stubCms(deleteStatus = 204, uploadMaxBytes?: number, nodes: object[] = 
     }));
 }
 
-function renderStartPage() {
+// The cards link to their sets, so the page renders in a router, which renders asynchronously: the heading is awaited first.
+async function renderStartPage() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-    render(<StartPage />, { wrapper: createWrapper(queryClient) });
+    renderWithRouter(<StartPage />, { queryClient });
+    await screen.findByRole('heading', { level: 1 });
 
     return queryClient;
 }
@@ -161,7 +162,7 @@ describe('StartPage', () => {
     });
 
     it('shows the overview of the template sets with a tile for a new set and the number of sets', async () => {
-        renderStartPage();
+        await renderStartPage();
 
         expect(screen.getByRole('heading', { level: 1, name: 'Template sets' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'New template set', description: 'From a briefing or by import' })).toHaveAttribute('data-variant', 'tile');
@@ -169,7 +170,7 @@ describe('StartPage', () => {
     });
 
     it('shows the loaded sets as cards, in the order they come', async () => {
-        renderStartPage();
+        await renderStartPage();
 
         const cards = await screen.findAllByRole('article');
 
@@ -180,7 +181,7 @@ describe('StartPage', () => {
     });
 
     it('shows each set\'s number of page files', async () => {
-        renderStartPage();
+        await renderStartPage();
 
         const cards = await screen.findAllByRole('article');
 
@@ -191,7 +192,7 @@ describe('StartPage', () => {
 
     it('says when there are no sets yet', async () => {
         vi.mocked(fetchTemplateSets).mockResolvedValueOnce([]);
-        renderStartPage();
+        await renderStartPage();
 
         expect(await screen.findByText('No template sets yet.')).toBeInTheDocument();
         expect(screen.getByText('0')).toBeInTheDocument();
@@ -200,7 +201,7 @@ describe('StartPage', () => {
 
     it('shows neither cards, nor a number, nor "no sets" when loading fails', async () => {
         vi.mocked(fetchTemplateSets).mockRejectedValueOnce(new TypeError('Failed to fetch'));
-        const queryClient = renderStartPage();
+        const queryClient = await renderStartPage();
 
         await vi.waitFor(() => expect(queryClient.getQueryState(templateSetKeys.list())?.status).toBe('error'));
 
@@ -213,7 +214,7 @@ describe('StartPage', () => {
     it('deletes a set once the dialog is confirmed: the CMS is asked, and the card and the count go', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
@@ -231,7 +232,7 @@ describe('StartPage', () => {
         const user = userEvent.setup();
 
         stubCms(500);
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
@@ -246,7 +247,7 @@ describe('StartPage', () => {
     it('asks first, naming the set and its number of versions, and that this cannot be undone', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
@@ -260,7 +261,7 @@ describe('StartPage', () => {
     it('says "its version" for a set with one version, in German too', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
         await user.click(screen.getByRole('button', { name: 'Delete set “Karriereportal”' }));
 
@@ -274,7 +275,7 @@ describe('StartPage', () => {
     it('keeps the set when the dialog is cancelled, and sends no request', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
@@ -288,7 +289,7 @@ describe('StartPage', () => {
     it('imports a set from the tile: a CMS branch and its design.json, then the new card comes first, with a toast', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'New template set' }));
@@ -312,7 +313,7 @@ describe('StartPage', () => {
         const user = userEvent.setup();
 
         stubCms(204, 1_048_576);
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'New template set' }));
@@ -326,7 +327,7 @@ describe('StartPage', () => {
     it('keeps the dialog open and marks the name when a set has it already', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(screen.getByRole('button', { name: 'New template set' }));
@@ -347,7 +348,7 @@ describe('StartPage', () => {
     it('filters the cards by name as you type, whatever the case', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.type(screen.getByRole('searchbox', { name: 'Find a set' }), 'MESSE');
@@ -361,7 +362,7 @@ describe('StartPage', () => {
     it('says when no set matches, and Escape clears the search', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         const search = screen.getByRole('searchbox', { name: 'Find a set' });
@@ -380,7 +381,7 @@ describe('StartPage', () => {
 
     it('speaks German', async () => {
         await i18n.changeLanguage('de');
-        renderStartPage();
+        await renderStartPage();
 
         expect(screen.getByRole('heading', { level: 1, name: 'Template-Sets' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Neues Template-Set', description: 'Aus einem Briefing oder per Import' })).toBeInTheDocument();
@@ -394,7 +395,7 @@ describe('StartPage', () => {
     it('offers the master nodes, not the channels, and starts with the first', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
 
         const node = await screen.findByRole('button', { name: 'Node: Stadtwerke' });
 
@@ -413,7 +414,7 @@ describe('StartPage', () => {
             { id: '2', name: 'Messe 2027 microsite', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: at, nodeId: 42 },
             { id: '3', name: 'Altes Set', status: 'draft', versionCount: 1, pageCount: 0, updatedAt: at, nodeId: null },
         ]);
-        renderStartPage();
+        await renderStartPage();
 
         await vi.waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
         expect(screen.getByRole('article', { name: 'Stadtwerke relaunch' })).toBeInTheDocument();
@@ -431,7 +432,7 @@ describe('StartPage', () => {
     it('imports a set for the picked node', async () => {
         const user = userEvent.setup();
 
-        renderStartPage();
+        await renderStartPage();
         await screen.findAllByRole('article');
 
         await user.click(await screen.findByRole('button', { name: 'Node: Stadtwerke' }));
@@ -447,7 +448,7 @@ describe('StartPage', () => {
 
     it('disables the tile for a new set while there is no node to make it for', async () => {
         stubCms(204, undefined, []);
-        const queryClient = renderStartPage();
+        const queryClient = await renderStartPage();
 
         // Not only while the nodes load: also once the CMS has named none.
         await vi.waitFor(() => expect(queryClient.getQueryState(cmsKeys.masterNodes())?.status).toBe('success'));

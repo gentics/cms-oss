@@ -31,6 +31,7 @@ import {
     loadCmsFolderNodeId,
     loadCmsMasterNodeId,
     loadCmsPackageFile,
+    loadCmsPackageFileBlob,
     loadCmsPage,
     loadCmsPageTags,
     loginToCms,
@@ -668,6 +669,22 @@ describe('devtools package files', () => {
         stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
 
         await expect(loadCmsPackageFile('corporate', 'files-internal', file.path)).rejects.toBeInstanceOf(HttpError);
+    });
+
+    it('loadCmsPackageFileBlob returns the file as it is, with the type the CMS answers with', async () => {
+        const fetchMock = stubFetchSequence(new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } }));
+        const blob = await loadCmsPackageFileBlob('design-messe', 'files-internal', 'design/revisions/r1/assets/logo 1.png');
+
+        expect(blob.type).toBe('image/png');
+        expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([137, 80, 78, 71]);
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/design-messe/files-internal/design/revisions/r1/assets/logo%201.png');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin' });
+    });
+
+    it('loadCmsPackageFileBlob throws an HttpError for a file that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
+
+        await expect(loadCmsPackageFileBlob('design-messe', 'files-internal', 'design/x.png')).rejects.toMatchObject({ status: 404 });
     });
 
     it('saveCmsPackageFile posts the text as a multipart part to the file\'s directory, named as the file', async () => {

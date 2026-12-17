@@ -123,6 +123,7 @@ export function StartPage() {
                     {templateSets.map((set) => (
                         <TemplateCard
                             key={set.id}
+                            id={set.id}
                             name={set.name}
                             status={set.status}
                             pageCount={set.pageCount}

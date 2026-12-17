@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { listZipEntries, ZipReadError } from '@/helper/zipEntries/zipEntries';
 
-import { fileTypes, readTemplateImport } from './templateImport';
+import { fileTypes, readTemplateImport, zipRoot } from './templateImport';
 
 vi.mock('@/helper/zipEntries/zipEntries', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/helper/zipEntries/zipEntries')>(),
@@ -24,6 +24,7 @@ describe('readTemplateImport', () => {
         const file = zipWith('index.html', 'news/detail.HTM', 'css/main.css', 'js/app.mjs', 'img/logo.svg', 'fonts/a.woff2', 'README.md', 'data.json');
 
         expect(await readTemplateImport(file)).toEqual({
+            file,
             fileName: 'nordlicht-release.zip',
             templates: ['index.html', 'news/detail.HTM'],
             shared: ['css/main.css', 'js/app.mjs', 'img/logo.svg', 'fonts/a.woff2'],
@@ -45,8 +46,10 @@ describe('readTemplateImport', () => {
     });
 
     it('takes one HTML file as one template, without reading it as a ZIP', async () => {
-        expect(await readTemplateImport(new File(['<html></html>'], 'Start.HTM'))).toEqual({
-            fileName: 'Start.HTM', templates: ['Start.HTM'], shared: [], unassignable: [], unsupported: 0,
+        const file = new File(['<html></html>'], 'Start.HTM');
+
+        expect(await readTemplateImport(file)).toEqual({
+            file, fileName: 'Start.HTM', templates: ['Start.HTM'], shared: [], unassignable: [], unsupported: 0,
         });
         expect(listZipEntries).not.toHaveBeenCalled();
     });
@@ -69,5 +72,18 @@ describe('readTemplateImport', () => {
 describe('fileTypes', () => {
     it('names each file type once, in lower case, in order', () => {
         expect(fileTypes(['a.css', 'b.CSS', 'c.js', 'd.png', 'e.min.js'])).toEqual(['css', 'js', 'png']);
+    });
+});
+
+describe('zipRoot', () => {
+    it('is the one folder all files lie in, as when a folder was compressed', () => {
+        expect(zipRoot(['agentur/index.html', 'agentur/css/style.css', 'agentur/news/artikel.html'])).toBe('agentur/');
+    });
+
+    it('is empty when the files lie at the top or in different folders', () => {
+        expect(zipRoot(['index.html', 'css/style.css'])).toBe('');
+        expect(zipRoot(['site/index.html', 'assets/style.css'])).toBe('');
+        expect(zipRoot(['Startseite.html'])).toBe('');
+        expect(zipRoot([])).toBe('');
     });
 });

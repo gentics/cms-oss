@@ -50,15 +50,19 @@
             "drop": "HTML-Dateien oder ein ZIP ablegen",
             "dropHint": "oder klicken zum Auswählen",
             "file": "Template-Datei",
-            "local": "Die Datei wird nur in diesem Browser gelesen – nichts wird hochgeladen.",
+            "local": "Die Datei wird als erste Version des Sets gespeichert.",
             "analysing": "{{file}} · wird analysiert",
             "overview": "Import-Übersicht · {{file}}",
             "templates": "Gefundene Templates",
             "template": "Template",
+            "notShown": "Gespeichert, nicht als Template gezeigt",
             "shared": "Geteilte Ressourcen",
             "unassignable": "Nicht zuordenbar",
-            "unsupported_one": "{{count}} Datei im ZIP ist mit einem nicht unterstützten Verfahren gepackt und fehlt",
-            "unsupported_other": "{{count}} Dateien im ZIP sind mit einem nicht unterstützten Verfahren gepackt und fehlen",
+            "before": "vorher: {{name}}",
+            "renamed_one": "{{count}} Dateiname wurde angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
+            "renamed_other": "{{count}} Dateinamen wurden angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
+            "unsupported_one": "{{count}} Datei im ZIP ist passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlt",
+            "unsupported_other": "{{count}} Dateien im ZIP sind passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlen",
             "notAdded": "{{name}} wurde nicht angehängt",
             "type": "Nur .zip, .html oder .htm",
             "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
@@ -74,6 +78,42 @@
         },
         "nodes": {
             "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
+        },
+        "set": {
+            "back": "Zurück zu allen Template-Sets",
+            "loadFailed": "Das Template-Set konnte nicht geladen werden.",
+            "notFound": "Dieses Template-Set gibt es nicht.",
+            "showPanel": "Bereich einblenden",
+            "hidePanel": "Bereich ausblenden"
+        },
+        "canvas": {
+            "templates": "Templates",
+            "allTemplates": "Alle Templates",
+            "allTemplatesTitle": "Alle Templates (Esc)",
+            "previous": "Vorheriges Template (←)",
+            "next": "Nächstes Template (→)",
+            "open": "{{name}} öffnen",
+            "openShort": "Öffnen",
+            "desktop": "Desktop",
+            "mobile": "Mobil",
+            "frameTitle": "Template {{name}}",
+            "empty": "Diese Version hat noch keine Templates.",
+            "loadFailed": "Die Templates konnten nicht geladen werden."
+        },
+        "panel": {
+            "label": "Bereich",
+            "tabs": {
+                "tagTypes": "Tagtypen",
+                "checks": "Prüfungen",
+                "publishing": "Publizieren"
+            },
+            "empty": {
+                "tagTypes": "Noch keine Tagtypen.",
+                "checks": "Noch keine Prüfungen.",
+                "publishing": "Noch nichts zu publizieren."
+            },
+            "toggle": "Bereich auf- / zuklappen",
+            "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
         }
     }
 }

@@ -18,6 +18,7 @@ vi.mock('@/helper/templateImport/templateImport', async (importOriginal) => {
 });
 
 const nordlicht: TemplateImport = {
+    file: new File([''], 'nordlicht-release.zip'),
     fileName: 'nordlicht-release.zip',
     templates: ['index.html', 'news/detail.html'],
     shared: ['css/main.css', 'js/app.js', 'img/logo.svg'],
@@ -68,7 +69,7 @@ describe('NewTemplateSetDialog', () => {
         await openImport(user);
 
         expect(screen.getByRole('button', { name: 'Import & lock' })).toBeDisabled();
-        expect(screen.getByText('The file is only read in this browser – nothing is uploaded.')).toBeInTheDocument();
+        expect(screen.getByText('The file is stored as the set\'s first version.')).toBeInTheDocument();
 
         await user.upload(screen.getByLabelText('Template file'), html);
 
@@ -79,7 +80,7 @@ describe('NewTemplateSetDialog', () => {
 
         await user.click(screen.getByRole('button', { name: 'Import & lock' }));
 
-        expect(onImport).toHaveBeenCalledWith('Startseite', { fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
+        expect(onImport).toHaveBeenCalledWith('Startseite', { file: html, fileName: 'Startseite.html', templates: ['Startseite.html'], shared: [], unassignable: [], unsupported: 0 });
     });
 
     it('shows what a ZIP holds: templates, shared resources with their types, the rest, and the files left out', async () => {
@@ -95,11 +96,29 @@ describe('NewTemplateSetDialog', () => {
         const row = (term: string) => within(overview).getByText(term).closest('div');
 
         expect(row('Templates found')).toHaveTextContent('2');
-        expect(row('news/detail.html')).toHaveTextContent('Template');
+        expect(row('index.html')).toHaveTextContent('Template');
+        expect(row('news/detail.html')).toHaveTextContent('Stored, not shown as a template');
         expect(row('Shared resources')).toHaveTextContent('3 · css, js, svg');
         expect(row('Not assignable')).toHaveTextContent('2 · README.md …');
-        expect(within(overview).getByText('1 file in the ZIP uses an unsupported compression and was left out')).toBeInTheDocument();
+        expect(within(overview).getByText('1 file in the ZIP is password-protected or uses an unsupported compression and was left out')).toBeInTheDocument();
         expect(within(overview).queryByText(/hashed/)).not.toBeInTheDocument();
+    });
+
+    it('names the files as they are stored, a renamed template with its name before, and counts the renamed files', async () => {
+        const user = userEvent.setup();
+
+        vi.mocked(readTemplateImport).mockResolvedValueOnce({ ...nordlicht, templates: ['index.html', 'Über uns.html'], shared: ['img/mein logo.png'], unassignable: ['Lies mich.md'], unsupported: 0 });
+        renderDialog();
+        await openImport(user);
+
+        await user.upload(screen.getByLabelText('Template file'), zip);
+
+        const overview = await screen.findByRole('region', { name: 'Import overview · nordlicht-release.zip' });
+
+        expect(within(overview).getByText('Ueber-uns.html').closest('div')).toHaveTextContent('before: Über uns.html');
+        expect(within(overview).getByText('index.html').closest('div')).not.toHaveTextContent('before');
+        expect(within(overview).getByText('Lies-mich.md')).toBeInTheDocument();
+        expect(within(overview).getByText(/^3 file names were adjusted/)).toBeInTheDocument();
     });
 
     it('keeps a name already given', async () => {

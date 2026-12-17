@@ -2,6 +2,8 @@ import { listZipEntries } from '@/helper/zipEntries/zipEntries';
 
 /** What a chosen file holds for a template set import, read in the browser only (Design Studio mockup, `stepImport`). */
 export interface TemplateImport {
+    /** The chosen file itself: an HTML file is stored as the new set's first revision (`importTemplateSet`). */
+    file: File;
     fileName: string;
     /** The HTML files, the templates of the set. At least one. */
     templates: string[];
@@ -9,7 +11,7 @@ export interface TemplateImport {
     shared: string[];
     /** Every other file. */
     unassignable: string[];
-    /** Files of the ZIP packed with a method the browser cannot unpack, left out of the lists above. */
+    /** Files of the ZIP the browser cannot unpack (another method, or password-protected), left out of the lists above. */
     unsupported: number;
 }
 
@@ -41,12 +43,37 @@ const SHARED = /\.(css|m?js|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf)$/i;
 const IGNORED = /(^|\/)(__MACOSX\/|\.)/;
 
 /**
+ * The folder every one of the files `names` lies in, e.g. `agentur/` for a ZIP made by compressing that folder, or `''`
+ * when they do not share one. The files below it are the import's top level (`importTemplateSet`).
+ */
+export function zipRoot(names: readonly string[]): string {
+    const firstName = names[0];
+
+    // No files: no shared folder.
+    if (firstName === undefined) {
+        return '';
+    }
+
+    const slashAt = firstName.indexOf('/');
+
+    // The first file lies at the top (no "/"), or its path starts with "/": no shared folder.
+    if (slashAt <= 0) {
+        return '';
+    }
+
+    // Its first folder, the slash included, e.g. "agentur/" of "agentur/index.html".
+    const folder = firstName.slice(0, slashAt + 1);
+
+    return names.every((name) => name.startsWith(folder)) ? folder : '';
+}
+
+/**
  * Reads `file` (one HTML file, or a ZIP of templates and their resources) and sorts its files. A ZIP is read only as
  * far as its directory (`listZipEntries`). Throws a `TemplateImportError` naming the problem.
  */
 export async function readTemplateImport(file: File): Promise<TemplateImport> {
     if (HTML.test(file.name)) {
-        return { fileName: file.name, templates: [file.name], shared: [], unassignable: [], unsupported: 0 };
+        return { file, fileName: file.name, templates: [file.name], shared: [], unassignable: [], unsupported: 0 };
     }
 
     if (!/\.zip$/i.test(file.name)) {
@@ -70,6 +97,7 @@ export async function readTemplateImport(file: File): Promise<TemplateImport> {
     }
 
     return {
+        file,
         fileName: file.name,
         templates,
         shared: supported.filter((name) => SHARED.test(name)),

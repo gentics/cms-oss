@@ -8,6 +8,7 @@ import { Input } from '@shared/components/ui/input';
 import { Label } from '@shared/components/ui/label';
 import { useToast } from '@shared/components/ui/use-toast';
 
+import { storedNames } from '@/helper/importNames/importNames';
 import {
     fileTypes,
     readTemplateImport,
@@ -15,6 +16,7 @@ import {
     type TemplateImport,
     TemplateImportError,
     type TemplateImportProblem,
+    zipRoot,
 } from '@/helper/templateImport/templateImport';
 import { TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
@@ -311,10 +313,16 @@ function ImportStep({ maxBytes, onBack, onCancel, onImport }: { maxBytes: number
     );
 }
 
-// What the file holds: the templates, the shared resources and their file types, the files that fit neither.
+// What the file holds: the templates, the shared resources and their file types, the files that fit neither. Files are
+// named as they are stored (`storedNames`), a renamed template with its name before. A page in
+// a folder below the import's top level is stored, but is no template (`importTemplateSet`).
 function Overview({ result }: { result: TemplateImport }) {
     const { t } = useTranslation();
     const types = fileTypes(result.shared);
+    const names = [...result.templates, ...result.shared, ...result.unassignable];
+    const root = zipRoot(names);
+    const stored = storedNames(names);
+    const renamedCount = names.filter((name) => stored.get(name) !== name).length;
     const title = t('studio.newSet.overview', { file: result.fileName });
 
     return (
@@ -330,8 +338,11 @@ function Overview({ result }: { result: TemplateImport }) {
                 </div>
                 {result.templates.map((template) => (
                     <div key={template} className={styles.row}>
-                        <dt><code>{template}</code></dt>
-                        <dd>{t('studio.newSet.template')}</dd>
+                        <dt>
+                            <code>{stored.get(template)}</code>
+                            {stored.get(template) !== template && <span className={styles.before}>{t('studio.newSet.before', { name: template })}</span>}
+                        </dt>
+                        <dd>{template.slice(root.length).includes('/') ? t('studio.newSet.notShown') : t('studio.newSet.template')}</dd>
                     </div>
                 ))}
                 <div className={styles.row}>
@@ -345,13 +356,14 @@ function Overview({ result }: { result: TemplateImport }) {
                         {result.unassignable.length > 0 && (
                             <>
                                 {' · '}
-                                <code>{result.unassignable[0]}</code>
+                                <code>{stored.get(result.unassignable[0]!)}</code>
                                 {result.unassignable.length > 1 && ' …'}
                             </>
                         )}
                     </dd>
                 </div>
             </dl>
+            {renamedCount > 0 && <p className={styles.partFoot}>{t('studio.newSet.renamed', { count: renamedCount })}</p>}
             {result.unsupported > 0 && <p className={styles.partFoot}>{t('studio.newSet.unsupported', { count: result.unsupported })}</p>}
         </section>
     );

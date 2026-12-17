@@ -1,13 +1,21 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { UiProvider } from '@shared/components/ui/provider';
-
 import i18n from '@/i18n';
+import { renderWithRouter } from '@/test/renderWithRouter';
 
 import { TemplateCard } from './TemplateCard';
 
+// The card links to its set, so it renders in a router, which renders asynchronously: the card is awaited first.
+async function renderCard(card: ReactElement) {
+    const result = renderWithRouter(card);
+
+    await screen.findByRole('article');
+
+    return result;
+}
 
 const now = new Date('2026-12-14T12:00:00Z');
 const twoHoursAgo = new Date('2026-12-14T10:00:00Z');
@@ -17,8 +25,8 @@ describe('TemplateCard', () => {
         await i18n.changeLanguage('en');
     });
 
-    it('shows the name, the status and when the set last changed', () => {
-        render(<TemplateCard name="umdasch-2026-11" status="verified" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+    it('shows the name, the status and when the set last changed', async () => {
+        await renderCard(<TemplateCard id="12" name="umdasch-2026-11" status="verified" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         const card = screen.getByRole('article', { name: 'umdasch-2026-11' });
 
@@ -31,8 +39,8 @@ describe('TemplateCard', () => {
         [1, '1 page'],
         [3, '3 pages'],
         [0, '0 pages'],
-    ])('shows %i page files as "%s", before the time', (pageCount, text) => {
-        render(<TemplateCard name="Shop" status="draft" pageCount={pageCount} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+    ])('shows %i page files as "%s", before the time', async (pageCount, text) => {
+        await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={pageCount} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         expect(screen.getByText(text)).toBeInTheDocument();
         expect(screen.getByText(text).parentElement).toHaveTextContent(`${text} · 2 hr. ago`);
@@ -43,8 +51,8 @@ describe('TemplateCard', () => {
         ['verified', 'Verified', 'default'],
         ['approved', 'Approved', 'success'],
         ['promoted', 'Live', 'success'],
-    ] as const)('shows the revision status %s as "%s", coloured %s', (status, text, tone) => {
-        render(<TemplateCard name="Shop" status={status} pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+    ] as const)('shows the revision status %s as "%s", coloured %s', async (status, text, tone) => {
+        await renderCard(<TemplateCard id="12" name="Shop" status={status} pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         expect(screen.getByText(text)).toHaveAttribute('data-tone', tone);
     });
@@ -53,16 +61,29 @@ describe('TemplateCard', () => {
         const user = userEvent.setup();
         const onDelete = vi.fn();
 
-        render(<TemplateCard name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={onDelete} />, { wrapper: UiProvider });
+        await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={onDelete} />);
 
         await user.click(screen.getByRole('button', { name: 'Delete set “Shop”' }));
 
         expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
+    it('opens the set from its name', async () => {
+        const user = userEvent.setup();
+        const { router } = await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
+
+        const open = screen.getByRole('link', { name: 'Shop' });
+
+        expect(open).toHaveAttribute('href', '/sets/12');
+
+        await user.click(open);
+
+        expect(router.state.location.pathname).toBe('/sets/12');
+    });
+
     it('speaks German', async () => {
         await i18n.changeLanguage('de');
-        render(<TemplateCard name="Shop" status="approved" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />, { wrapper: UiProvider });
+        await renderCard(<TemplateCard id="12" name="Shop" status="approved" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
 
         expect(screen.getByText('Freigegeben')).toBeInTheDocument();
         expect(screen.getByText('vor 2 Std.')).toBeInTheDocument();

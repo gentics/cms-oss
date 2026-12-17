@@ -38,11 +38,6 @@ export interface TemplateSet {
 export interface OpenTemplateSet extends TemplateSet {
     /** The id of the current revision, e.g. `r0002-7f3a`; `null` before the first. */
     currentRevision: string | null;
-    /**
-     * The version of the current revision: the sequence number of its id, `4` for `r0004-7f3a` ("a sequence number
-     * and four random hex digits", `12-design-studio-files.md` §2); `null` without a revision or such a number.
-     */
-    revision: number | null;
 }
 
 /**
@@ -156,13 +151,7 @@ export async function fetchTemplateSets(signal?: AbortSignal): Promise<TemplateS
 export async function fetchTemplateSet(branchId: string, signal?: AbortSignal): Promise<OpenTemplateSet | null> {
     const read = await readSet(branchId, signal);
 
-    if (!read) {
-        return null;
-    }
-
-    const sequence = read.currentRevision === null ? null : /^r(\d+)-/.exec(read.currentRevision);
-
-    return { ...read.set, currentRevision: read.currentRevision, revision: sequence ? Number(sequence[1]) : null };
+    return read && { ...read.set, currentRevision: read.currentRevision };
 }
 
 // The set of the branch `branchId` and the id of its current revision, or `null` if its directory has no `design.json`

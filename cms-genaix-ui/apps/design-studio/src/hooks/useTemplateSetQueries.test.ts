@@ -26,7 +26,7 @@ const sets: TemplateSet[] = [
 ];
 
 // The first set as its working area loads it, with its current revision.
-const openSet: OpenTemplateSet = { ...sets[0]!, currentRevision: 'r0002-aaaa', revision: 2 };
+const openSet: OpenTemplateSet = { ...sets[0]!, currentRevision: 'r0002-aaaa' };
 
 describe('useTemplateSets', () => {
     afterEach(() => {

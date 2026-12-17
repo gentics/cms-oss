@@ -284,26 +284,26 @@ describe('fetchTemplateSet', () => {
         vi.restoreAllMocks();
     });
 
-    it('reads one set from its branch directory\'s design.json, with its current revision and the version of it', async () => {
+    it('reads one set from its branch directory\'s design.json, with its current revision', async () => {
         const fetchMock = stubCms({
             ...set('12', { ...design('umdasch-2026-11', 'verified', '2026-12-14T10:12:00Z'), current_revision: 'r0012-7f3a', revisions: [{ id: 'r0012-7f3a', status: 'verified', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }, ['home.de.html']),
         });
         const controller = new AbortController();
 
         expect(await fetchTemplateSet('12', controller.signal)).toEqual(
-            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41, currentRevision: 'r0012-7f3a', revision: 12 },
+            { id: '12', name: 'umdasch-2026-11', status: 'verified', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-14T10:12:00Z'), nodeId: 41, currentRevision: 'r0012-7f3a' },
         );
         expect(fetchMock).toHaveBeenCalledWith(`${ROOT}/branches/12/design/design.json`, expect.objectContaining({ signal: controller.signal }));
     });
 
-    it('has no revision for a set without one, nor a version for a revision id without a sequence number', async () => {
+    it('has no revision for a set without one, and takes a revision id of any form', async () => {
         stubCms({
             'branches/21/design/design.json': { target_id: '21', node_id: 41, current_revision: null, revisions: [], name: 'Nordlicht', created_at: '2026-12-16T09:00:00Z' },
             ...set('22', { ...design('odd', 'draft', '2026-12-14T10:12:00Z'), current_revision: 'first', revisions: [{ id: 'first', status: 'draft', by: 'genaix', at: '2026-12-14T10:12:00Z' }] }),
         });
 
-        expect(await fetchTemplateSet('21')).toMatchObject({ id: '21', currentRevision: null, revision: null });
-        expect(await fetchTemplateSet('22')).toMatchObject({ id: '22', currentRevision: 'first', revision: null });
+        expect(await fetchTemplateSet('21')).toMatchObject({ id: '21', currentRevision: null });
+        expect(await fetchTemplateSet('22')).toMatchObject({ id: '22', currentRevision: 'first' });
     });
 
     it('resolves null for a branch directory without a design.json, or one it cannot read', async () => {
@@ -672,7 +672,7 @@ describe('importTemplateSet', () => {
 
         await importTemplateSet('Startseite', 41, htmlImport);
 
-        expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', revision: 1, versionCount: 1, pageCount: 1 });
+        expect(await fetchTemplateSet('21')).toMatchObject({ currentRevision: 'r0001-3c9e', versionCount: 1, pageCount: 1 });
         expect(await fetchSetTemplates('21', 'r0001-3c9e')).toEqual([{ key: 'Startseite', files: { de: 'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html' } }]);
     });
 

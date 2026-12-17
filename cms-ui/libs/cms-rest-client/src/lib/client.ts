@@ -558,6 +558,7 @@ export class GCMSRestClient implements GCMSRootAPI {
 
         restoreFromWastebin: (id, options) => this.executeMappedJsonRequest(POST, `/form/wastebin/${id}/restore`, null, options),
         deleteFromWastebin: (id, options) => this.executeMappedJsonRequest(DELETE, `/form/wastebin/${id}`, null, options),
+        deleteMultipleFromWastebin: (body) => this.executeMappedJsonRequest(POST, '/form/wastebin/delete', body),
 
         usageInPages: (options) => this.executeMappedJsonRequest(GET, '/form/usage/page', null, options),
         usageInTemplates: (options) => this.executeMappedJsonRequest(GET, '/form/usage/template', null, options),

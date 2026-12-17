@@ -223,3 +223,38 @@
     bottom: 8px;
   }
 }
+
+/* A drag frame begun on the stage beside the page (mockup `#hmarq`), as the frame draws its own. */
+.marquee {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1px solid var(--interactive);
+  background: rgba(var(--interactive-rgb), .1);
+  pointer-events: none;
+}
+
+/* The bar over the selection while editing (mockup `.fbox.tbar`), placed by `selectionBarPlace`. */
+.selection {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-float);
+}
+
+.selectionCount {
+  min-width: 28px;
+  padding: 0 8px;
+  color: var(--interactive);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

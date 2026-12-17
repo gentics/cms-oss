@@ -99,7 +99,9 @@
             "mobile": "Mobil",
             "frameTitle": "Template {{name}}",
             "empty": "Diese Version hat noch keine Templates.",
-            "loadFailed": "Die Templates konnten nicht geladen werden."
+            "loadFailed": "Die Templates konnten nicht geladen werden.",
+            "editOn": "Bearbeiten",
+            "editOff": "Bearbeiten beenden"
         },
         "panel": {
             "label": "Bereich",
@@ -115,6 +117,33 @@
             },
             "toggle": "Bereich auf- / zuklappen",
             "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
+        },
+        "selection": {
+            "count": "{{count}} ausgewählt",
+            "parent": "Übergeordnetes Element auswählen",
+            "clear": "Auswahl aufheben"
+        },
+        "layers": {
+            "views": "Tagtypen oder Elemente",
+            "tagTypes": "Tagtypen",
+            "elements": "Elemente",
+            "tree": "Elemente des Templates",
+            "shiftPick": "Klick klappt auf oder zu, Umschalt+Klick wählt aus",
+            "empty": "Keine Elemente."
+        },
+        "element": {
+            "heading": "Überschrift",
+            "image": "Bild",
+            "link": "Link",
+            "text": "Text",
+            "section": "Abschnitt",
+            "navigation": "Navigation",
+            "header": "Kopfleiste",
+            "footer": "Fußleiste",
+            "box": "Box",
+            "background": "Hintergrund",
+            "quoteOpen": "„",
+            "quoteClose": "“"
         }
     }
 }

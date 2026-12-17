@@ -99,7 +99,9 @@
             "mobile": "Mobile",
             "frameTitle": "Template {{name}}",
             "empty": "This version has no templates yet.",
-            "loadFailed": "The templates could not be loaded."
+            "loadFailed": "The templates could not be loaded.",
+            "editOn": "Edit",
+            "editOff": "Stop editing"
         },
         "panel": {
             "label": "Panel",
@@ -115,6 +117,33 @@
             },
             "toggle": "Expand / collapse panel",
             "resize": "Resize the panel (drag or arrow keys)"
+        },
+        "selection": {
+            "count": "{{count}} selected",
+            "parent": "Select parent",
+            "clear": "Clear selection"
+        },
+        "layers": {
+            "views": "Tag types or elements",
+            "tagTypes": "Tag types",
+            "elements": "Elements",
+            "tree": "Elements of the template",
+            "shiftPick": "Click opens or closes it, Shift+click selects it",
+            "empty": "No elements."
+        },
+        "element": {
+            "heading": "Heading",
+            "image": "Image",
+            "link": "Link",
+            "text": "Text",
+            "section": "Section",
+            "navigation": "Navigation",
+            "header": "Header bar",
+            "footer": "Footer bar",
+            "box": "Box",
+            "background": "Background",
+            "quoteOpen": "“",
+            "quoteClose": "”"
         }
     }
 }

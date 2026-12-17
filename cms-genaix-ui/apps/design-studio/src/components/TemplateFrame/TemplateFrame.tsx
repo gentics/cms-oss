@@ -1,6 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useThemeStore } from '@shared/store/useThemeStore';
+
+import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
 
 import styles from './TemplateFrame.module.css';
@@ -26,12 +30,32 @@ interface TemplateFrameProps {
     onLink?: (href: string) => void;
     /** The place in the page to scroll to: once it has loaded, or at once when it changes. */
     anchor?: PageAnchor | null;
+    /** Editing mode (`startFrameEditing`): the page's elements are selected instead of used. */
+    isEditing?: boolean;
+    /** The selection changed or moved, as the frame reports it. The page is untrusted, so are the values. */
+    onSelection?: (selection: FrameSelection) => void;
+    /** Esc, ← or → was pressed in the page while editing, without a selection to clear. */
+    onKey?: (key: FrameKey) => void;
+    /** The page's selectable elements changed, as the frame lists them; empty when not editing. Untrusted, too. */
+    onElements?: (elements: FrameElement[]) => void;
+    /** Another element, or none (`null`), is hovered in the page, by its id. */
+    onHover?: (id: number | null) => void;
+    /** What to do with the selection: sent when it changes. */
+    command?: FrameCommand | null;
+    /** Shown on the page, above the frame, at the frame's coordinates (e.g. the selection bar). */
+    children?: ReactNode;
 }
 
 const READY = 'gx-frame-ready';
 const DOCUMENT = 'gx-frame-document';
 const LINK = 'gx-frame-link';
 const SCROLL = 'gx-frame-scroll';
+const EDITING = 'gx-frame-editing';
+const COMMAND = 'gx-frame-command';
+const SELECTION = 'gx-frame-selection';
+const KEY = 'gx-frame-key';
+const TREE = 'gx-frame-tree';
+const HOVER = 'gx-frame-hover';
 
 // What the frame starts with. It tells the Studio it is ready, takes one document from it (`TemplateDocument`), makes a
 // `blob:` URL of each file (a stylesheet's placeholders swapped first), swaps the page's placeholders and writes the
@@ -41,6 +65,7 @@ const SCROLL = 'gx-frame-scroll';
 // stops the event cannot let one through, and added after `document.open()`, which removes the window's listeners.
 // A link the page's own script handles (`preventDefault()`, `return false`) is the page's alone, which only shows once
 // the page's listeners have run. Until then the link points to a new window, which the sandbox refuses to open.
+// Editing mode (`startFrameEditing`) starts before that listener, so that it can keep clicks from the page and links.
 const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
 (function () {
   var done = false;
@@ -61,6 +86,7 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
       if (anchor) anchor.scrollIntoView();
     }
     document.open();
+    (${startFrameEditing.toString()})(window, data.editing);
     if (data.hash) addEventListener('load', function () { jumpTo(data.hash); });
     addEventListener('message', function (event) {
       if (event.source === parent && event.data && event.data.type === '${SCROLL}') jumpTo(event.data.hash);
@@ -98,14 +124,48 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * and answers only the first such message from its own frame, so a page that navigated its frame elsewhere gets
  * nothing. The URLs end with the frame's document. References to the internet stay as they are; what a page's script
  * fetches at run time is not rewritten.
+ *
+ * Editing mode (`isEditing`) runs in the frame too (`startFrameEditing`): the frame gets the editing settings with the
+ * page and again whenever they change (on or off, the language, the theme's colours), and `command`s for its
+ * selection; it reports the selection (`onSelection`), the keys it passes on (`onKey`), its elements (`onElements`)
+ * and the hovered one (`onHover`). Nothing else of the Studio goes into the frame.
  */
-export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, children }: TemplateFrameProps) {
     const { t } = useTranslation();
+    const theme = useThemeStore((state) => state.theme);
     const { data: templateDocument } = useTemplateDocument(setId, path);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const isThumbnail = variant === 'thumbnail';
     // Sent with the page, which scrolls there once it has loaded; a later one is sent on its own.
     const [firstAnchor] = useState(anchor);
+    // Whether this frame has its page, so that it listens to editing settings and commands.
+    const isAnsweredRef = useRef(false);
+    const editing = useMemo(() => editingSettings(isEditing, t, theme), [isEditing, t, theme]);
+    // The settings the page is sent with, kept apart from the effect that answers the frame (see below).
+    const editingRef = useRef(editing);
+
+    useLayoutEffect(() => {
+        editingRef.current = editing;
+
+        if (isAnsweredRef.current) {
+            frameRef.current?.contentWindow?.postMessage({ type: EDITING, settings: editing }, '*');
+        }
+    }, [editing]);
+
+    // Hands a command from outside the page (selection bar, keys, layers tree, a drag frame begun beside the page) to the
+    // frame's editing script, which runs it and reports the result back. The sandbox lets the Studio reach the page only
+    // by message. Only once the frame has its page, as its script does not listen before; a command sent earlier is
+    // dropped, not queued.
+    useEffect(() => {
+        if (command && isAnsweredRef.current) {
+            frameRef.current?.contentWindow?.postMessage({
+                type: COMMAND,
+                command: command.name,
+                id: 'id' in command ? command.id : undefined,
+                area: 'area' in command ? command.area : undefined,
+            }, '*');
+        }
+    }, [command]);
 
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
@@ -114,6 +174,8 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
         }
 
         let isAnswered = false;
+
+        isAnsweredRef.current = false;
 
         function answer(event: MessageEvent) {
             const frameWindow = frameRef.current?.contentWindow;
@@ -124,8 +186,9 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
             }
 
             isAnswered = true;
+            isAnsweredRef.current = true;
             // An opaque origin can only be addressed as `*`; the message goes to this frame's window only.
-            frameWindow.postMessage({ type: DOCUMENT, ...templateDocument, hash: firstAnchor?.hash }, '*');
+            frameWindow.postMessage({ type: DOCUMENT, ...templateDocument, hash: firstAnchor?.hash, editing: editingRef.current }, '*');
         }
 
         window.addEventListener('message', answer);
@@ -160,6 +223,37 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
         return () => window.removeEventListener('message', report);
     }, [onLink]);
 
+    useEffect(() => {
+        if (!onSelection && !onKey && !onElements && !onHover) {
+            return;
+        }
+
+        function report(event: MessageEvent) {
+            const frameWindow = frameRef.current?.contentWindow;
+            const data: unknown = event.data;
+
+            if (!frameWindow || event.source !== frameWindow) {
+                return;
+            }
+
+            if (isSelectionMessage(data)) {
+                onSelection?.({ count: data.count, canSelectParent: data.canSelectParent, rect: data.rect, viewport: data.viewport, ids: data.ids });
+            } else if (typeof data !== 'object' || data === null || !('type' in data)) {
+                return;
+            } else if (data.type === KEY && 'key' in data && isFrameKey(data.key)) {
+                onKey?.(data.key);
+            } else if (data.type === TREE && 'elements' in data && Array.isArray(data.elements) && data.elements.every(isFrameElement)) {
+                onElements?.(data.elements.map(({ id, parentId, tag, kind, text, hasBackground }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground })));
+            } else if (data.type === HOVER && 'id' in data && (data.id === null || isId(data.id))) {
+                onHover?.(data.id);
+            }
+        }
+
+        window.addEventListener('message', report);
+
+        return () => window.removeEventListener('message', report);
+    }, [onSelection, onKey, onElements, onHover]);
+
     return (
         <div className={isThumbnail ? styles.thumbnail : `${styles.page} ${isMobile ? styles.mobile : ''}`}>
             {templateDocument && (
@@ -172,6 +266,82 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
                     {...(isThumbnail ? { tabIndex: -1, inert: true, 'aria-hidden': true } : { title: t('studio.canvas.frameTitle', { name }) })}
                 />
             )}
+            {!isThumbnail && children}
         </div>
     );
+}
+
+// The labels in the UI language and the colours of the current theme (`libs/shared/src/index.css`), read from the
+// Studio's root: the frame has neither. `theme` only makes them read again when it changes.
+function editingSettings(isEditing: boolean, t: TFunction, _theme: string): FrameEditingSettings {
+    const style = getComputedStyle(document.documentElement);
+    const token = (name: string) => style.getPropertyValue(name).trim();
+
+    return {
+        isEditing,
+        labels: {
+            heading: t('studio.element.heading'),
+            image: t('studio.element.image'),
+            link: t('studio.element.link'),
+            text: t('studio.element.text'),
+            section: t('studio.element.section'),
+            navigation: t('studio.element.navigation'),
+            header: t('studio.element.header'),
+            footer: t('studio.element.footer'),
+            box: t('studio.element.box'),
+            background: t('studio.element.background'),
+            quoteOpen: t('studio.element.quoteOpen'),
+            quoteClose: t('studio.element.quoteClose'),
+        },
+        colors: {
+            interactive: token('--interactive'),
+            interactiveRgb: token('--interactive-rgb'),
+            interactiveFill: token('--interactive-fill'),
+            onFill: token('--fg-on-solid'),
+            fgPrimary: token('--fg-primary'),
+            bgSurface: token('--bg-surface'),
+            fgSecondaryRgb: token('--fg-secondary-rgb'),
+            font: token('--font-sans'),
+        },
+    };
+}
+
+function isFrameKey(value: unknown): value is FrameKey {
+    return value === 'Escape' || value === 'ArrowLeft' || value === 'ArrowRight';
+}
+
+function isFiniteNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isId(value: unknown): value is number {
+    return Number.isSafeInteger(value) && (value as number) > 0;
+}
+
+function isFrameElement(value: unknown): value is FrameElement {
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+
+    const { id, parentId, tag, kind, text, hasBackground } = value as Partial<Record<keyof FrameElement, unknown>>;
+
+    return isId(id) && (parentId === null || isId(parentId)) && typeof tag === 'string' && typeof text === 'string'
+        && (kind === 'container' || kind === 'heading' || kind === 'image' || kind === 'link' || kind === 'text')
+        && typeof hasBackground === 'boolean';
+}
+
+// A selection as the frame posts it; the page could post anything under that name.
+function isSelectionMessage(data: unknown): data is FrameSelection & { type: string } {
+    if (typeof data !== 'object' || data === null || !('type' in data) || data.type !== SELECTION) {
+        return false;
+    }
+
+    const { count, canSelectParent, rect, viewport, ids } = data as Partial<Record<keyof FrameSelection, unknown>>;
+    const isRect = (value: unknown) => typeof value === 'object' && value !== null
+        && ['top', 'left', 'width', 'height'].every((key) => isFiniteNumber((value as Record<string, unknown>)[key]));
+    const isViewport = (value: unknown) => typeof value === 'object' && value !== null
+        && isFiniteNumber((value as Record<string, unknown>).width) && isFiniteNumber((value as Record<string, unknown>).height);
+
+    return isFiniteNumber(count) && count >= 0 && typeof canSelectParent === 'boolean' && (rect === null || isRect(rect)) && isViewport(viewport)
+        && Array.isArray(ids) && ids.every(isId);
 }

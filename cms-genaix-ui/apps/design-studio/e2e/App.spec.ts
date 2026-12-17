@@ -90,6 +90,8 @@ test.describe('App', () => {
         await page.setViewportSize({ width: 1280, height: 500 });
         await page.goto('/#/sets/12');
         await page.getByRole('button', { name: 'Open home' }).click();
+        // Links are followed only outside editing mode, which a template opens in.
+        await page.getByRole('button', { name: 'Edit' }).click();
 
         const home = page.frameLocator('iframe[title="Template home"]');
         const headline = home.getByRole('heading', { level: 1, name: 'Energy for the region' });
@@ -123,6 +125,8 @@ test.describe('App', () => {
         await page.setViewportSize({ width: 1280, height: 500 });
         await page.goto('/#/sets/12');
         await page.getByRole('button', { name: 'Open home' }).click();
+        // Links are followed only outside editing mode, which a template opens in.
+        await page.getByRole('button', { name: 'Edit' }).click();
 
         const home = page.frameLocator('iframe[title="Template home"]');
 
@@ -139,6 +143,138 @@ test.describe('App', () => {
         await home.getByRole('link', { name: 'Form' }).click();
         await expect(page.getByText('2/3')).toBeVisible();
         await expect(page.frameLocator('iframe[title="Template kontakt"]').getByText('Formular')).toBeInViewport();
+    });
+
+    test('selects the elements of a template in editing mode: click, Shift+click, container, parent, drag, all, Esc', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+        await expect(page.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const headline = home.getByRole('heading', { level: 1, name: 'Energy for the region' });
+        const bar = page.getByRole('toolbar');
+
+        await headline.click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await headline.click();
+        await expect(bar).toBeHidden();
+
+        // A link is selected, not followed; Shift+click adds the same way.
+        await home.getByRole('link', { name: 'Private' }).click();
+        await expect(page.getByText('1/3')).toBeVisible();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await home.getByRole('link', { name: 'Business' }).click({ modifiers: ['Shift'] });
+        await expect(bar).toHaveAccessibleName('2 selected');
+
+        // The navigation with its four links, then the header with its brand link, the navigation and the links.
+        await bar.getByRole('button', { name: 'Select parent' }).click();
+        await expect(bar).toHaveAccessibleName('5 selected');
+        await bar.getByRole('button', { name: 'Select parent' }).click();
+        await expect(bar).toHaveAccessibleName('7 selected');
+        await bar.getByRole('button', { name: 'Clear selection' }).click();
+        await expect(bar).toBeHidden();
+
+        // A layout container comes with everything inside it: a click in the gap between two of its links.
+        const first = (await home.getByRole('link', { name: 'Private' }).boundingBox())!;
+        const second = (await home.getByRole('link', { name: 'Business' }).boundingBox())!;
+        const gap = { x: (first.x + first.width + second.x) / 2, y: first.y + first.height / 2 };
+
+        await page.mouse.click(gap.x, gap.y);
+        await expect(bar).toHaveAccessibleName('5 selected');
+        await page.mouse.click(gap.x, gap.y);
+        await expect(bar).toBeHidden();
+
+        // A frame around two links adds just those two: the navigation sticks out of it.
+
+        await page.mouse.move(first.x - 3, first.y - 3);
+        await page.mouse.down();
+        await page.mouse.move(first.x + 20, first.y + 10, { steps: 3 });
+        await page.mouse.move(second.x + second.width + 3, second.y + second.height + 3, { steps: 3 });
+        await page.mouse.up();
+        await expect(bar).toHaveAccessibleName('2 selected');
+
+        await page.keyboard.press('a');
+        await expect(bar).toHaveAccessibleName(/^\d{2,} selected$/);
+
+        await page.keyboard.press('Escape');
+        await expect(bar).toBeHidden();
+        await expect(page.getByText('1/3')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByText('1/3')).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Open home' })).toBeVisible();
+    });
+
+    test('lists the elements of a template in the panel, linked with the selection and the hover in the preview', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const tree = page.getByRole('complementary', { name: 'Panel' }).getByRole('tree', { name: 'Elements of the template' });
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const bar = page.getByRole('toolbar');
+        const header = tree.getByRole('treeitem', { name: 'Header bar' });
+
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await header.click();
+        await tree.getByRole('treeitem', { name: 'Navigation' }).click();
+        await tree.getByRole('treeitem', { name: 'Private, Link' }).click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await expect(tree.getByRole('treeitem', { name: 'Private, Link' })).toHaveAttribute('aria-selected', 'true');
+
+        // Shift+click on a container selects it with its contents: the navigation and its four links.
+        await tree.getByRole('treeitem', { name: 'Navigation' }).click({ modifiers: ['Shift'] });
+        await expect(bar).toHaveAccessibleName('5 selected');
+        await expect(tree.getByRole('treeitem', { name: 'Navigation' })).toHaveAttribute('aria-selected', 'true');
+
+        // Selected and hovered in the preview: marked in the tree.
+        await bar.getByRole('button', { name: 'Clear selection' }).click();
+        await expect(tree.getByRole('treeitem', { selected: true })).toHaveCount(0);
+        await home.getByRole('link', { name: 'Business' }).click();
+        await expect(tree.getByRole('treeitem', { name: 'Business, Link' })).toHaveAttribute('aria-selected', 'true');
+        await home.getByRole('link', { name: 'Service' }).hover();
+        await expect(tree.getByRole('treeitem', { name: 'Service, Link' })).toHaveAttribute('data-hovered', 'true');
+
+        // Editing off: no tree.
+        await page.getByRole('button', { name: 'Edit' }).click();
+        await expect(tree).toBeHidden();
+        await expect(page.getByRole('region', { name: 'Tag types' })).toHaveText('No tag types yet.');
+    });
+
+    test('floats the selection bar 8 px above the selection', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const heading = page.frameLocator('iframe[title="Template home"]').getByRole('heading', { level: 1, name: 'Energy for the region' });
+
+        await heading.click();
+
+        const bar = (await page.getByRole('toolbar', { name: '1 selected' }).boundingBox())!;
+        const selection = (await heading.boundingBox())!;
+
+        expect(Math.round(selection.y - (bar.y + bar.height))).toBe(8);
+    });
+
+    test('adds what a drag frame begun beside the page covers of it', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const frame = (await page.locator('iframe[title="Template home"]').boundingBox())!;
+        const heading = (await home.getByRole('heading', { level: 1, name: 'Energy for the region' }).boundingBox())!;
+        const text = (await home.getByText('Power, gas and water from one source').boundingBox())!;
+
+        // From the stage, left of the page, over the heading and the text below it: those two, not the column
+        // around them, which reaches further down.
+        await page.mouse.move(frame.x - 20, heading.y - 4);
+        await page.mouse.down();
+        await page.mouse.move(frame.x + 40, heading.y + 40, { steps: 3 });
+        await page.mouse.move(text.x + text.width + 4, text.y + text.height + 4, { steps: 3 });
+        await page.mouse.up();
+
+        await expect(page.getByRole('toolbar')).toHaveAccessibleName('2 selected');
     });
 
     test('shows the panel on the left, resizes and collapses it', async ({ page }) => {
@@ -296,5 +432,33 @@ test.describe('App on a phone', () => {
         await page.getByRole('button', { name: 'Desktop' }).click();
         await expect.poll(async () => Math.round((await frame.boundingBox())!.width)).toBe(374);
         await expect(page.frameLocator('iframe[title="Template kontakt"]').getByRole('heading', { level: 1, name: 'Kontakt' })).toBeVisible();
+    });
+
+    test('keeps the selection bar\'s size over a zoomed desktop page, inside the page', async ({ page }) => {
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open kontakt' }).click();
+        await page.getByRole('button', { name: 'Desktop' }).click();
+
+        const frame = page.locator('iframe[title="Template kontakt"]');
+
+        await expect.poll(async () => Math.round((await frame.boundingBox())!.width)).toBe(374);
+
+        // Playwright's own click misses under the frame's CSS zoom: the mouse goes to the heading's place on the
+        // screen, its place in the page (1100 px wide) times the zoom.
+        const sheet = (await frame.boundingBox())!;
+        const heading = await page.frameLocator('iframe[title="Template kontakt"]').getByRole('heading', { level: 1, name: 'Kontakt' })
+            .evaluate((element) => element.getBoundingClientRect().toJSON() as { x: number; y: number; width: number; height: number });
+        const zoom = sheet.width / 1100;
+
+        await page.mouse.click(sheet.x + (heading.x + heading.width / 2) * zoom, sheet.y + (heading.y + heading.height / 2) * zoom);
+
+        const bar = page.getByRole('toolbar', { name: '1 selected' });
+        const box = (await bar.boundingBox())!;
+
+        // As on a desktop: 36 px inside, with its padding and border 44 px.
+        expect(Math.round(box.height)).toBe(44);
+        expect(box.x).toBeGreaterThanOrEqual(sheet.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width);
+        expect(box.y).toBeGreaterThanOrEqual(sheet.y);
     });
 });

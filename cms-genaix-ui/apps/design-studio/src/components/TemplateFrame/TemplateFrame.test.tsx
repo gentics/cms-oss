@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
+import type { FrameCommand } from '@/helper/frameEditing/frameEditing';
+
 import { TemplateFrame } from './TemplateFrame';
 
 import '@/i18n';
@@ -75,6 +77,7 @@ describe('TemplateFrame', () => {
             // The stylesheet's file, by its type and size: on Node 22 `Response.blob()` gives Node's own `Blob`, not
             // the class jsdom puts in this test's global scope.
             files: [{ blob: expect.objectContaining({ type: 'text/css', size: 17 }), css: 'h1 { color: red }' }],
+            editing: expect.objectContaining({ isEditing: false }),
         }, '*');
     });
 
@@ -113,6 +116,156 @@ describe('TemplateFrame', () => {
         rerender(at('#team'));
         rerender(at('#team'));
         expect(postMessage.mock.calls).toEqual([[{ type: 'gx-frame-scroll', hash: '#team' }, '*'], [{ type: 'gx-frame-scroll', hash: '#team' }, '*']]);
+    });
+
+    it('runs editing mode in the frame, before it stops links', async () => {
+        stubPage();
+        renderFrame();
+
+        const bootstrap = (await screen.findByTitle('Template home')).getAttribute('srcdoc')!;
+
+        expect(bootstrap).toMatch(/document\.open\(\);\s*\(function startFrameEditing\(/);
+        expect(bootstrap.indexOf('gx-frame-selection')).toBeLessThan(bootstrap.indexOf('gx-frame-link'));
+    });
+
+    it('sends the editing settings with the page, and again when they change, and the commands for its selection', async () => {
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const frame = (isEditing: boolean, command: FrameCommand | null = null) => (
+            <TemplateFrame setId="12" name="home" path={path} isEditing={isEditing} command={command}>
+                <span>Selection bar</span>
+            </TemplateFrame>
+        );
+        const { rerender } = render(frame(true), { wrapper: createWrapper(queryClient) });
+        const frameWindow = (await screen.findByTitle<HTMLIFrameElement>('Template home')).contentWindow!;
+        const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {});
+
+        expect(screen.getByText('Selection bar')).toBeInTheDocument();
+
+        // Nothing before the frame has its page.
+        rerender(frame(true, { name: 'all' }));
+        expect(postMessage).not.toHaveBeenCalled();
+
+        postReady(frameWindow);
+        expect(postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            type: 'gx-frame-document',
+            editing: {
+                isEditing: true,
+                labels: expect.objectContaining({ heading: 'Heading', box: 'Box', quoteOpen: '“', quoteClose: '”' }),
+                // jsdom loads no stylesheet, so the tokens are empty here.
+                colors: expect.objectContaining({ interactive: expect.any(String), font: expect.any(String) }),
+            },
+        }), '*');
+
+        postMessage.mockClear();
+        rerender(frame(false));
+        rerender(frame(false, { name: 'parent' }));
+        rerender(frame(false, { name: 'parent' }));
+        expect(postMessage.mock.calls).toEqual([
+            [{ type: 'gx-frame-editing', settings: expect.objectContaining({ isEditing: false }) }, '*'],
+            [{ type: 'gx-frame-command', command: 'parent' }, '*'],
+            [{ type: 'gx-frame-command', command: 'parent' }, '*'],
+        ]);
+    });
+
+    it('reports the selection and the keys from its own frame, and nothing from another window or of another shape', async () => {
+        const onSelection = vi.fn();
+        const onKey = vi.fn();
+
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(<TemplateFrame setId="12" name="home" path={path} isEditing onSelection={onSelection} onKey={onKey} />, { wrapper: createWrapper(queryClient) });
+
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
+        const selection = { count: 2, canSelectParent: true, rect: { top: 10, left: 20, width: 300, height: 40 }, viewport: { width: 1000, height: 700 }, ids: [3, 7] };
+
+        post({ type: 'gx-frame-selection', ...selection }, window);
+        post({ type: 'gx-frame-selection', ...selection, count: -1 }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, count: '2' }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, rect: { top: 10 } }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, viewport: null }, contentWindow);
+        post({ type: 'gx-frame-key', key: 'Escape' }, window);
+        post({ type: 'gx-frame-key', key: 'Enter' }, contentWindow);
+        expect(onSelection).not.toHaveBeenCalled();
+        expect(onKey).not.toHaveBeenCalled();
+
+        post({ type: 'gx-frame-selection', ...selection, extra: 'ignored' }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, count: 0, rect: null }, contentWindow);
+        post({ type: 'gx-frame-key', key: 'ArrowLeft' }, contentWindow);
+        expect(onSelection.mock.calls).toEqual([[selection], [{ ...selection, count: 0, rect: null }]]);
+        expect(onKey).toHaveBeenCalledExactlyOnceWith('ArrowLeft');
+    });
+
+    it('reports the elements, the hovered one and the selected ids from its own frame only in their shape, and sends "toggle" and "hover" by id', async () => {
+        const onSelection = vi.fn();
+        const onElements = vi.fn();
+        const onHover = vi.fn();
+
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const frame = (command: FrameCommand | null = null) => (
+            <TemplateFrame setId="12" name="home" path={path} isEditing onSelection={onSelection} onElements={onElements} onHover={onHover} command={command} />
+        );
+        const { rerender } = render(frame(), { wrapper: createWrapper(queryClient) });
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
+        const nav = { id: 3, parentId: null, tag: 'nav', kind: 'container', text: '', hasBackground: false };
+        const link = { id: 4, parentId: 3, tag: 'a', kind: 'link', text: 'Private', hasBackground: false };
+        const selection = { count: 1, canSelectParent: true, rect: null, viewport: { width: 1000, height: 700 } };
+
+        post({ type: 'gx-frame-tree', elements: [nav, link] }, window);
+        post({ type: 'gx-frame-tree', elements: [nav, { ...link, kind: 'video' }] }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: [nav, { ...link, id: 0 }] }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: [nav, { ...link, parentId: '3' }] }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: [nav, { ...link, text: null }] }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: 'nav' }, contentWindow);
+        post({ type: 'gx-frame-hover', id: 4 }, window);
+        post({ type: 'gx-frame-hover', id: 1.5 }, contentWindow);
+        post({ type: 'gx-frame-hover' }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, ids: ['4'] }, contentWindow);
+        expect(onElements).not.toHaveBeenCalled();
+        expect(onHover).not.toHaveBeenCalled();
+        expect(onSelection).not.toHaveBeenCalled();
+
+        post({ type: 'gx-frame-tree', elements: [nav, { ...link, extra: 'ignored' }] }, contentWindow);
+        post({ type: 'gx-frame-hover', id: 4 }, contentWindow);
+        post({ type: 'gx-frame-hover', id: null }, contentWindow);
+        post({ type: 'gx-frame-selection', ...selection, ids: [4] }, contentWindow);
+        expect(onElements).toHaveBeenCalledExactlyOnceWith([nav, link]);
+        expect(onHover.mock.calls).toEqual([[4], [null]]);
+        expect(onSelection).toHaveBeenCalledExactlyOnceWith({ ...selection, ids: [4] });
+
+        const postMessage = vi.spyOn(contentWindow!, 'postMessage').mockImplementation(() => {});
+
+        postReady(contentWindow!);
+        postMessage.mockClear();
+        rerender(frame({ name: 'toggle', id: 4 }));
+        rerender(frame({ name: 'hover', id: null }));
+        expect(postMessage.mock.calls).toEqual([
+            [{ type: 'gx-frame-command', command: 'toggle', id: 4 }, '*'],
+            [{ type: 'gx-frame-command', command: 'hover', id: null }, '*'],
+        ]);
+    });
+
+    it('sends an area for the selection with its place in the frame', async () => {
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const frame = (command: FrameCommand | null = null) => <TemplateFrame setId="12" name="home" path={path} isEditing command={command} />;
+        const { rerender } = render(frame(), { wrapper: createWrapper(queryClient) });
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const postMessage = vi.spyOn(contentWindow!, 'postMessage').mockImplementation(() => {});
+
+        postReady(contentWindow);
+        postMessage.mockClear();
+        rerender(frame({ name: 'area', area: { left: 0.1, top: 0, width: 0.5, height: 0.25 } }));
+        expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'gx-frame-command', command: 'area', area: { left: 0.1, top: 0, width: 0.5, height: 0.25 } }, '*');
     });
 
     it('keeps a thumbnail out of reach of the keyboard and screen readers', async () => {

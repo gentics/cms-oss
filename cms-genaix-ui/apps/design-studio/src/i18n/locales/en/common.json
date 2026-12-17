@@ -58,6 +58,9 @@
             "notShown": "Stored, not shown as a template",
             "shared": "Shared resources",
             "unassignable": "Not assignable",
+            "before": "before: {{name}}",
+            "renamed_one": "{{count}} file name was adjusted (umlauts, spaces, special characters). References in HTML and CSS are changed with it.",
+            "renamed_other": "{{count}} file names were adjusted (umlauts, spaces, special characters). References in HTML and CSS are changed with them.",
             "unsupported_one": "{{count}} file in the ZIP is password-protected or uses an unsupported compression and was left out",
             "unsupported_other": "{{count}} files in the ZIP are password-protected or use an unsupported compression and were left out",
             "notAdded": "{{name}} was not attached",
@@ -78,8 +81,6 @@
         },
         "set": {
             "back": "Back to all template sets",
-            "version": "Version {{version}} · {{when}}",
-            "unsavedChanges": "Unsaved changes",
             "loadFailed": "The template set could not be loaded.",
             "notFound": "This template set does not exist.",
             "showPanel": "Show the panel",

@@ -58,6 +58,9 @@
             "notShown": "Gespeichert, nicht als Template gezeigt",
             "shared": "Geteilte Ressourcen",
             "unassignable": "Nicht zuordenbar",
+            "before": "vorher: {{name}}",
+            "renamed_one": "{{count}} Dateiname wurde angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
+            "renamed_other": "{{count}} Dateinamen wurden angepasst (Umlaute, Leerzeichen, Sonderzeichen). Verweise in HTML und CSS werden mitgeändert.",
             "unsupported_one": "{{count}} Datei im ZIP ist passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlt",
             "unsupported_other": "{{count}} Dateien im ZIP sind passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlen",
             "notAdded": "{{name}} wurde nicht angehängt",
@@ -78,8 +81,6 @@
         },
         "set": {
             "back": "Zurück zu allen Template-Sets",
-            "version": "Version {{version}} · {{when}}",
-            "unsavedChanges": "Ungespeicherte Änderungen",
             "loadFailed": "Das Template-Set konnte nicht geladen werden.",
             "notFound": "Dieses Template-Set gibt es nicht.",
             "showPanel": "Bereich einblenden",

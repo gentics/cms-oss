@@ -1,7 +1,10 @@
 import i18n from '@shared/i18n';
+import type { DesignMapping } from '@shared/services/apiService/genaix/types';
 import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, loadCmsPackageFileBlob, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
+import { resolveDesignPath } from '@/helper/designPage/designPage';
+import { renameReferences, storedNames } from '@/helper/importNames/importNames';
 import { type TemplateImport, zipRoot } from '@/helper/templateImport/templateImport';
 import { readZipFiles } from '@/helper/zipEntries/zipEntries';
 
@@ -88,8 +91,7 @@ export interface DesignRevisionEntry {
 /**
  * A revision's own `revision.json`, written once with its directory (`revisions/<id>/revision.json`): "id,
  * previous revision, writer, time" (`12-design-studio-files.md` §2). The contract gives no JSON for it; the field
- * names are those of its entry in `design.json` (ASSUMED until the contract shows the file). A revision's
- * `mapping.json` is `DesignMapping` (`@shared/services/apiService/genaix/types`).
+ * names are those of its entry in `design.json` (ASSUMED until the contract shows the file).
  */
 export interface DesignRevisionFile {
     id: string;
@@ -314,6 +316,30 @@ export function templateFile(template: DesignTemplate, language: string): string
     return template.files[language] ?? template.files[Object.keys(template.files).sort()[0]!]!;
 }
 
+/**
+ * The template of `templates` the link `href` in the page file `from` leads to; `undefined` for any other target. An
+ * import leads the links between its pages to the page files; a set imported before 2026-12-17 and a page that is not
+ * UTF-8 still have the names before the import (`kontakt.html`), so those count too. `/` is the import's top level, and alone the template `index`, else `home`: the contract names no
+ * start page (user decision 2026-12-17).
+ */
+export function linkedTemplate(templates: readonly DesignTemplate[], from: string, href: string): DesignTemplate | undefined {
+    const target = href.trim();
+
+    if (/^(\/|\.\/?)([?#]|$)/.test(target)) {
+        return templates.find((template) => template.key === 'index') ?? templates.find((template) => template.key === 'home');
+    }
+
+    const pages = from.slice(0, from.lastIndexOf('/') + 1);
+    const path = resolveDesignPath(from, /^\/[^/]/.test(target) ? target.slice(1) : target, pages)?.path;
+
+    if (path === undefined) {
+        return undefined;
+    }
+
+    return templates.find((template) => Object.values(template.files).includes(path))
+        ?? templates.find((template) => template.key === pageKey(path.slice(pages.length)));
+}
+
 /** The HTML of the page file `path` (`loadCmsPackageFile`, `DESIGN_STORAGE` of `DESIGN_PACKAGE`). */
 export function fetchTemplatePage(path: string, signal?: AbortSignal): Promise<string> {
     return loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, path, signal);
@@ -401,16 +427,20 @@ export class TemplateSetNameTakenError extends Error {
  */
 const IMPORT_WRITER = 'design-studio';
 
-// The name an imported HTML file `file` is stored under in its revision's `pages/`: `<page_key>.<language>.html`
-// (`PAGE_FILE`). The key is the file's name without `.html` or `.htm`, each `.` a `-`, as a key has no dot, and `page`
-// if that leaves nothing. The language is the primary subtag of the page's `<html lang>`, else of the UI language.
-async function importedPageName(file: File): Promise<string> {
-    const key = file.name.replace(/\.html?$/i, '').replaceAll('.', '-') || 'page';
-    const declared = new DOMParser().parseFromString(await file.text(), 'text/html').documentElement.lang;
+// The page key of an imported HTML file: its name without `.html` or `.htm`, each `.` a `-`, as a key has no dot, and
+// `page` if that leaves nothing.
+function pageKey(fileName: string): string {
+    return fileName.replace(/\.html?$/i, '').replaceAll('.', '-') || 'page';
+}
+
+// The name an imported HTML file `fileName` is stored under in its revision's `pages/`: `<page_key>.<language>.html`
+// (`PAGE_FILE`, `pageKey`). The language is the primary subtag of the page's `<html lang>`, else of the UI language.
+async function importedPageName(content: Blob, fileName: string): Promise<string> {
+    const declared = new DOMParser().parseFromString(await content.text(), 'text/html').documentElement.lang;
     const subtag = (tag: string) => tag.split('-')[0]!.toLowerCase();
     const language = /^[a-z]{2,3}$/.test(subtag(declared)) ? subtag(declared) : subtag(i18n.language);
 
-    return `${key}.${language}.html`;
+    return `${pageKey(fileName)}.${language}.html`;
 }
 
 // A file of an import as it is stored: its directory in the revision's directory, e.g. `pages/css`, and the file.
@@ -419,43 +449,89 @@ interface ImportedFile {
     file: File;
 }
 
-// The files the import `templateImport` stores in its revision. An HTML file: itself in `pages/` (`importedPageName`).
-// A ZIP: every file `readTemplateImport` listed, its top level (below `zipRoot`) being `pages/`. A page at the top
-// level is renamed as an HTML file is; every other file keeps its path, so the pages' relative references still
-// resolve. A page whose new name another page took keeps its own. Pages in folders are stored but are no templates of
-// the revision (`fetchSetTemplates` lists `pages/` only).
-async function importedFiles(templateImport: TemplateImport): Promise<ImportedFile[]> {
-    if (!/\.zip$/i.test(templateImport.fileName)) {
-        return [{ directory: 'pages', file: new File([templateImport.file], await importedPageName(templateImport.file), { type: 'text/html' }) }];
+// The content `content` of the import's file `name` as it is stored: in an HTML or CSS file the references to files
+// `stored` renames lead to their new names (`renameReferences`); any other content is returned as it is, and so is a
+// file that is not UTF-8, as writing it back would change its characters.
+async function importedContent(content: Blob, name: string, stored: ReadonlyMap<string, string>): Promise<Blob> {
+    if (!/\.(html?|css)$/i.test(name) || [...stored].every(([original, path]) => original === path)) {
+        return content;
     }
 
+    const bytes = new Uint8Array(await content.arrayBuffer());
+    let text: string;
+
+    try {
+        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+        console.warn(`Design Studio: ${name} is not UTF-8; its references to renamed files are not changed.`);
+
+        return content;
+    }
+
+    const renamed = renameReferences(text, name, stored);
+
+    return renamed === text ? content : new Blob([renamed]);
+}
+
+// The files the import `templateImport` stores in its revision, under names GenAIx can read (`storedNames`). An HTML
+// file: itself in `pages/` (`importedPageName`). A ZIP: every file `readTemplateImport` listed, its top level (below
+// `zipRoot`) being `pages/`. A page at the top level is renamed as an HTML file is; every other file keeps its path
+// but for characters not allowed. All new names are worked out first, so that the references to a renamed file, links
+// to a page included, lead to the name it is stored under (`importedContent`). A page whose new name another page took
+// keeps its own. Pages in folders are stored but are no templates of the revision (`fetchSetTemplates` lists `pages/`
+// only).
+async function importedFiles(templateImport: TemplateImport): Promise<ImportedFile[]> {
+    const isZip = /\.zip$/i.test(templateImport.fileName);
     // The templates first: the pages at the top level take their new names in the ZIP's order.
-    const names = [...templateImport.templates, ...templateImport.shared, ...templateImport.unassignable];
-    const root = zipRoot(names);
-    const contents = await readZipFiles(templateImport.file, names);
-    const taken = new Set<string>();
-    const files: ImportedFile[] = [];
+    const names = isZip ? [...templateImport.templates, ...templateImport.shared, ...templateImport.unassignable] : [templateImport.file.name];
+    const contents = isZip ? await readZipFiles(templateImport.file, names) : new Map<string, Blob>([[templateImport.file.name, templateImport.file]]);
+    const stored = storedNames(names);
+    // One folder with its slash, or `''`; renamed with its files.
+    const hasRoot = zipRoot(names) !== '';
+    const pages = new Set<string>();
 
-    for (const name of names) {
-        const folders = name.slice(root.length).split('/');
-        // `split` gives at least one part.
-        const fileName = folders.pop()!;
-        const content = contents.get(name)!;
+    for (const [name, path] of stored) {
+        const segments = path.split('/');
 
-        if (folders.length === 0 && /\.html?$/i.test(fileName)) {
-            const pageName = await importedPageName(new File([content], fileName));
+        if (segments.length === (hasRoot ? 2 : 1) && /\.html?$/i.test(path)) {
+            // `split` gives at least one part.
+            const page = [...segments.slice(0, -1), await importedPageName(contents.get(name)!, segments.at(-1)!)].join('/');
 
-            if (!taken.has(pageName)) {
-                taken.add(pageName);
-                files.push({ directory: 'pages', file: new File([content], pageName, { type: 'text/html' }) });
-                continue;
+            if (!pages.has(page)) {
+                pages.add(page);
+                stored.set(name, page);
             }
         }
-
-        files.push({ directory: ['pages', ...folders].join('/'), file: new File([content], fileName) });
     }
 
-    return files;
+    return Promise.all(names.map(async (name) => {
+        const path = stored.get(name)!;
+        const folders = path.split('/').slice(hasRoot ? 1 : 0);
+        const fileName = folders.pop()!;
+        const content = await importedContent(contents.get(name)!, name, stored);
+
+        return { directory: ['pages', ...folders].join('/'), file: new File([content], fileName, pages.has(path) ? { type: 'text/html' } : undefined) };
+    }));
+}
+
+/**
+ * The file of a revision that says what its regions become and which files are frozen, beside its `revision.json`. The
+ * contract rc.7 calls it `mapping.json` (`12-design-studio-files.md` §3); GenAIx's checks read `decomposition.json`
+ * (ioflair, 2026-12-17). ASSUMED until the contract shows it: its format is still that of `DesignMapping`.
+ */
+const DECOMPOSITION_FILE = 'decomposition.json';
+
+// The design lock of an import: the SHA-256 of each of its files as stored, by its path in the revision's directory, so
+// that GenAIx's checks can prove them unchanged (`DesignMapping.locked_files`).
+async function lockedFiles(files: readonly ImportedFile[]): Promise<NonNullable<DesignMapping['locked_files']>> {
+    const entries = await Promise.all(files.map(async ({ directory, file }) => {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+        return [`${directory}/${file.name}`, `sha256:${hex}`] as const;
+    }));
+
+    return Object.fromEntries(entries);
 }
 
 /**
@@ -465,16 +541,19 @@ async function importedFiles(templateImport: TemplateImport): Promise<ImportedFi
  * `node_id`.
  *
  * The imported file is stored as the set's first revision, a `draft` (user decisions 2026-12-16 for an HTML file,
- * 2026-12-17 for a ZIP): `revisions/r0001-<hex>/` with its `revision.json` and its files (`importedFiles`), unchanged,
- * one upload per directory; then the `design.json` naming that revision as current (`12-design-studio-files.md` §4,
- * steps 1 and 3; steps 2 and 4 guard against another writer, which a branch just created has not). A ZIP is read
- * before the branch is created, so one that cannot be read creates nothing.
+ * 2026-12-17 for a ZIP): `revisions/r0001-<hex>/` with its `revision.json`, its `decomposition.json`, which locks every
+ * imported file (`lockedFiles`) and has no regions yet, and its files (`importedFiles`), unchanged but for references to
+ * renamed files and pages, one upload per directory; then the `design.json` naming that revision
+ * as current (`12-design-studio-files.md` §4, steps 1 and 3; steps 2 and 4 guard against another writer, which a branch
+ * just created has not). A ZIP is read, and the files are hashed, before the branch is created, so an import that fails
+ * there creates nothing.
  *
  * If an upload fails, the branch is deleted again, as without its `design.json` the branch is no set and would stay
  * behind unseen; the upload's error is thrown. Files of the revision written before stay behind, unlisted.
  */
 export async function importTemplateSet(name: string, nodeId: number, templateImport: TemplateImport): Promise<TemplateSet> {
     const files = await importedFiles(templateImport);
+    const locked = await lockedFiles(files);
     let branch: CmsBranch;
 
     try {
@@ -491,6 +570,7 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
     const createdAt = new Date();
     const at = createdAt.toISOString();
     const revision: DesignRevisionFile = { id: `r0001-${crypto.randomUUID().slice(0, 4)}`, previous: null, by: IMPORT_WRITER, at };
+    const decomposition: DesignMapping = { revision_id: revision.id, locked_files: locked, regions: [] };
     const design: DesignFile = {
         target_id: branchId,
         source_node_id: null,
@@ -514,7 +594,10 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
             directories.set(directory, [...directories.get(directory) ?? [], file]);
         }
 
-        await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' })]);
+        await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [
+            new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' }),
+            new File([JSON.stringify(decomposition, null, 2)], DECOMPOSITION_FILE, { type: 'application/json' }),
+        ]);
 
         for (const [directory, directoryFiles] of directories) {
             await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, `${revisionDir}/${directory}`, directoryFiles);

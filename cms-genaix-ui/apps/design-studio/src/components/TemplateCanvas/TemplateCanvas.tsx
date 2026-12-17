@@ -1,14 +1,14 @@
-import { ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, SmartphoneIcon } from 'lucide-react';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, SmartphoneIcon } from 'lucide-react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
 
-import { TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
+import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
-import { templateFile } from '@/services/templateSetService/templateSetService';
+import { linkedTemplate, templateFile } from '@/services/templateSetService/templateSetService';
 
 import styles from './TemplateCanvas.module.css';
 
@@ -20,6 +20,8 @@ interface TemplateCanvasProps {
     setId: string;
     /** The revision whose templates are shown: the set's current one; `null` for a set without a revision, which has none. */
     revisionId: string | null;
+    /** On a phone: shows the set's panel instead of the canvas; without it there is no panel button. */
+    onShowPanel?: () => void;
 }
 
 /**
@@ -29,13 +31,20 @@ interface TemplateCanvasProps {
  * floats top right; in the overview it opens the first template, as a width is shown on a template. Each template
  * shows its page file in the UI language, else its first language (`templateFile`). On a phone (≤ 640 px) it starts
  * at Mobile, which fills the stage, and Desktop lays the page out 1100 px wide, zoomed to the stage (mockup
- * `fitPreview`); "All templates" is only its icon, and the navigation sits in one row on top.
+ * `fitPreview`); "All templates" is only its icon, and the navigation sits in one row on top. A link in a template
+ * opens the template it leads to (`linkedTemplate`), at the place its `#fragment` names; any other link does nothing.
  */
-export function TemplateCanvas({ setId, revisionId }: TemplateCanvasProps) {
+export function TemplateCanvas({ setId, revisionId, onShowPanel }: TemplateCanvasProps) {
     const { t, i18n } = useTranslation();
     const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId);
     // The open template's key; `null`: the overview.
-    const [openKey, setOpenKey] = useState<string | null>(null);
+    const [openKey, setKey] = useState<string | null>(null);
+    // The place in the open template the link that led to it names; none when it was opened another way.
+    const [anchor, setAnchor] = useState<PageAnchor | null>(null);
+    const setOpenKey = useCallback((key: string | null, hash = '') => {
+        setKey(key);
+        setAnchor(hash ? { hash } : null);
+    }, []);
     const isPhone = useIsPhone();
     const [isMobile, setIsMobile] = useState(isPhone);
     // On a phone: the zoom that fits a desktop page into the stage, measured whenever the stage changes size.
@@ -52,9 +61,17 @@ export function TemplateCanvas({ setId, revisionId }: TemplateCanvasProps) {
         }
     }
 
+    function followLink(href: string) {
+        const linked = open && linkedTemplate(templates, templateFile(open, i18n.language), href);
+
+        if (linked) {
+            setOpenKey(linked.key, /#.+$/s.exec(href.trim())?.[0]);
+        }
+    }
+
     function showWidth(mobile: boolean) {
         setIsMobile(mobile);
-        setOpenKey((key) => key ?? templates[0]?.key ?? null);
+        setKey((key) => key ?? templates[0]?.key ?? null);
     }
 
     useEffect(() => {
@@ -108,11 +125,16 @@ export function TemplateCanvas({ setId, revisionId }: TemplateCanvasProps) {
         document.addEventListener('keydown', handleKeyDown);
 
         return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [open, index, templates]);
+    }, [open, index, templates, setOpenKey]);
 
     return (
         <div className={styles.canvas}>
             <div className={styles.bar}>
+                {isPhone && onShowPanel && (
+                    <Button variant="ghost" size="icon" aria-label={t('studio.set.showPanel')} title={t('studio.set.showPanel')} onClick={onShowPanel}>
+                        <PanelLeftOpenIcon size={20} />
+                    </Button>
+                )}
                 <Tabs value={open?.key ?? null} onValueChange={(key) => setOpenKey(String(key))}>
                     <TabsList aria-label={t('studio.canvas.templates')}>
                         {templates.map((template) => (
@@ -186,7 +208,7 @@ export function TemplateCanvas({ setId, revisionId }: TemplateCanvasProps) {
                                 </span>
                             </>
                         )}
-                        <TemplateFrame key={open.key} setId={setId} name={open.key} path={templateFile(open, i18n.language)} isMobile={isMobile} />
+                        <TemplateFrame key={open.key} setId={setId} name={open.key} path={templateFile(open, i18n.language)} isMobile={isMobile} onLink={followLink} anchor={anchor} />
                     </>
                 )}
 

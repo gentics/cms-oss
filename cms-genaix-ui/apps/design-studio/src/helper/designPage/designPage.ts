@@ -212,19 +212,18 @@ export function replacePageReferences(html: string, replace: ReferenceReplacer):
     return doctype + document.documentElement.outerHTML;
 }
 
+// A candidate of a `srcset`, e.g. `a.png 1x`: its URL, which runs to the next space and may hold commas but not end with
+// one, and what follows it.
+const SRCSET_CANDIDATE = /([^\s,](?:\S*[^\s,])?)(,+|[^,]*)/g;
+
 // `a.png 1x, b.png 2x`: each candidate's URL.
 function srcsetReferences(srcset: string): string[] {
-    return srcset.split(',').map((candidate) => candidate.trim().split(/\s+/)[0] ?? '');
+    return [...srcset.matchAll(SRCSET_CANDIDATE)].map((candidate) => candidate[1]!);
 }
 
-// `a.png 1x, b.png 2x`: each candidate's URL replaced, its descriptor kept.
-function replaceSrcsetReferences(srcset: string, replace: ReferenceReplacer): string {
-    return srcset.split(',').map((candidate) => {
-        const [reference = '', ...descriptor] = candidate.trim().split(/\s+/);
-        const replacement = replace(reference);
-
-        return replacement === undefined ? candidate : ` ${[replacement, ...descriptor].join(' ')}`;
-    }).join(',').trim();
+/** The `srcset` `a.png 1x, b.png 2x` with each candidate's URL replaced by what `replace` returns for it, its descriptor kept. */
+export function replaceSrcsetReferences(srcset: string, replace: ReferenceReplacer): string {
+    return srcset.replace(SRCSET_CANDIDATE, (_candidate, reference: string, rest: string) => (replace(reference) ?? reference) + rest);
 }
 
 function isStylesheet(path: string, blob: Blob): boolean {

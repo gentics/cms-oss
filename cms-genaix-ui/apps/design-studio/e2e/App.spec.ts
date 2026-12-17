@@ -36,8 +36,7 @@ test.describe('App', () => {
         await page.getByRole('link', { name: 'stadtwerke-relaunch' }).click();
 
         await expect(page).toHaveURL(/#\/sets\/12$/);
-        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
-        await expect(page.getByText(/^Version 2 · /)).toBeVisible();
+        await expect(page.getByRole('main', { name: 'stadtwerke-relaunch' })).toBeVisible();
 
         await page.getByRole('banner').getByRole('link', { name: 'Gentics Design Studio' }).click();
 
@@ -84,6 +83,62 @@ test.describe('App', () => {
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: /^Open / })).toHaveCount(3);
         await expect(page.getByText('1/3')).toHaveCount(0);
+    });
+
+    // devCmsStub's pages: the brand links to `/`, the navigation to `#`, another site, `kontakt.html` and `#footer`.
+    test('follows the links of a template within the set, and never leaves the template for another address', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 500 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const headline = home.getByRole('heading', { level: 1, name: 'Energy for the region' });
+
+        await home.getByRole('link', { name: 'Private' }).click();
+        await home.getByRole('link', { name: 'Business' }).click();
+        await expect(page.getByText('1/3')).toBeVisible();
+        await expect(headline).toBeVisible();
+
+        await expect(home.locator('footer')).not.toBeInViewport();
+        await home.getByRole('link', { name: 'About us' }).click();
+        await expect(home.locator('footer')).toBeInViewport();
+
+        await home.getByRole('link', { name: 'Service' }).click();
+        await expect(page.getByRole('tab', { name: 'kontakt' })).toHaveAttribute('aria-selected', 'true');
+
+        await page.frameLocator('iframe[title="Template kontakt"]').getByRole('link', { name: 'Stadtwerke' }).click();
+        await expect(page.getByRole('tab', { name: 'home' })).toHaveAttribute('aria-selected', 'true');
+        await expect(headline).toBeVisible();
+    });
+
+    test('goes to the place a link names, and leaves links the page handles itself to the page', async ({ page }) => {
+        const filler = '<div style="height:2000px"></div>';
+
+        await page.route('**/pages/home.en.html', (route) => route.fulfill({
+            contentType: 'text/html',
+            body: `<html lang="en"><h1>Home</h1><a href="kontakt.html#form">Form</a> <a href="home.html#end">End</a> <a href="kontakt.html" onclick="this.textContent = 'Modal open'; return false">Modal</a> <a href="#end" id="tab">Tab</a>${filler}<p id="end">The end</p>
+<script>document.getElementById('tab').addEventListener('click', function (event) { event.preventDefault(); event.stopPropagation(); this.textContent = 'Tab open'; });</script></html>`,
+        }));
+        await page.route('**/pages/kontakt.de.html', (route) => route.fulfill({ contentType: 'text/html', body: `<html lang="de"><h1>Kontakt</h1>${filler}<form id="form">Formular</form></html>` }));
+        await page.setViewportSize({ width: 1280, height: 500 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+
+        await home.getByRole('link', { name: 'Modal' }).click();
+        await expect(home.getByRole('link', { name: 'Modal open' })).toBeVisible();
+        await home.getByRole('link', { name: 'Tab' }).click();
+        await expect(home.getByRole('link', { name: 'Tab open' })).toBeInViewport();
+        await expect(home.getByText('The end')).not.toBeInViewport();
+        await expect(page.getByText('1/3')).toBeVisible();
+
+        await home.getByRole('link', { name: 'End' }).click();
+        await expect(home.getByText('The end')).toBeInViewport();
+
+        await home.getByRole('link', { name: 'Form' }).click();
+        await expect(page.getByText('2/3')).toBeVisible();
+        await expect(page.frameLocator('iframe[title="Template kontakt"]').getByText('Formular')).toBeInViewport();
     });
 
     test('shows the panel on the left, resizes and collapses it', async ({ page }) => {
@@ -203,7 +258,7 @@ test.describe('App', () => {
         await card.click({ position: { x: 40, y: 75 } });
 
         await expect(page).toHaveURL(/#\/sets\/12$/);
-        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
+        await expect(page.getByRole('main', { name: 'stadtwerke-relaunch' })).toBeVisible();
     });
 });
 
@@ -216,9 +271,9 @@ test.describe('App on a phone', () => {
 
         const panel = page.getByRole('complementary', { name: 'Panel' });
 
-        // As the Workspace's left column: the panel hidden at first; the set bar's panel button shows it at full width
-        // in the canvas's place, without the splitter, and hides it again.
-        await expect(page.getByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeVisible();
+        // As the Workspace's left column: the panel hidden at first; the canvas's panel button shows it at full
+        // width in the canvas's place, without the splitter, and its own button hides it again.
+        await expect(page.getByRole('main', { name: 'stadtwerke-relaunch' })).toBeVisible();
         await expect(panel).toBeHidden();
         await page.getByRole('button', { name: 'Show the panel' }).click();
         await expect(panel.getByRole('region', { name: 'Tag types' })).toBeVisible();

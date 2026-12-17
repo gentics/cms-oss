@@ -1,9 +1,15 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
 
 import styles from './TemplateFrame.module.css';
+
+/** A place in a page a link leads to. A new object for each click, so that the same place is shown again. */
+export interface PageAnchor {
+    /** The link's fragment, e.g. `#form`. */
+    hash: string;
+}
 
 interface TemplateFrameProps {
     /** The set the page file belongs to. */
@@ -16,14 +22,25 @@ interface TemplateFrameProps {
     variant?: 'page' | 'thumbnail';
     /** On the canvas: 390 px wide in a device frame (design.md §11 "Vorschau-Bühne"). */
     isMobile?: boolean;
+    /** A link in the page was clicked: its `href` as written. The page is untrusted, so is the value. */
+    onLink?: (href: string) => void;
+    /** The place in the page to scroll to: once it has loaded, or at once when it changes. */
+    anchor?: PageAnchor | null;
 }
 
 const READY = 'gx-frame-ready';
 const DOCUMENT = 'gx-frame-document';
+const LINK = 'gx-frame-link';
+const SCROLL = 'gx-frame-scroll';
 
 // What the frame starts with. It tells the Studio it is ready, takes one document from it (`TemplateDocument`), makes a
 // `blob:` URL of each file (a stylesheet's placeholders swapped first), swaps the page's placeholders and writes the
 // page in its own place; the page's scripts then run as usual.
+// It also stops every link: the frame has no address of its own, so a link, even `#`, would load the Studio's address
+// into it and leave it blank. `#id` scrolls, the rest is reported to the Studio. Captured at the window, so a page that
+// stops the event cannot let one through, and added after `document.open()`, which removes the window's listeners.
+// A link the page's own script handles (`preventDefault()`, `return false`) is the page's alone, which only shows once
+// the page's listeners have run. Until then the link points to a new window, which the sandbox refuses to open.
 const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
 (function () {
   var done = false;
@@ -37,7 +54,31 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
     data.files.forEach(function (file) {
       urls.push(URL.createObjectURL(file.css === undefined ? file.blob : new Blob([swap(file.css)], { type: 'text/css' })));
     });
+    function jumpTo(hash) {
+      var id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch (error) { /* a malformed escape stays as it is */ }
+      var anchor = id && (document.getElementById(id) || document.getElementsByName(id)[0]);
+      if (anchor) anchor.scrollIntoView();
+    }
     document.open();
+    if (data.hash) addEventListener('load', function () { jumpTo(data.hash); });
+    addEventListener('message', function (event) {
+      if (event.source === parent && event.data && event.data.type === '${SCROLL}') jumpTo(event.data.hash);
+    });
+    addEventListener('click', function (event) {
+      var link = event.target.closest && event.target.closest('a, area');
+      var href = link && (link.getAttribute('href') || link.getAttribute('xlink:href') || '').trim();
+      if (!link || /^javascript:/i.test(href)) return;
+      var target = link.getAttribute('target');
+      link.setAttribute('target', '_blank');
+      setTimeout(function () {
+        if (target === null) link.removeAttribute('target');
+        else link.setAttribute('target', target);
+        if (event.defaultPrevented || !href) return;
+        if (href[0] === '#') jumpTo(href);
+        else parent.postMessage({ type: '${LINK}', href: href }, '*');
+      });
+    }, true);
     document.write(swap(data.html));
     document.close();
   });
@@ -58,11 +99,13 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * nothing. The URLs end with the frame's document. References to the internet stay as they are; what a page's script
  * fetches at run time is not rewritten.
  */
-export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null }: TemplateFrameProps) {
     const { t } = useTranslation();
     const { data: templateDocument } = useTemplateDocument(setId, path);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const isThumbnail = variant === 'thumbnail';
+    // Sent with the page, which scrolls there once it has loaded; a later one is sent on its own.
+    const [firstAnchor] = useState(anchor);
 
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
@@ -82,13 +125,40 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
 
             isAnswered = true;
             // An opaque origin can only be addressed as `*`; the message goes to this frame's window only.
-            frameWindow.postMessage({ type: DOCUMENT, ...templateDocument }, '*');
+            frameWindow.postMessage({ type: DOCUMENT, ...templateDocument, hash: firstAnchor?.hash }, '*');
         }
 
         window.addEventListener('message', answer);
 
         return () => window.removeEventListener('message', answer);
-    }, [templateDocument]);
+    }, [templateDocument, firstAnchor]);
+
+    useEffect(() => {
+        if (anchor && anchor !== firstAnchor) {
+            frameRef.current?.contentWindow?.postMessage({ type: SCROLL, hash: anchor.hash }, '*');
+        }
+    }, [anchor, firstAnchor]);
+
+    // Apart from the effect above, which would answer the frame again whenever `onLink` changes.
+    useEffect(() => {
+        if (!onLink) {
+            return;
+        }
+
+        function report(event: MessageEvent) {
+            const frameWindow = frameRef.current?.contentWindow;
+            const data: unknown = event.data;
+
+            if (frameWindow && event.source === frameWindow && typeof data === 'object' && data !== null
+                && 'type' in data && data.type === LINK && 'href' in data && typeof data.href === 'string') {
+                onLink?.(data.href);
+            }
+        }
+
+        window.addEventListener('message', report);
+
+        return () => window.removeEventListener('message', report);
+    }, [onLink]);
 
     return (
         <div className={isThumbnail ? styles.thumbnail : `${styles.page} ${isMobile ? styles.mobile : ''}`}>

@@ -415,16 +415,16 @@ function devPages(): Record<string, Record<string, string>> {
     const lorem = 'Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat.';
 
     // The frame every page shares: header with navigation, the content, footer with the year (set by the page's own script).
-    const page = (look: DevLook, lang: string, nav: string[], content: string) => `<!DOCTYPE html>
+    const page = (look: DevLook, lang: string, nav: [label: string, href: string][], content: string) => `<!DOCTYPE html>
 <html lang="${lang}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${look.brand}</title>
 <link rel="stylesheet" href="../assets/site.css"></head>
 <body style="margin:0;font-family:${look.font};color:${look.text};background:${look.background};line-height:1.5">
 <header style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:18px 56px;background:${look.primary};color:#fff">
-<strong style="font-size:22px">${look.brand}</strong><nav style="display:flex;flex-wrap:wrap;gap:24px;font-size:15px">${nav.map((item) => `<span>${item}</span>`).join('')}</nav>
+<a href="/" style="color:inherit;text-decoration:none;font-size:22px;font-weight:700">${look.brand}</a><nav style="display:flex;flex-wrap:wrap;gap:24px;font-size:15px">${nav.map(([label, href]) => `<a href="${href}" style="color:inherit;text-decoration:none">${label}</a>`).join('')}</nav>
 </header>
 ${content}
-<footer style="display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;padding:28px 56px;background-color:${look.surface};color:${look.muted};font-size:13px">
+<footer id="footer" style="display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;padding:28px 56px;background-color:${look.surface};color:${look.muted};font-size:13px">
 <span>© <span id="year"></span> ${look.brand}</span><span>Impressum · Datenschutz · Barrierefreiheit</span>
 </footer>
 <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
@@ -481,10 +481,11 @@ ${items.map((item, n) => `<article style="display:grid;grid-template-columns:220
 <aside style="padding:24px;border-radius:${look.radius}px;background:${look.surface};align-self:start"><h3 style="margin:0 0 12px">${related[0]}</h3>${related.slice(1).map((link) => `<p style="margin:0 0 10px;color:${look.primary === look.accent ? look.text : look.accent}">→ ${link}</p>`).join('')}</aside>
 </div>`);
 
-    const swNav = ['Privatkunden', 'Geschäftskunden', 'Service', 'Über uns'];
-    const swNavEn = ['Private', 'Business', 'Service', 'About us'];
-    const messeNav = ['Programm', 'Aussteller', 'Tickets', 'Anreise'];
-    const messeNavEn = ['Programme', 'Exhibitors', 'Tickets', 'Getting there'];
+    // Every kind of link the Studio handles: to a template, to a place in the page, to nothing, to another site.
+    const swNav: [string, string][] = [['Privatkunden', '#'], ['Geschäftskunden', 'https://example.com/'], ['Service', 'kontakt.html'], ['Über uns', '#footer']];
+    const swNavEn: [string, string][] = [['Private', '#'], ['Business', 'https://example.com/'], ['Service', 'kontakt.html'], ['About us', '#footer']];
+    const messeNav: [string, string][] = [['Programm', 'programm.html'], ['Aussteller', 'aussteller.html'], ['Tickets', 'tickets.html'], ['Anreise', '#footer']];
+    const messeNavEn: [string, string][] = [['Programme', 'programm.html'], ['Exhibitors', 'aussteller.html'], ['Tickets', 'tickets.html'], ['Getting there', '#footer']];
 
     return {
         '12': {

@@ -1,29 +1,21 @@
-/* A set's working area: the height below the Studio's topbar (`StudioLayout`); the set's bar, below it the canvas
-   over the rest of the height. */
+/* A set's working area, the height below the Studio's topbar (`StudioLayout`): the panel (`SetPanel`) and the canvas
+   side by side. */
 .page {
+  position: relative;
   display: flex;
-  flex-direction: column;
   height: 100%;
   background: var(--bg-canvas);
   color: var(--fg-primary);
 }
 
-/* Below the top bar: the panel (`SetPanel`) and the canvas side by side. */
-.body {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
 /* Phone: one of them at a time, as the Workspace's left column (WorkspaceLayout.module.css): the canvas, or the panel
-   at full width once the top bar's panel button shows it. */
+   at full width once the canvas's panel button shows it. */
 @media (max-width: 640px) {
-  .body[data-panel='hidden'] > aside {
+  .page[data-panel='hidden'] > aside {
     display: none;
   }
 
-  .body[data-panel='shown'] > .canvas {
+  .page[data-panel='shown'] > .canvas {
     display: none;
   }
 }

@@ -1,4 +1,4 @@
-import { BadgeCheckIcon, ChevronLeftIcon, ChevronRightIcon, ComponentIcon, ListChecksIcon, type LucideIcon } from 'lucide-react';
+import { BadgeCheckIcon, ChevronLeftIcon, ChevronRightIcon, ComponentIcon, ListChecksIcon, type LucideIcon, PanelLeftCloseIcon } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -33,10 +33,10 @@ function clamp(value: number, min: number, max: number) {
  * again. It is resized at its right edge with the Workspace's splitter (`@shared/components/Splitter`): drag, ← →,
  * Home or double-click to reset; its width holds until the page is left and is clamped to the element it is laid out
  * in (`SetPage`'s body). Until it is resized its width is the CSS's. On a phone (≤ 640 px) it takes the canvas's place
- * at full width when the top bar shows it (`SetPage`), as the Workspace's left column: no splitter, and no collapsing;
- * the top bar's button hides it.
+ * at full width when `SetPage` shows it, as the Workspace's left column: no splitter, and no collapsing; the button
+ * at its far left hides it (`onHide`).
  */
-export function SetPanel() {
+export function SetPanel({ onHide }: { onHide?: () => void }) {
     const { t } = useTranslation();
     const isPhone = useIsPhone();
     const ref = useRef<HTMLElement>(null);
@@ -141,6 +141,11 @@ export function SetPanel() {
                 : (
                     <>
                         <div className={styles.head}>
+                            {isPhone && onHide && (
+                                <Button variant="ghost" size="icon" aria-label={t('studio.set.hidePanel')} title={t('studio.set.hidePanel')} onClick={onHide}>
+                                    <PanelLeftCloseIcon size={20} />
+                                </Button>
+                            )}
                             <Tabs
                                 value={tab}
                                 onValueChange={(value) => {

@@ -104,6 +104,23 @@ describe('NewTemplateSetDialog', () => {
         expect(within(overview).queryByText(/hashed/)).not.toBeInTheDocument();
     });
 
+    it('names the files as they are stored, a renamed template with its name before, and counts the renamed files', async () => {
+        const user = userEvent.setup();
+
+        vi.mocked(readTemplateImport).mockResolvedValueOnce({ ...nordlicht, templates: ['index.html', 'Über uns.html'], shared: ['img/mein logo.png'], unassignable: ['Lies mich.md'], unsupported: 0 });
+        renderDialog();
+        await openImport(user);
+
+        await user.upload(screen.getByLabelText('Template file'), zip);
+
+        const overview = await screen.findByRole('region', { name: 'Import overview · nordlicht-release.zip' });
+
+        expect(within(overview).getByText('Ueber-uns.html').closest('div')).toHaveTextContent('before: Über uns.html');
+        expect(within(overview).getByText('index.html').closest('div')).not.toHaveTextContent('before');
+        expect(within(overview).getByText('Lies-mich.md')).toBeInTheDocument();
+        expect(within(overview).getByText(/^3 file names were adjusted/)).toBeInTheDocument();
+    });
+
     it('keeps a name already given', async () => {
         const user = userEvent.setup();
         const { onImport } = renderDialog();

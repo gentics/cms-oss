@@ -5,7 +5,7 @@ import { HttpError } from '@shared/services/httpService/httpService';
 
 import { deflate, zip } from '@/test/zip';
 
-import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, templateFile, TemplateSetNameTakenError } from './templateSetService';
+import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, linkedTemplate, templateFile, TemplateSetNameTakenError } from './templateSetService';
 
 function design(targetId: string, status: string, at: string, revisionCount = 1) {
     const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${revisionCount - i}-aaaa`, status: 'verified', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
@@ -378,6 +378,37 @@ describe('templateFile', () => {
     });
 });
 
+describe('linkedTemplate', () => {
+    const pages = 'branches/12/design/revisions/r0002-7f3a/pages';
+    const template = (key: string, ...languages: string[]) => ({ key, files: Object.fromEntries(languages.map((language) => [language, `${pages}/${key}.${language}.html`])) });
+    const templates = [template('home', 'de', 'en'), template('kontakt', 'de'), template('ueber-uns', 'de')];
+    const linked = (href: string, set = templates) => linkedTemplate(set, `${pages}/kontakt.de.html`, href)?.key;
+
+    it('finds a template by its name before the import, as imported pages link to each other', () => {
+        expect(linked('kontakt.html')).toBe('kontakt');
+        expect(linked('./kontakt.htm?from=nav#form')).toBe('kontakt');
+        expect(linked('/kontakt.html')).toBe('kontakt');
+        expect(linked('ueber.uns.html')).toBe('ueber-uns');
+    });
+
+    it('finds a template by the name of one of its page files', () => {
+        expect(linked('home.en.html')).toBe('home');
+    });
+
+    it('takes `/` for the start page: `index`, else `home`, else none', () => {
+        expect(linked('/')).toBe('home');
+        expect(linked('./#top')).toBe('home');
+        expect(linked('/', [...templates, template('index', 'de')])).toBe('index');
+        expect(linked('/', [template('kontakt', 'de')])).toBeUndefined();
+    });
+
+    it('finds none for other sites, other files, unknown pages and paths outside the pages', () => {
+        for (const href of ['', '#form', 'https://example.com/kontakt.html', '//example.com/kontakt.html', 'mailto:a@example.com', 'impressum.html', 'de/kontakt.html', '../kontakt.html', 'kontakt.pdf']) {
+            expect(linked(href), href).toBeUndefined();
+        }
+    });
+});
+
 describe('fetchTemplatePage', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -601,10 +632,11 @@ describe('importTemplateSet', () => {
             id: '21', name: 'Startseite', status: 'draft', versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-16T15:00:00Z'), nodeId: 41,
         });
 
-        const [revisionFile, pageFile, designFile] = await uploads(fetchMock);
+        const [revisionFile, decompositionFile, pageFile, designFile] = await uploads(fetchMock);
 
-        expect([revisionFile?.path, pageFile?.path, designFile?.path]).toEqual([
+        expect([revisionFile?.path, decompositionFile?.path, pageFile?.path, designFile?.path]).toEqual([
             'branches/21/design/revisions/r0001-3c9e/revision.json',
+            'branches/21/design/revisions/r0001-3c9e/decomposition.json',
             'branches/21/design/revisions/r0001-3c9e/pages/Startseite.de.html',
             'branches/21/design/design.json',
         ]);
@@ -617,7 +649,7 @@ describe('importTemplateSet', () => {
         });
     });
 
-    it('names the page file after the file, its dots as dashes and .htm as .html, in the UI language without an <html lang>', async () => {
+    it('names the page file after the file, its dots and characters not allowed as dashes and .htm as .html, in the UI language without an <html lang>', async () => {
         const language = i18n.language;
         const fetchMock = stubCms({});
 
@@ -631,7 +663,7 @@ describe('importTemplateSet', () => {
             await i18n.changeLanguage(language);
         }
 
-        expect((await uploads(fetchMock))[1]?.path).toMatch(/\/pages\/simple-modern-page 1-v2\.en\.html$/);
+        expect((await uploads(fetchMock))[2]?.path).toMatch(/\/pages\/simple-modern-page-1-v2\.en\.html$/);
     });
 
     it('opens the imported set on its revision, with the page as its template', async () => {
@@ -676,6 +708,7 @@ describe('importTemplateSet', () => {
 
         expect(stored.map((upload) => upload.path)).toEqual([
             `${revision}/revision.json`,
+            `${revision}/decomposition.json`,
             `${revision}/pages/index.en.html`,
             `${revision}/pages/kontakt.de.html`,
             `${revision}/pages/news/artikel.html`,
@@ -683,8 +716,8 @@ describe('importTemplateSet', () => {
             `${revision}/pages/img/logo.png`,
             'branches/21/design/design.json',
         ]);
-        expect(stored[1]).toMatchObject({ type: 'text/html', text: index });
-        expect(stored[3]?.text).toBe(artikel);
+        expect(stored[2]).toMatchObject({ type: 'text/html', text: index });
+        expect(stored[4]?.text).toBe(artikel);
 
         // One upload per directory.
         const directories = fetchMock.mock.calls.filter(([url, init]) => String(url).startsWith(`${ROOT}/`) && init?.method === 'POST').map(([url]) => String(url).slice(ROOT.length + 1));
@@ -694,6 +727,125 @@ describe('importTemplateSet', () => {
 
         // Its pages at the top level are the revision's templates; the page in a folder is not.
         expect((await fetchSetTemplates('21', 'r0001-3c9e')).map((template) => template.key)).toEqual(['index', 'kontakt']);
+    });
+
+    it('stores a ZIP\'s files with umlauts and spaces under allowed names, and the references to them with those', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const file = new File([zip([
+            { name: 'Müller AG/index.html', data: '<html lang="de"><link rel="stylesheet" href="css/mein stil.css"><a href="Über uns.html">Über uns</a></html>' },
+            { name: 'Müller AG/Über uns.html', data: '<html lang="de"><img src="img/Größe 1.png"></html>' },
+            { name: 'Müller AG/css/mein stil.css', data: 'body { background: url("../img/Größe 1.png") }' },
+            { name: 'Müller AG/img/Größe 1.png', data: 'PNG' },
+        ])], 'mueller.zip');
+        const fetchMock = stubCms({});
+
+        await importTemplateSet('Müller', 41, {
+            file,
+            fileName: 'mueller.zip',
+            templates: ['Müller AG/index.html', 'Müller AG/Über uns.html'],
+            shared: ['Müller AG/css/mein stil.css', 'Müller AG/img/Größe 1.png'],
+            unassignable: [],
+            unsupported: 0,
+        });
+
+        const pages = 'branches/21/design/revisions/r0001-3c9e/pages';
+        const written = new Map((await uploads(fetchMock)).map((upload) => [upload.path, upload.text]));
+
+        expect([...written.keys()].slice(2, -1)).toEqual([`${pages}/index.de.html`, `${pages}/Ueber-uns.de.html`, `${pages}/css/mein-stil.css`, `${pages}/img/Groesse-1.png`]);
+        expect(written.get(`${pages}/index.de.html`)).toBe('<html lang="de"><link rel="stylesheet" href="css/mein-stil.css"><a href="Ueber-uns.de.html">Über uns</a></html>');
+        expect(written.get(`${pages}/Ueber-uns.de.html`)).toBe('<html lang="de"><img src="img/Groesse-1.png"></html>');
+        expect(written.get(`${pages}/css/mein-stil.css`)).toBe('body { background: url("../img/Groesse-1.png") }');
+
+        // The link in the stored page opens the renamed page.
+        const templates = await fetchSetTemplates('21', 'r0001-3c9e');
+
+        expect(linkedTemplate(templates, `${pages}/index.de.html`, 'Ueber-uns.de.html')?.key).toBe('Ueber-uns');
+    });
+
+    it('leads the links between pages to the names the pages are stored under, each in its own language', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const index = '<html lang="en"><a href="kontakt.html#form">Contact</a><a href="/kontakt.html">C</a><a href="news/artikel.html">News</a><a href="https://example.com/kontakt.html">x</a><a href="missing.html">y</a></html>';
+        const file = new File([zip([
+            { name: 'site/index.html', data: index },
+            { name: 'site/kontakt.html', data: '<html lang="de"><a href="./index.html?a=1">Start</a></html>' },
+            { name: 'site/news/artikel.html', data: '<html lang="de"><a href="../index.html">Start</a><a href="../kontakt.html">Kontakt</a></html>' },
+        ])], 'site.zip');
+        const fetchMock = stubCms({});
+
+        await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['site/index.html', 'site/kontakt.html', 'site/news/artikel.html'], shared: [], unassignable: [], unsupported: 0 });
+
+        const pages = 'branches/21/design/revisions/r0001-3c9e/pages';
+        const written = new Map((await uploads(fetchMock)).map((upload) => [upload.path, upload.text]));
+
+        expect(written.get(`${pages}/index.en.html`)).toBe('<html lang="en"><a href="kontakt.de.html#form">Contact</a><a href="/kontakt.de.html">C</a><a href="news/artikel.html">News</a><a href="https://example.com/kontakt.html">x</a><a href="missing.html">y</a></html>');
+        expect(written.get(`${pages}/kontakt.de.html`)).toBe('<html lang="de"><a href="index.en.html?a=1">Start</a></html>');
+        expect(written.get(`${pages}/news/artikel.html`)).toBe('<html lang="de"><a href="../index.en.html">Start</a><a href="../kontakt.de.html">Kontakt</a></html>');
+
+        const templates = await fetchSetTemplates('21', 'r0001-3c9e');
+
+        expect(linkedTemplate(templates, `${pages}/index.en.html`, 'kontakt.de.html#form')?.key).toBe('kontakt');
+    });
+
+    it('locks every imported file: the decomposition.json has the SHA-256 of each as stored, and no regions', async () => {
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('3c9e0000-0000-4000-8000-000000000000');
+        const file = new File([zip([
+            { name: 'index.html', data: '<html lang="en"><img src="mein logo.png"></html>' },
+            { name: 'news/artikel.html', data: '<html lang="en"></html>' },
+            { name: 'css/abc.css', data: 'abc' },
+            { name: 'mein logo.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]) },
+            { name: 'README.md', data: '# Site' },
+        ])], 'site.zip');
+        const fetchMock = stubCms({});
+
+        await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['index.html', 'news/artikel.html'], shared: ['css/abc.css', 'mein logo.png'], unassignable: ['README.md'], unsupported: 0 });
+
+        const revision = `${ROOT}/branches/21/design/revisions/r0001-3c9e/`;
+        const sent = new Map<string, File>();
+
+        for (const [url, init] of fetchMock.mock.calls) {
+            if (String(url).startsWith(revision)) {
+                for (const part of (init?.body as FormData).getAll('file') as File[]) {
+                    sent.set(String(url).slice(revision.length) + part.name, part);
+                }
+            }
+        }
+
+        const decomposition = JSON.parse(await sent.get('decomposition.json')!.text()) as { locked_files: Record<string, string> };
+
+        expect(decomposition).toEqual({ revision_id: 'r0001-3c9e', locked_files: expect.any(Object) as object, regions: [] });
+        expect(Object.keys(decomposition.locked_files).sort()).toEqual(['pages/README.md', 'pages/css/abc.css', 'pages/index.en.html', 'pages/mein-logo.png', 'pages/news/artikel.html']);
+        // The known SHA-256 of "abc" (FIPS 180-4).
+        expect(decomposition.locked_files['pages/css/abc.css']).toBe('sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+
+        // Of the bytes uploaded: the page with its changed reference, the image as it is.
+        for (const [path, hash] of Object.entries(decomposition.locked_files)) {
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await sent.get(path)!.arrayBuffer()));
+
+            expect(hash).toBe(`sha256:${Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')}`);
+        }
+    });
+
+    it('creates no branch when the files cannot be hashed', async () => {
+        vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new Error('no digest'));
+        const fetchMock = stubCms({});
+
+        await expect(importTemplateSet('Startseite', 41, htmlImport)).rejects.toThrow('no digest');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('stores a page that is not UTF-8 unchanged', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        // "ü" in Latin-1.
+        const latin = new Uint8Array([...new TextEncoder().encode('<html lang="de"><img src="a b.png">'), 0xfc]);
+        const fetchMock = stubCms({});
+        const file = new File([zip([{ name: 'index.html', data: latin }, { name: 'a b.png', data: 'PNG' }])], 'latin.zip');
+
+        await importTemplateSet('Latin', 41, { file, fileName: 'latin.zip', templates: ['index.html'], shared: ['a b.png'], unassignable: [], unsupported: 0 });
+
+        const page = (await uploads(fetchMock)).find((upload) => upload.path.endsWith('/index.de.html'));
+
+        expect(page?.text).toContain('src="a b.png"');
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('index.html is not UTF-8'));
     });
 
     it('is deleted again with every file it wrote, then its branch, its design.json last, and is no longer listed', async () => {
@@ -736,7 +888,7 @@ describe('importTemplateSet', () => {
 
         const set = await importTemplateSet('Site', 41, { file, fileName: 'site.zip', templates: ['index.html', 'index.htm'], shared: [], unassignable: [], unsupported: 0 });
 
-        expect((await uploads(fetchMock)).map((upload) => upload.path.split('/').pop())).toEqual(['revision.json', 'index.en.html', 'index.htm', 'design.json']);
+        expect((await uploads(fetchMock)).map((upload) => upload.path.split('/').pop())).toEqual(['revision.json', 'decomposition.json', 'index.en.html', 'index.htm', 'design.json']);
         expect(set.pageCount).toBe(1);
     });
 
@@ -752,7 +904,7 @@ describe('importTemplateSet', () => {
 
         await expect(importTemplateSet('Startseite', 41, htmlImport)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
         expect(deleted(fetchMock)).toEqual(['/rest/branch/21']);
-        expect((await uploads(fetchMock)).map((upload) => upload.path)).toEqual([expect.stringMatching(/\/revision\.json$/)]);
+        expect((await uploads(fetchMock)).map((upload) => upload.path)).toEqual([expect.stringMatching(/\/revision\.json$/), expect.stringMatching(/\/decomposition\.json$/)]);
     });
 
     it('throws a TemplateSetNameTakenError when another branch has the name, and writes nothing', async () => {

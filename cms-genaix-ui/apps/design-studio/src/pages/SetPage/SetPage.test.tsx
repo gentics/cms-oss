@@ -55,15 +55,18 @@ describe('SetPage', () => {
         await i18n.changeLanguage('en');
     });
 
-    it('shows the set below the Studio\'s topbar: its name and the version of its current revision', async () => {
+    it('shows the set right below the Studio\'s topbar, without a bar of its own, as an area named after it', async () => {
         stubCms();
         renderSetPage('12');
 
-        expect(await screen.findByRole('heading', { level: 1, name: 'stadtwerke-relaunch' })).toBeInTheDocument();
-        expect(screen.getByText('Version 2 · 2 hr. ago')).toBeInTheDocument();
-        // The topbar with the brand is the Studio's (`StudioLayout`), the only banner; the set's bar adds none.
+        const main = await screen.findByRole('main', { name: 'stadtwerke-relaunch' });
+
         expect(screen.getByRole('banner')).toContainElement(screen.getByRole('link', { name: 'Gentics Design Studio' }));
-        expect(screen.getByRole('banner')).not.toContainElement(screen.getByRole('heading', { level: 1 }));
+        expect(main.parentElement?.children).toHaveLength(1);
+        expect(screen.queryByText('stadtwerke-relaunch')).not.toBeInTheDocument();
+        expect(screen.queryByText(/^Version 2/)).not.toBeInTheDocument();
+        // The panel's button is a phone's.
+        expect(screen.queryByRole('button', { name: 'Show the panel' })).not.toBeInTheDocument();
     });
 
     it('shows the templates of the set\'s current revision on the canvas', async () => {
@@ -89,7 +92,7 @@ describe('SetPage', () => {
         expect(within(panel).getByRole('separator', { name: 'Resize the panel (drag or arrow keys)' })).toBeInTheDocument();
     });
 
-    it('on a phone shows the panel instead of the canvas with the set bar\'s panel button', async () => {
+    it('on a phone shows the panel instead of the canvas with the canvas\'s panel button, and hides it with its own', async () => {
         const user = userEvent.setup();
 
         vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));

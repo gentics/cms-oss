@@ -105,6 +105,69 @@ describe('TemplateCanvas', () => {
         expect(screen.getByText('1/3')).toBeInTheDocument();
     });
 
+    it('opens the template a link in the page leads to, and stays where it is for any other link', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        await user.click(screen.getByRole('tab', { name: 'home' }));
+
+        // As `TemplateFrame`'s script reports a click on a link.
+        const clickLink = async (href: string) => {
+            const source = (await frame()).contentWindow;
+
+            act(() => {
+                window.dispatchEvent(new MessageEvent('message', { data: { type: 'gx-frame-link', href }, source }));
+            });
+        };
+
+        await clickLink('kontakt.html');
+        expect(screen.getByRole('tab', { name: 'kontakt' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('2/3')).toBeInTheDocument();
+
+        await clickLink('https://example.com/');
+        await clickLink('impressum.html');
+        expect(screen.getByText('2/3')).toBeInTheDocument();
+
+        await clickLink('/');
+        expect(screen.getByText('1/3')).toBeInTheDocument();
+    });
+
+    it('opens a template at the place a link names, scrolls in the open one, and forgets the place when it is opened otherwise', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        await user.click(screen.getByRole('tab', { name: 'home' }));
+
+        const clickLink = (source: Window, href: string) => act(() => {
+            window.dispatchEvent(new MessageEvent('message', { data: { type: 'gx-frame-link', href }, source }));
+        });
+        // What the open template's frame is sent once it is ready.
+        const ready = async () => {
+            const frameWindow = (await frame()).contentWindow!;
+            const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {});
+
+            window.dispatchEvent(new MessageEvent('message', { data: { type: 'gx-frame-ready' }, source: frameWindow }));
+
+            return { frameWindow, postMessage };
+        };
+
+        clickLink((await frame()).contentWindow!, 'kontakt.html?a=1#form');
+
+        const kontakt = await ready();
+
+        expect(screen.getByText('2/3')).toBeInTheDocument();
+        expect(kontakt.postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'gx-frame-document', hash: '#form' }), '*');
+
+        clickLink(kontakt.frameWindow, 'kontakt.html#map');
+        expect(kontakt.postMessage).toHaveBeenLastCalledWith({ type: 'gx-frame-scroll', hash: '#map' }, '*');
+
+        await user.click(screen.getByRole('tab', { name: 'home' }));
+        await user.click(screen.getByRole('tab', { name: 'kontakt' }));
+        expect((await ready()).postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'gx-frame-document', hash: undefined }), '*');
+    });
+
     it('steps to the previous and next template with the arrows, wrapping around', async () => {
         const user = userEvent.setup();
 

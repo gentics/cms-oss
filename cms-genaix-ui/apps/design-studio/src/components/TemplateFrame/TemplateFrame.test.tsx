@@ -21,10 +21,10 @@ function stubPage() {
     return fetchMock;
 }
 
-function renderFrame(variant?: 'page' | 'thumbnail') {
+function renderFrame(variant?: 'page' | 'thumbnail', onLink?: (href: string) => void) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-    return render(<TemplateFrame setId="12" name="home" path={path} variant={variant} />, { wrapper: createWrapper(queryClient) });
+    return render(<TemplateFrame setId="12" name="home" path={path} variant={variant} onLink={onLink} />, { wrapper: createWrapper(queryClient) });
 }
 
 // As the frame's bootstrap script does once it runs.
@@ -76,6 +76,43 @@ describe('TemplateFrame', () => {
             // the class jsdom puts in this test's global scope.
             files: [{ blob: expect.objectContaining({ type: 'text/css', size: 17 }), css: 'h1 { color: red }' }],
         }, '*');
+    });
+
+    it('reports a link clicked in its own frame, and nothing from another window or of another shape', async () => {
+        const onLink = vi.fn();
+
+        stubPage();
+        renderFrame('page', onLink);
+
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
+
+        post({ type: 'gx-frame-link', href: 'kontakt.html' }, window);
+        post({ type: 'gx-frame-link', href: 7 }, contentWindow);
+        post({ type: 'other', href: 'kontakt.html' }, contentWindow);
+        post(null, contentWindow);
+        expect(onLink).not.toHaveBeenCalled();
+
+        post({ type: 'gx-frame-link', href: 'kontakt.html' }, contentWindow);
+        expect(onLink).toHaveBeenCalledExactlyOnceWith('kontakt.html');
+    });
+
+    it('sends the place to scroll to with the page, and a later one on its own, also the same place again', async () => {
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const at = (hash: string) => <TemplateFrame setId="12" name="home" path={path} anchor={{ hash }} />;
+        const { rerender } = render(at('#form'), { wrapper: createWrapper(queryClient) });
+        const frameWindow = (await screen.findByTitle<HTMLIFrameElement>('Template home')).contentWindow!;
+        const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {});
+
+        postReady(frameWindow);
+        expect(postMessage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'gx-frame-document', hash: '#form' }), '*');
+
+        postMessage.mockClear();
+        rerender(at('#team'));
+        rerender(at('#team'));
+        expect(postMessage.mock.calls).toEqual([[{ type: 'gx-frame-scroll', hash: '#team' }, '*'], [{ type: 'gx-frame-scroll', hash: '#team' }, '*']]);
     });
 
     it('keeps a thumbnail out of reach of the keyboard and screen readers', async () => {

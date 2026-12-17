@@ -16,6 +16,7 @@ import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { EntityResolver } from '../../../core/providers/entity-resolver/entity-resolver';
 import { ErrorHandler } from '../../../core/providers/error-handler/error-handler.service';
+import { FormListLoaderService } from '../../../core/providers/form-list-loader/form-list-loader.service';
 import {
     CloseEditorAction,
     RestoreWasteBinItemsAction,
@@ -39,6 +40,7 @@ export class WastebinActionsService {
         private errorHandler: ErrorHandler,
         private entityResolver: EntityResolver,
         private folderActions: FolderActionsService,
+        private formListLoader: FormListLoaderService,
         private notification: I18nNotificationService,
     ) {}
 
@@ -248,7 +250,7 @@ export class WastebinActionsService {
             );
             const isSearching = !!this.appState.now.folder.searchTerm;
             if (idsInActiveFolder.length || isSearching) {
-                this.folderActions.refreshList(type);
+                this.reloadList(type);
             }
         }, (error) => {
             this.errorHandler.catch(error, { notification: false });
@@ -347,8 +349,20 @@ export class WastebinActionsService {
                 });
             })
             // refresh list to update deleted items visible if toggle deleted
-                .then(() => this.folderActions.refreshList(type))
+                .then(() => this.reloadList(type))
         );
+    }
+
+    /**
+     * Reloads the displayed list of the given type.
+     * The form list manages its items itself, and therefore has to be reloaded via its loader.
+     */
+    private async reloadList(type: 'folder' | 'form' | 'page' | 'file' | 'image'): Promise<void> {
+        if (type === 'form') {
+            this.formListLoader.reload();
+        } else {
+            await this.folderActions.refreshList(type);
+        }
     }
 
     /**

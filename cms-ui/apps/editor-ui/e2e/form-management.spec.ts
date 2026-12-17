@@ -1144,16 +1144,13 @@ test.describe('Form Management', () => {
             return res.items.map((form) => form.id);
         }
 
-        /**
-         * Moves the forms into the wastebin, opens the wastebin modal, selects the forms in it,
-         * and validates that they are permanently removed with a single request.
-         */
-        async function removeFormsFromWastebin(page: Page, forms: FormImportData[]): Promise<void> {
+        /** Logs in and moves the forms into the wastebin. */
+        async function moveFormsToWastebin(page: Page, forms: FormImportData[]): Promise<void> {
             const formIds = forms.map((form) => IMPORTER.get(form).id);
 
             await setupWithPermissions(page, WASTEBIN_PERMISSIONS());
 
-            // Deleting a form locks it for the deleting user, therefore the same user has to delete and remove it
+            // Deleting a form locks it for the deleting user, therefore the same user has to delete and remove/restore it
             await test.step('Move forms to wastebin', async () => {
                 const list = findList(page, ITEM_TYPE_FORM);
                 for (const id of formIds) {
@@ -1165,7 +1162,10 @@ test.describe('Form Management', () => {
                 }
                 expect(await getWastebinFormIds()).toEqual(expect.arrayContaining(formIds));
             });
+        }
 
+        /** Opens the wastebin modal and selects the forms in it. Returns the modal and the items of the forms. */
+        async function selectFormsInWastebin(page: Page, forms: FormImportData[]): Promise<{ modal: Locator; items: Locator[] }> {
             await openToolOrAction(page, 'wastebin');
             const modal = page.locator('wastebin-modal');
             const items = forms.map((form) => modal
@@ -1181,6 +1181,17 @@ test.describe('Form Management', () => {
                 }
                 await expect(remove).toBeEnabled();
             });
+
+            return { modal, items };
+        }
+
+        /**
+         * Selects the forms in the wastebin modal, and validates that they are permanently removed with a single request.
+         */
+        async function removeFormsFromWastebin(page: Page, forms: FormImportData[]): Promise<void> {
+            const formIds = forms.map((form) => IMPORTER.get(form).id);
+            const { modal, items } = await selectFormsInWastebin(page, forms);
+            const remove = modal.locator('.selected-actions gtx-button[type="alert"] button');
 
             await test.step('Remove the forms', async () => {
                 await remove.click();
@@ -1208,6 +1219,7 @@ test.describe('Form Management', () => {
                 description: 'SUP-20567',
             }],
         }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
             await removeFormsFromWastebin(page, [FORM_ONE]);
         });
 
@@ -1218,7 +1230,46 @@ test.describe('Form Management', () => {
             }],
         }, async ({ page }) => {
             await IMPORTER.importData([FORM_TWO]);
+            await moveFormsToWastebin(page, [FORM_ONE, FORM_TWO]);
             await removeFormsFromWastebin(page, [FORM_ONE, FORM_TWO]);
+        });
+
+        test('should reload the form list after permanently removing a form', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
+
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, IMPORTER.get(FORM_ONE).id);
+            await toggleDisplayAllCheckbox(page, list, 'toggle-wastebin', false);
+            await expect(item).toBeVisible();
+
+            await removeFormsFromWastebin(page, [FORM_ONE]);
+            // The list body is also hidden while loading, therefore check that the item is really gone
+            await expect(item).not.toBeAttached();
+        });
+
+        test('should reload the form list after restoring a form', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
+
+            const formId = IMPORTER.get(FORM_ONE).id;
+            const { modal, items } = await selectFormsInWastebin(page, [FORM_ONE]);
+
+            const restoreReq = waitForResponseFrom(page, 'POST', `/rest/form/wastebin/${formId}/restore`);
+            await modal.locator('.selected-actions gtx-button').filter({ hasText: 'restore_from_trash' }).locator('button').click();
+            await restoreReq;
+
+            await expect(items[0]).toBeHidden();
+            expect(await getWastebinFormIds()).not.toContain(formId);
+            await expect(findItem(findList(page, ITEM_TYPE_FORM), formId)).toBeVisible();
         });
     });
 });

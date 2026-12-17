@@ -206,16 +206,6 @@ forms:
               richContent: false
               multiline: false
               multiple: false
-            - type: "boolean"
-              id: "dateOnly"
-              labelI18n:
-                de: "Nur Datum"
-                en: "Only Dates"
-              required: false
-              backend: true
-              propertyPath: "dateOnly"
-              condition: null
-              defaultValue: true
           aggregate: false
           whitelist: null
         boolean:

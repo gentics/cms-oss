@@ -70,6 +70,8 @@ import {
     PageTranslationImportData,
     ScheduleImportData,
     ScheduleTaskImportData,
+    SEARCH_INDICES,
+    SEARCH_INDICES_MULTILANG,
     TestSize,
     UserImportData,
 } from './common';

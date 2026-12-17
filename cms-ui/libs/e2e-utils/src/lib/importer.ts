@@ -2,6 +2,7 @@ import {
     ConstructCategory,
     ContentRepository,
     ContentRepositoryType,
+    ElasticSearchIndexRebuildOptions,
     Feature,
     File,
     FileUploadResponse,
@@ -69,6 +70,8 @@ import {
     PageTranslationImportData,
     ScheduleImportData,
     ScheduleTaskImportData,
+    SEARCH_INDICES,
+    SEARCH_INDICES_MULTILANG,
     TestSize,
     UserImportData,
 } from './common';
@@ -473,6 +476,19 @@ export class EntityImporter {
                 };
             });
         }));
+    }
+
+    public async rebuildSearchIndices(languages: string[] = [], options?: ElasticSearchIndexRebuildOptions): Promise<void> {
+        for (const index of SEARCH_INDICES) {
+            await this.client.searchIndex.rebuild(index, options).send();
+        }
+        if (Array.isArray(languages) && languages.length > 0) {
+            for (const lang of languages) {
+                for (const index of SEARCH_INDICES_MULTILANG) {
+                    await this.client.searchIndex.rebuild(`${index}${lang}`, options).send();
+                }
+            }
+        }
     }
 
     private async syncTestPackages(size: TestSize): Promise<void> {

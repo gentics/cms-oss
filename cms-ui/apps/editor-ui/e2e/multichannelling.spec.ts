@@ -390,7 +390,7 @@ test.describe('Multichannelling', () => {
 
             // Wait for editor to be ready
             const iframe = await getAlohaIFrame(page);
-            editor = iframe.locator('main .GENTICS_tagname_content[contenteditable="true"]');
+            editor = iframe.locator('main .container [contenteditable="true"]');
             await editor.waitFor({ timeout: 60_000 });
         });
 

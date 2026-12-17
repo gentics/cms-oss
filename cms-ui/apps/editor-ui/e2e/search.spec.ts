@@ -465,6 +465,7 @@ test.describe('Search', () => {
             await IMPORTER.setupFeatures({
                 [Feature.ELASTICSEARCH]: true,
             });
+            await IMPORTER.rebuildSearchIndices(NODE_MINIMAL.languages);
 
             await navigateToApp(page);
             await loginWithForm(page, AUTH.admin);

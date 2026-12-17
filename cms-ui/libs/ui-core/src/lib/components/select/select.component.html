@@ -88,6 +88,7 @@
         icon
         class="addon-button clear-button"
         type="secondary"
+        data-action="clear"
         [class.has-disabled-unknowns]="disableUnknownValues && unknownValues.length > 0"
         [disabled]="disabled"
         (click)="clearSelection()"
@@ -101,6 +102,7 @@
         icon
         class="addon-button select-all-button"
         type="secondary"
+        data-action="select-all"
         [class.has-disabled-unknowns]="disableUnknownValues && unknownValues.length > 0"
         [disabled]="disabled"
         (click)="selectAllOptions()"

@@ -1379,7 +1379,7 @@ test.describe('Page Editing', () => {
                 await createExternalLink(page, async (form) => {
                     await form.locator('[data-slot="url"] .target-input input').fill(LINK_URL);
 
-                    await pickSelectValue(form.locator('[data-slot="target"] gtx-select'), '');
+                    await pickSelectValue(form.locator('[data-slot="target"] gtx-select'), LINK_TARGET);
                 });
 
                 const linkElement = mainEditable.locator('a');
@@ -1394,7 +1394,7 @@ test.describe('Page Editing', () => {
                     }).click();
 
                     const modal = page.locator('gtx-dynamic-form-modal');
-                    await pickSelectValue(modal.locator('[data-slot="target"] gtx-select'), '');
+                    await modal.locator('[data-slot="target"] gtx-select [data-action="clear"]').click();
                     await clickModalAction(modal, 'confirm');
                 });
 
@@ -1499,7 +1499,7 @@ test.describe('Page Editing', () => {
                     }).click();
 
                     const modal = page.locator('gtx-dynamic-form-modal');
-                    await pickSelectValue(modal.locator('[data-slot="target"] gtx-select'), '');
+                    await modal.locator('[data-slot="target"] gtx-select [data-action="clear"]').click();
                     await clickModalAction(modal, 'confirm');
 
                     await expect(linkElement).not.toHaveAttribute('target');

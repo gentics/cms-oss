@@ -354,7 +354,7 @@ public class PackageResourceFilesTest {
 		writeFile("todelete.txt", "bye");
 
 		try (Trx trx = new Trx()) {
-			Response response = resource.deleteFile(PACKAGE_NAME, mode, "todelete.txt");
+			Response response = resource.deleteFile(PACKAGE_NAME, mode, "todelete.txt", false);
 			assertThat(response.getStatus()).isEqualTo(Response.Status.NO_CONTENT.getStatusCode());
 			trx.success();
 		}
@@ -365,24 +365,106 @@ public class PackageResourceFilesTest {
 	@Test(expected = EntityNotFoundException.class)
 	public void testDeleteFileNonExistent() throws Exception {
 		try (Trx trx = new Trx()) {
-			resource.deleteFile(PACKAGE_NAME, mode, "doesnotexist.txt");
+			resource.deleteFile(PACKAGE_NAME, mode, "doesnotexist.txt", false);
 			trx.success();
 		}
 	}
 
-	@Test(expected = InvalidRequestException.class)
-	public void testDeleteFilePathIsDirectory() throws Exception {
+	@Test
+	public void testDeleteEmptyDirectory() throws Exception {
 		Files.createDirectories(filesRoot.toPath().resolve("sub"));
+
 		try (Trx trx = new Trx()) {
-			resource.deleteFile(PACKAGE_NAME, mode, "sub");
+			Response response = resource.deleteFile(PACKAGE_NAME, mode, "sub", false);
+			assertThat(response.getStatus()).isEqualTo(Response.Status.NO_CONTENT.getStatusCode());
 			trx.success();
+		}
+
+		assertThat(new File(filesRoot, "sub")).doesNotExist();
+	}
+
+	@Test
+	public void testDeleteNonEmptyDirectoryWithoutRecursive() throws Exception {
+		writeFile("sub/a.txt", "a");
+
+		try (Trx trx = new Trx()) {
+			assertThatThrownBy(() -> resource.deleteFile(PACKAGE_NAME, mode, "sub", false)).isInstanceOf(InvalidRequestException.class)
+					.hasMessageContaining("recursive=true");
+			trx.success();
+		}
+
+		assertThat(new File(filesRoot, "sub/a.txt")).hasContent("a");
+	}
+
+	@Test
+	public void testDeleteNonEmptyDirectoryRecursive() throws Exception {
+		writeFile("sub/a.txt", "a");
+		writeFile("sub/nested/b.txt", "b");
+		writeFile("sibling.txt", "sibling");
+
+		try (Trx trx = new Trx()) {
+			Response response = resource.deleteFile(PACKAGE_NAME, mode, "sub", true);
+			assertThat(response.getStatus()).isEqualTo(Response.Status.NO_CONTENT.getStatusCode());
+			trx.success();
+		}
+
+		assertThat(new File(filesRoot, "sub")).doesNotExist();
+		assertThat(new File(filesRoot, "sibling.txt")).hasContent("sibling");
+	}
+
+	@Test
+	public void testDeleteRoot() throws Exception {
+		writeFile("a.txt", "a");
+
+		try (Trx trx = new Trx()) {
+			assertThatThrownBy(() -> resource.deleteFile(PACKAGE_NAME, mode, "", false)).isInstanceOf(InvalidRequestException.class);
+			trx.success();
+		}
+
+		assertThat(new File(filesRoot, "a.txt")).hasContent("a");
+	}
+
+	@Test
+	public void testDeleteRootRecursive() throws Exception {
+		writeFile("a.txt", "a");
+
+		try (Trx trx = new Trx()) {
+			assertThatThrownBy(() -> resource.deleteFile(PACKAGE_NAME, mode, "/", true)).isInstanceOf(InvalidRequestException.class);
+			trx.success();
+		}
+
+		assertThat(new File(filesRoot, "a.txt")).hasContent("a");
+	}
+
+	/**
+	 * Test that deleting a directory recursively deletes symbolic links contained in it, but not the targets of the links
+	 */
+	@Test
+	public void testDeleteRecursiveDoesNotFollowSymlinks() throws Exception {
+		java.nio.file.Path outside = Files.createTempDirectory("outside");
+		try {
+			Files.write(outside.resolve("keep.txt"), "keep".getBytes(StandardCharsets.UTF_8));
+			writeFile("sub/a.txt", "a");
+			Files.createSymbolicLink(filesRoot.toPath().resolve("sub/link"), outside);
+
+			try (Trx trx = new Trx()) {
+				Response response = resource.deleteFile(PACKAGE_NAME, mode, "sub", true);
+				assertThat(response.getStatus()).isEqualTo(Response.Status.NO_CONTENT.getStatusCode());
+				trx.success();
+			}
+
+			assertThat(new File(filesRoot, "sub")).doesNotExist();
+			assertThat(outside.resolve("keep.txt").toFile()).as("File in the link target").hasContent("keep");
+		} finally {
+			Files.deleteIfExists(outside.resolve("keep.txt"));
+			Files.deleteIfExists(outside);
 		}
 	}
 
 	@Test(expected = InvalidRequestException.class)
 	public void testDeleteFilePathTraversal() throws Exception {
 		try (Trx trx = new Trx()) {
-			resource.deleteFile(PACKAGE_NAME, mode, "../../etc/passwd");
+			resource.deleteFile(PACKAGE_NAME, mode, "../../etc/passwd", false);
 			trx.success();
 		}
 	}
@@ -390,7 +472,7 @@ public class PackageResourceFilesTest {
 	@Test(expected = EntityNotFoundException.class)
 	public void testDeleteFileMissingPackage() throws Exception {
 		try (Trx trx = new Trx()) {
-			resource.deleteFile("doesnotexist", mode, "a.txt");
+			resource.deleteFile("doesnotexist", mode, "a.txt", false);
 			trx.success();
 		}
 	}

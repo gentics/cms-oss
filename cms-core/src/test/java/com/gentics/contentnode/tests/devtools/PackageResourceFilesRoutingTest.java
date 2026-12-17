@@ -192,6 +192,31 @@ public class PackageResourceFilesRoutingTest {
 	}
 
 	@Test
+	public void testDeleteDirectoryRecursive() throws Exception {
+		writeFile("sub/nested/todelete.txt", "bye");
+
+		try (LoggedInClient client = restContext.client("system", PASSWORD)) {
+			Response response = packageTarget(client).path(mode).path("sub").queryParam("recursive", true).request().delete();
+			assertThat(response.getStatus()).isEqualTo(Response.Status.NO_CONTENT.getStatusCode());
+		}
+
+		assertThat(new File(filesRoot, "sub")).doesNotExist();
+	}
+
+	@Test
+	public void testDeleteNonEmptyDirectory() throws Exception {
+		writeFile("sub/todelete.txt", "bye");
+
+		try (LoggedInClient client = restContext.client("system", PASSWORD)) {
+			Response response = packageTarget(client).path(mode).path("sub").request().delete();
+			assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+			assertThat(response.readEntity(GenericResponse.class).getResponseInfo().getResponseMessage()).contains("recursive=true");
+		}
+
+		assertThat(new File(filesRoot, "sub/todelete.txt")).exists();
+	}
+
+	@Test
 	public void testListUnknownMode() throws Exception {
 		try (LoggedInClient client = restContext.client("system", PASSWORD)) {
 			assertStorageNotFound(packageTarget(client).path("bogus").request().get(), "bogus");

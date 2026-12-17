@@ -12,11 +12,16 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
+import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.exception.RestMappedException;
 import com.gentics.contentnode.factory.Session;
+import com.gentics.contentnode.factory.Transaction;
+import com.gentics.contentnode.factory.Trx;
 import com.gentics.contentnode.mcp.AbstractMcpTool;
 import com.gentics.contentnode.mcp.model.ObjectRef;
 import com.gentics.contentnode.mcp.util.RestPermissions;
+import com.gentics.contentnode.object.Construct;
+import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.perm.TypePerms;
 import com.gentics.contentnode.rest.model.perm.PermType;
 import com.gentics.contentnode.rest.model.request.Permission;
@@ -141,6 +146,9 @@ public class GetPermissionsTool extends AbstractMcpTool {
 		Request request = Request.of(arguments);
 		PermResource permResource = RestPermissions.guard(PermResource.class, new PermResourceImpl());
 
+		if (request.id() == null && isConstructCreate(request)) {
+			return new Result(null, request.type(), Map.of("create", canCreateConstruct(request.nodeId())));
+		}
 		if (request.id() == null) {
 			return new Result(null, request.type(), typePermissions(permResource, request));
 		}
@@ -172,6 +180,39 @@ public class GetPermissionsTool extends AbstractMcpTool {
 		ObjectRef ref = "admin".equals(request.type()) ? null
 				: ObjectRef.of(ObjectRef.Type.fromValue(request.type()), request.id());
 		return new Result(ref, request.type(), granted);
+	}
+
+	/**
+	 * Whether the request asks if a construct may be created in a node: type {@code construct},
+	 * no {@code id}, a {@code nodeId} and only the permission {@code create}
+	 * @param request request
+	 * @return true for that request
+	 */
+	static boolean isConstructCreate(Request request) {
+		return "construct".equals(request.type()) && request.nodeId() != null
+				&& List.of("create").equals(request.permissions());
+	}
+
+	/**
+	 * Whether the caller may create a construct in the node, checked as creating it does
+	 * ({@code ConstructResourceImpl}): the global construct permission and {@code updateconstructs}
+	 * on the node
+	 * @param nodeId node ID
+	 * @return true if granted
+	 * @throws Exception if the node does not exist or the caller cannot view it
+	 */
+	private static boolean canCreateConstruct(int nodeId) throws Exception {
+		try (Trx trx = ContentNodeHelper.trx()) {
+			Transaction t = trx.getTransaction();
+			Node node = t.getObject(Node.class, nodeId);
+			if (node == null || !t.getPermHandler().canView(node.getFolder())) {
+				throw new RestMappedException("No permission to view node %d".formatted(nodeId))
+						.setResponseCode(ResponseCode.PERMISSION);
+			}
+			boolean granted = t.getPermHandler().canCreate(node.getFolder(), Construct.class, null);
+			trx.success();
+			return granted;
+		}
 	}
 
 	/**

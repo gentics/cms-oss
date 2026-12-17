@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gentics.contentnode.etc.ContentNodeHelper;
 import com.gentics.contentnode.exception.RestMappedException;
@@ -118,9 +119,16 @@ public abstract class AbstractMcpTool {
 			return builder.build();
 		} catch (Exception e) {
 			logger.error(String.format("Error while invoking MCP tool '%s'", tool().name()), e);
-			Problem problem = Problem.of(tool().name(), e);
+			Map<String, Object> structured = Map.of("problem", MAPPER.convertValue(Problem.of(tool().name(), e), Map.class));
+			// the problem again as one line of text: clients that keep only an error's text (the Claude CLI) read it there
+			String problemLine;
+			try {
+				problemLine = MAPPER.writeValueAsString(structured);
+			} catch (JsonProcessingException jpe) {
+				problemLine = "{}";
+			}
 			return CallToolResult.builder().isError(true).addTextContent(String.valueOf(e.getMessage()))
-					.structuredContent(Map.of("problem", MAPPER.convertValue(problem, Map.class))).build();
+					.addTextContent(problemLine).structuredContent(structured).build();
 		}
 	}
 

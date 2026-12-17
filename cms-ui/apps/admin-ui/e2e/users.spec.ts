@@ -17,7 +17,7 @@ import {
 } from '@gentics/e2e-utils';
 import { cloneWithSymbols } from '@gentics/common';
 import test, { expect, Locator, Page } from '@playwright/test';
-import { navigateToModule } from './helpers';
+import { expectHintsBelowInput, findEntityTableActionButton, navigateToModule } from './helpers';
 import { AccessControlledType, GcmsPermission, UserResponse } from '@gentics/cms-models';
 
 test.describe('Users Module', () => {
@@ -196,5 +196,119 @@ test.describe('Users Module', () => {
 
         const createUserRow = await findTableRowById(table, createdUserId);
         await expect(createUserRow).toBeVisible();
+    });
+
+    test.describe('create user dialog', () => {
+
+        /** All permissions needed to create a user and to assign it to the sub-groups of the own group. */
+        const CREATE_USER_PERMISSIONS: ImportPermissions[] = [
+            {
+                type: AccessControlledType.ADMIN,
+                perms: [
+                    GcmsPermission.READ,
+                ],
+            },
+            {
+                type: AccessControlledType.USER_ADMIN,
+                perms: [
+                    GcmsPermission.READ,
+                    GcmsPermission.CREATE_USER,
+                ],
+            },
+            {
+                type: AccessControlledType.GROUP_ADMIN,
+                perms: [
+                    GcmsPermission.READ,
+                    GcmsPermission.USER_ASSIGNMENT,
+                ],
+            },
+        ];
+
+        async function openCreateUserModal(page: Page): Promise<Locator> {
+            const module = await setupWithPermissions(page, CREATE_USER_PERMISSIONS);
+            await findEntityTableActionButton(module, 'create').click();
+
+            const modal = page.locator('gtx-create-user-modal');
+            await expect(modal).toBeVisible();
+            return modal;
+        }
+
+        function findInput(modal: Locator, controlName: string): Locator {
+            return modal.locator(`gtx-input[formcontrolname="${controlName}"] input`);
+        }
+
+        test('only offers groups to which users can be assigned', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20566',
+            }],
+        }, async ({ page }) => {
+            const modal = await openCreateUserModal(page);
+
+            await findInput(modal, 'login').fill('testuser123');
+            await findInput(modal, 'firstName').fill('Hello');
+            await findInput(modal, 'lastName').fill('World');
+            await findInput(modal, 'password1').fill('secretpassword123');
+            await findInput(modal, 'password2').fill('secretpassword123');
+            await clickModalAction(modal, 'next');
+
+            const groupsTable = modal.locator('gtx-group-table');
+            await expect(groupsTable.locator(`.data-row[data-id="${IMPORTER.get(TEST_GROUP_DUMMY).id}"]`)).toBeVisible();
+            // The own group is readable, but users can only be assigned to its sub-groups.
+            await expect(groupsTable.locator(`.data-row[data-id="${IMPORTER.get(TEST_GROUP_BASE).id}"]`)).toHaveCount(0);
+        });
+
+        test('tab headers do not react to the mouse', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20566',
+            }],
+        }, async ({ page }) => {
+            const modal = await openCreateUserModal(page);
+
+            for (const id of ['1', '2']) {
+                const tabLink = modal.locator(`.tab-link[data-id="${id}"]`);
+                await expect(tabLink).toBeVisible();
+                const color = await tabLink.evaluate((el) => getComputedStyle(el).color);
+
+                // Use the mouse directly, as `hover()` and `click()` would wait for the header to receive the events.
+                const { x, y, width, height } = await tabLink.locator('span').boundingBox();
+                await page.mouse.move(x + width / 2, y + height / 2);
+
+                // The innermost hovered element defines the cursor.
+                const cursor = await page.evaluate(() => getComputedStyle(Array.from(document.querySelectorAll(':hover')).pop()).cursor);
+                expect(cursor).not.toBe('pointer');
+                expect(await tabLink.evaluate((el) => el.matches(':hover'))).toBe(false);
+                await expect(tabLink).toHaveCSS('color', color);
+
+                await page.mouse.down();
+                await page.mouse.up();
+                await expect(modal.locator('.tab-link[data-id="1"]')).toContainClass('is-active');
+            }
+        });
+
+        test('validation messages do not overlap the inputs', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20566',
+            }],
+        }, async ({ page }) => {
+            const modal = await openCreateUserModal(page);
+
+            await findInput(modal, 'login').fill(TEST_USER.login);
+            await findInput(modal, 'password1').fill('a');
+            await findInput(modal, 'password2').fill('b');
+            await findInput(modal, 'password2').blur();
+
+            for (const controlName of ['login', 'password1', 'password2']) {
+                const container = modal.locator('.input-container.columns', {
+                    has: page.locator(`gtx-input[formcontrolname="${controlName}"]`),
+                }).last();
+                await expectHintsBelowInput(
+                    container.locator('gtx-input'),
+                    container.locator('.gtx-validation-hints > div'),
+                );
+            }
+        });
     });
 });

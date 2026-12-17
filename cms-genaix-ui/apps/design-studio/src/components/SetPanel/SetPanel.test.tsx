@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UiProvider } from '@shared/components/ui/provider';
 
+import { useEditingStore } from '@/store/useEditingStore';
+
 import { SetPanel } from './SetPanel';
 
 import '@/i18n';
@@ -80,6 +82,51 @@ describe('SetPanel', () => {
         expect(splitter()).toHaveAttribute('aria-valuenow', '380');
         expect(splitter()).toHaveAttribute('title', 'Drag · double-click resets');
         expect(screen.queryByRole('button', { name: /^Move the panel/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the open template\'s layers in Tag types while editing, a new tree for each template, else its notice', async () => {
+        const user = userEvent.setup();
+        const store = useEditingStore.getState();
+        const elements = [{ id: 1, parentId: null, tag: 'nav', kind: 'container' as const, text: '', hasBackground: false }, { id: 2, parentId: 1, tag: 'a', kind: 'link' as const, text: 'Private', hasBackground: false }];
+
+        store.reset();
+        renderPanel();
+        expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+
+        act(() => {
+            store.openTemplate('home');
+            store.setElements(elements);
+        });
+        expect(screen.queryByText('No tag types yet.')).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('treeitem', { name: 'Navigation' }));
+        expect(screen.getAllByRole('treeitem')).toHaveLength(2);
+
+        // Another template: its own tree, every container closed.
+        act(() => {
+            store.openTemplate('news');
+            store.setElements(elements);
+        });
+        expect(screen.getAllByRole('treeitem')).toHaveLength(1);
+
+        act(() => store.setEditing(false));
+        expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Tag types' })).getByText('No tag types yet.')).toBeInTheDocument();
+
+        act(() => {
+            store.setEditing(true);
+            store.openTemplate(null);
+        });
+        expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('tab', { name: 'Checks' }));
+        act(() => {
+            store.openTemplate('home');
+            store.setElements(elements);
+        });
+        expect(screen.queryByRole('tree')).not.toBeInTheDocument();
+        expect(screen.getByText('No checks yet.')).toBeInTheDocument();
+        store.reset();
     });
 
     it('shows the tab clicked; a click on the active tab collapses the panel to a button per tab', async () => {

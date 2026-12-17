@@ -1,0 +1,792 @@
+/** The words the frame labels elements with, in the UI language. */
+export interface FrameEditingLabels {
+    heading: string;
+    image: string;
+    link: string;
+    text: string;
+    section: string;
+    navigation: string;
+    header: string;
+    footer: string;
+    box: string;
+    background: string;
+    /** The quotation marks around a text's excerpt, e.g. `„` and `“`. */
+    quoteOpen: string;
+    quoteClose: string;
+}
+
+/** The Studio's token values the frame draws its outlines with (`libs/shared/src/index.css`), for the current theme. */
+export interface FrameEditingColors {
+    interactive: string;
+    interactiveRgb: string;
+    interactiveFill: string;
+    onFill: string;
+    fgPrimary: string;
+    bgSurface: string;
+    fgSecondaryRgb: string;
+    font: string;
+}
+
+/** What the Studio tells the frame: sent with the page (`editing`) and again on each change (`gx-frame-editing`). */
+export interface FrameEditingSettings {
+    isEditing: boolean;
+    labels: FrameEditingLabels;
+    colors: FrameEditingColors;
+}
+
+/** A place in the frame's viewport, in CSS pixels. */
+export interface FrameRect {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+}
+
+/** What the frame reports after each change of the selection, and while the selection moves (`gx-frame-selection`). */
+export interface FrameSelection {
+    count: number;
+    /** Whether "Select parent" changes anything: a selected element lies in another selectable element. */
+    canSelectParent: boolean;
+    /** The box around every selected element in the frame's viewport; `null` without a visible selection. */
+    rect: FrameRect | null;
+    /** The frame's viewport. */
+    viewport: { width: number; height: number };
+    /** The selected elements' ids (`FrameElement.id`). */
+    ids: number[];
+}
+
+/** What an element of the page is, for the layers tree. `container`: it holds other selectable elements. */
+export type FrameElementKind = 'container' | 'heading' | 'image' | 'link' | 'text';
+
+/** A selectable element of the page, as the frame lists them in page order (`gx-frame-tree`). */
+export interface FrameElement {
+    /** The element's id while its page is shown; the same element keeps it. */
+    id: number;
+    /** The id of the selectable element it lies in; `null` at the top. */
+    parentId: number | null;
+    /** Its tag name, e.g. `nav`. */
+    tag: string;
+    kind: FrameElementKind;
+    /** Its text, at most 30 characters and `…`; empty for a container or an image. */
+    text: string;
+    /** A container with a background image: content, selected alone, not with what lies in it. */
+    hasBackground: boolean;
+}
+
+/** What the Studio asks the frame to do with its selection (`gx-frame-command`). */
+export type FrameCommandName = 'parent' | 'all' | 'clear';
+
+/**
+ * A command for the frame. A new object for each, so that the same command is sent again. `toggle`: as a click on
+ * the element; `hover`: outline the element as hovered, `null` for none; `area`: add every element lying completely
+ * inside the area, given as fractions (0 to 1) of the frame's width and height, as a drag frame in the page does.
+ */
+export type FrameCommand = { name: FrameCommandName } | { name: 'toggle'; id: number } | { name: 'hover'; id: number | null } | { name: 'area'; area: FrameRect };
+
+/** The keys the frame passes on to the Studio while editing (`gx-frame-key`), as the focus may be in the page. */
+export type FrameKey = 'Escape' | 'ArrowLeft' | 'ArrowRight';
+
+/**
+ * Editing mode inside the template's frame (mockup "Decompose by hand": `hSetHover`, `hTogglePick`, `hBlockIds`,
+ * `hSelParent`, `hSelAll`, the marquee). The frame is sandboxed without the Studio's origin, so the Studio cannot reach
+ * the page; this runs in the frame and tells the Studio what is selected. `TemplateFrame` embeds it as text
+ * (`toString()`) in the frame's bootstrap and calls it right after `document.open()`, before the page and its scripts,
+ * so its listeners run first. It must therefore not use anything from outside its own body: no imports, no constants
+ * of this module, only `win` and the language's built-ins.
+ *
+ * While editing:
+ * - the page gets no clicks (links, its own handlers) and no text selection; every selectable element has a faint
+ *   dashed outline;
+ * - hovering outlines the innermost selectable element under the mouse, with its label; when it, or an element up to
+ *   four levels around it, is one of several siblings built alike (same tag, first class and structure: mockup
+ *   `hAlikeSibs`), the label says how many (`· Box ×3`) and the other ones get a dashed outline;
+ * - a click, with or without Shift, toggles that element; a layout container (with selectable elements inside it and
+ *   no background image) comes and goes with everything inside it; a click on nothing selectable clears the selection;
+ * - dragging (from 5 px) draws a frame; on release every element lying completely inside it is added, and the click
+ *   that ends the drag is ignored;
+ * - `A` selects all, `Esc` clears the selection; without a selection, `Esc` and ← → go to the Studio (`gx-frame-key`).
+ *
+ * For the layers tree it lists the selectable elements (`gx-frame-tree`, `FrameElement`), each with an id, reports
+ * the hovered element's id (`gx-frame-hover`) and the selected ones' (`FrameSelection.ids`), and takes the commands
+ * `toggle` and `hover` by id. Each is posted only when it changes. The tree is built again only when the selectable
+ * elements or the page changed; a change of the page also redraws the outlines.
+ *
+ * Selectable: every visible element in `<body>` but `script`, `style` and the like; a text element (`h1`, `p`, `a`, …)
+ * and a media element (`svg`, `picture`, `video`, …) is one element, nothing inside it is selected on its own.
+ * The outlines live in a closed shadow root on `<html>`, out of the page's CSS, at the elements' places in the viewport.
+ */
+export function startFrameEditing(win: Window & typeof globalThis, initial: FrameEditingSettings | undefined): void {
+    // Message types, as `TemplateFrame` spells them.
+    const EDITING = 'gx-frame-editing';
+    const COMMAND = 'gx-frame-command';
+    const SELECTION = 'gx-frame-selection';
+    const KEY = 'gx-frame-key';
+    const TREE = 'gx-frame-tree';
+    const HOVER = 'gx-frame-hover';
+    const SKIPPED = new Set(['head', 'title', 'base', 'script', 'style', 'link', 'meta', 'template', 'noscript', 'br', 'wbr']);
+    // Selected as a whole: nothing inside them is selected on its own (mockup `H_LEAF`).
+    const WHOLE = new Set([
+        'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'button', 'label', 'small', 'b', 'strong', 'em', 'i',
+        'svg', 'picture', 'video', 'audio', 'canvas', 'iframe', 'object', 'select', 'textarea',
+    ]);
+    const IMAGES = new Set(['img', 'picture', 'svg', 'video']);
+    const LINKS = new Set(['a', 'button']);
+    const DRAG_START = 5;
+    const TEXT_LENGTH = 30;
+    const doc = win.document;
+
+    let settings = initial ?? null;
+    let selected = new Set<Element>();
+    let hovered: Element | null = null;
+    let drag: { x: number; y: number; moved: boolean; rect: FrameRect | null } | null = null;
+    let isClickSwallowed = false;
+    let lastPosted = '';
+    let lastTree = '';
+    let lastHover: number | null = null;
+    // The selectable elements the last tree was built from, and whether the page changed since (`MutationObserver`).
+    let treeList: Element[] = [];
+    let listed = new Set<Element>();
+    let isTreeOutdated = true;
+    // The look-alike siblings of the hovered element (`alikeSiblings`), kept until the hover or the page changes.
+    let alikeOf: Element | null = null;
+    let alike: { element: Element; same: Element[] } | null = null;
+    // Ids for the elements, given once each; the elements by id, for the Studio's commands.
+    const ids = new Map<Element, number>();
+    const elementsById = new Map<number, Element>();
+    let frameRequest = 0;
+    let host: HTMLElement | null = null;
+    let style: HTMLStyleElement | null = null;
+    let layer: HTMLDivElement | null = null;
+
+    const isEditing = () => settings?.isEditing === true;
+
+    function idOf(element: Element) {
+        let id = ids.get(element);
+
+        if (id === undefined) {
+            id = ids.size + 1;
+            ids.set(element, id);
+            elementsById.set(id, element);
+        }
+
+        return id;
+    }
+
+    // A size is not enough: the content of a closed <details>, an element with `visibility: hidden` (and what inherits
+    // it) or with `opacity: 0` (and what is inside it) has one but is not seen. `checkVisibility` knows, where the
+    // browser has it.
+    function isVisible(element: Element) {
+        const rect = element.getBoundingClientRect();
+
+        return rect.width > 0 && rect.height > 0
+            && (typeof element.checkVisibility !== 'function' || element.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+    }
+
+    function isSelectable(element: Element) {
+        const body = doc.body;
+
+        if (!body || element === body || !body.contains(element) || SKIPPED.has(element.localName)) {
+            return false;
+        }
+
+        for (let parent = element.parentElement; parent && parent !== body; parent = parent.parentElement) {
+            if (WHOLE.has(parent.localName) || SKIPPED.has(parent.localName)) {
+                return false;
+            }
+        }
+
+        return isVisible(element);
+    }
+
+    function selectableElements(within: Element | null = doc.body) {
+        return within ? Array.from(within.querySelectorAll('*')).filter(isSelectable) : [];
+    }
+
+    // The element itself or its nearest ancestor that can be selected.
+    function closestSelectable(node: Node | null) {
+        let element = node && node.nodeType === 1 ? node as Element : node?.parentElement ?? null;
+
+        while (element && element !== doc.body && !isSelectable(element)) {
+            element = element.parentElement;
+        }
+
+        return element && element !== doc.body ? element : null;
+    }
+
+    function parentOf(element: Element) {
+        return closestSelectable(element.parentElement);
+    }
+
+    function hasBackground(element: Element) {
+        const image = win.getComputedStyle(element).backgroundImage;
+
+        return Boolean(image) && image !== 'none';
+    }
+
+    function isContainer(element: Element) {
+        return !WHOLE.has(element.localName) && selectableElements(element).length > 0;
+    }
+
+    // A layout container stands for everything inside it; one with a background image is content and stays alone.
+    function withContents(element: Element) {
+        return isContainer(element) && !hasBackground(element) ? [element, ...selectableElements(element)] : [element];
+    }
+
+    function textOf(element: Element) {
+        return (element.textContent ?? '').trim().replace(/\s+/g, ' ');
+    }
+
+    // A container's name, else its kind's word: `Navigation`, `Heading`.
+    function nameOf(element: Element) {
+        const labels = settings!.labels;
+        const name = element.localName;
+
+        if (isContainer(element)) {
+            return name === 'section' ? labels.section
+                : name === 'nav' ? labels.navigation
+                    : name === 'header' ? labels.header
+                        : name === 'footer' ? labels.footer
+                            : labels.box;
+        }
+
+        return /^h[1-6]$/.test(name) ? labels.heading
+            : IMAGES.has(name) ? labels.image
+                : LINKS.has(name) ? labels.link
+                    : labels.text;
+    }
+
+    function describe(element: Element) {
+        const labels = settings!.labels;
+        const name = element.localName;
+
+        if (isContainer(element)) {
+            return hasBackground(element) ? `${nameOf(element)} · ${labels.background}` : nameOf(element);
+        }
+
+        const kind = nameOf(element);
+        const text = textOf(element);
+
+        if (IMAGES.has(name) || !text) {
+            return kind;
+        }
+
+        return `${kind} ${labels.quoteOpen}${text.length > 22 ? `${text.slice(0, 22)}…` : text}${labels.quoteClose}`;
+    }
+
+    // For each element of `list`, the nearest element around it that is in `within`; `null` for none.
+    function parentsWithin(list: Element[], within: Set<Element>) {
+        return list.map((element) => {
+            let parent = element.parentElement;
+
+            while (parent && !within.has(parent)) {
+                parent = parent.parentElement;
+            }
+
+            return parent;
+        });
+    }
+
+    // An element's kind, `containers` being the elements other elements of its list lie in.
+    function kindOf(element: Element, containers: Set<Element | null>) {
+        const name = element.localName;
+
+        return containers.has(element) ? 'container'
+            : /^h[1-6]$/.test(name) ? 'heading'
+                : IMAGES.has(name) ? 'image'
+                    : LINKS.has(name) ? 'link'
+                        : 'text';
+    }
+
+    // How an element is built (mockup `hSigOf`): it and the selectable elements inside it, in page order, each with its
+    // depth among them, its tag, its first class and its kind.
+    function signature(element: Element) {
+        const list = [element, ...selectableElements(element)];
+        const parents = parentsWithin(list, new Set(list));
+        const containers = new Set<Element | null>(parents);
+        const depths = new Map<Element, number>();
+
+        return list.map((item, index) => {
+            const parent = parents[index];
+            const depth = parent ? (depths.get(parent) ?? 0) + 1 : 0;
+
+            depths.set(item, depth);
+
+            return `${depth}|${item.localName}|${item.classList[0] ?? ''}|${kindOf(item, containers)}`;
+        }).join(';');
+    }
+
+    // The nearest element, the element itself or one up to four levels around it, with siblings built alike (mockup
+    // `hAlikeSibs`): selectable, the same tag and first class, the same signature; at least two with it. Not among the
+    // page's top level, the children of `<body>`.
+    function alikeSiblings(element: Element) {
+        const kindKey = (item: Element) => `${item.localName}.${item.classList[0] ?? ''}`;
+        let current: Element | null = element;
+
+        for (let level = 0; level < 4 && current; level++) {
+            const item: Element = current;
+            const parent = item.parentElement;
+
+            if (!parent || parent === doc.body) {
+                break;
+            }
+
+            const own = signature(item);
+            const same = Array.from(parent.children).filter((child) => child === item
+                || (kindKey(child) === kindKey(item) && isSelectable(child) && signature(child) === own));
+
+            if (same.length >= 2) {
+                return { element: item, same };
+            }
+
+            current = closestSelectable(parent);
+        }
+
+        return null;
+    }
+
+    function toggle(element: Element) {
+        if (!selected.has(element)) {
+            for (const item of withContents(element)) {
+                selected.add(item);
+            }
+
+            return;
+        }
+
+        const inside = isContainer(element) && !hasBackground(element) ? selectableElements(element) : [];
+
+        selected.delete(element);
+
+        for (const item of inside) {
+            selected.delete(item);
+        }
+    }
+
+    function run(command: unknown, id?: unknown, area?: unknown) {
+        if (command === 'clear') {
+            selected = new Set();
+        } else if (command === 'all') {
+            selected = new Set(selectableElements());
+        } else if (command === 'toggle' || command === 'hover') {
+            const element = typeof id === 'number' ? elementsById.get(id) : undefined;
+            const target = element && element.isConnected && isSelectable(element) ? element : null;
+
+            if (command === 'hover') {
+                hovered = target;
+            } else if (target) {
+                toggle(target);
+            }
+        } else if (command === 'area' && typeof area === 'object' && area !== null) {
+            const { left, top, width, height } = area as Record<string, unknown>;
+            const isFraction = (value: unknown) => typeof value === 'number' && Number.isFinite(value);
+
+            if (isFraction(left) && isFraction(top) && isFraction(width) && isFraction(height)) {
+                const [x, y, w, h] = [left, top, width, height] as number[];
+
+                addInside({ left: x * win.innerWidth, top: y * win.innerHeight, width: w * win.innerWidth, height: h * win.innerHeight });
+            }
+        } else if (command === 'parent') {
+            const next = new Set<Element>();
+
+            for (const element of selected) {
+                const parent = parentOf(element);
+
+                for (const item of parent ? withContents(parent) : [element]) {
+                    next.add(item);
+                }
+            }
+
+            selected = next;
+        }
+    }
+
+    function escapeText(text: string) {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function outline(kind: string, rect: DOMRect | FrameRect, label: string) {
+        const place = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
+        const text = label ? `<span class="label${rect.top < 18 ? ' inside' : ''}">${escapeText(label)}</span>` : '';
+
+        return `<div class="${kind}" style="${place}">${text}</div>`;
+    }
+
+    function styleText(colors: FrameEditingColors) {
+        return `div{position:absolute;box-sizing:border-box;border-radius:2px}
+.all{border:1px dashed rgba(${colors.fgSecondaryRgb},.3)}
+.hover{z-index:2;border:2px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.12);box-shadow:0 0 0 3px rgba(${colors.interactiveRgb},.2)}
+.on{z-index:1;border:2px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.16);box-shadow:0 0 0 3px rgba(${colors.interactiveRgb},.18)}
+.sib{border:1.5px dashed ${colors.interactive};background:rgba(${colors.interactiveRgb},.05)}
+.marquee{z-index:3;border:1px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.1)}
+.label{position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:3px 5px;border-radius:3px;background:${colors.interactiveFill};color:${colors.onFill};font:500 10px/1 ${colors.font};white-space:nowrap}
+.hover .label{background:${colors.fgPrimary};color:${colors.bgSurface}}
+.label.inside{top:2px;bottom:auto;left:2px;margin:0}`;
+    }
+
+    // The outlines' layer, made at first use and put back when the page removed it.
+    function ensureLayer() {
+        if (!host || !style || !layer) {
+            host = doc.createElement('gx-editing');
+            host.setAttribute('style', 'all:initial !important;position:fixed !important;inset:0 !important;z-index:2147483647 !important;pointer-events:none !important');
+
+            const root = host.attachShadow({ mode: 'closed' });
+
+            style = doc.createElement('style');
+            layer = doc.createElement('div');
+            root.append(style, layer);
+        }
+
+        if (!host.isConnected && doc.documentElement) {
+            doc.documentElement.appendChild(host);
+        }
+
+        style.textContent = styleText(settings!.colors);
+
+        return layer;
+    }
+
+    function postSelection() {
+        const list = Array.from(selected);
+        const visible = list.map((element) => element.getBoundingClientRect()).filter((bounds) => bounds.width > 0 && bounds.height > 0);
+        let rect: FrameRect | null = null;
+
+        if (visible.length > 0) {
+            const left = Math.min(...visible.map((bounds) => bounds.left));
+            const top = Math.min(...visible.map((bounds) => bounds.top));
+
+            rect = {
+                top,
+                left,
+                width: Math.max(...visible.map((bounds) => bounds.right)) - left,
+                height: Math.max(...visible.map((bounds) => bounds.bottom)) - top,
+            };
+        }
+
+        const message = {
+            type: SELECTION,
+            count: list.length,
+            canSelectParent: list.some((element) => parentOf(element) !== null),
+            rect,
+            viewport: { width: win.innerWidth, height: win.innerHeight },
+            ids: list.map(idOf),
+        };
+        const text = JSON.stringify(message);
+
+        if (text !== lastPosted) {
+            lastPosted = text;
+            win.parent.postMessage(message, '*');
+        }
+    }
+
+    // The tree of the selectable elements, `list` in page order: built again only when the list is not the one the last
+    // tree was built from, or the page changed since (text, a class, a style), as a hover, a selection or a scroll changes
+    // neither; posted only when it differs. A container is an element another listed element names as its nearest listed
+    // ancestor, as `isContainer` would find, without searching each element's descendants again.
+    function updateTree(list: Element[]) {
+        if (!isTreeOutdated && list.length === treeList.length && list.every((element, index) => element === treeList[index])) {
+            return;
+        }
+
+        isTreeOutdated = false;
+        treeList = list;
+        listed = new Set(list);
+
+        const parents = parentsWithin(list, listed);
+        const containers = new Set<Element | null>(parents);
+        const elements: FrameElement[] = list.map((element, index) => {
+            const parent = parents[index];
+            const name = element.localName;
+            const kind = kindOf(element, containers);
+            const text = kind === 'container' || kind === 'image' ? '' : textOf(element);
+
+            return {
+                id: idOf(element),
+                parentId: parent ? idOf(parent) : null,
+                tag: name,
+                kind,
+                text: text.length > TEXT_LENGTH ? `${text.slice(0, TEXT_LENGTH)}…` : text,
+                hasBackground: kind === 'container' && hasBackground(element),
+            };
+        });
+        const text = JSON.stringify(elements);
+
+        if (text !== lastTree) {
+            lastTree = text;
+            win.parent.postMessage({ type: TREE, elements }, '*');
+        }
+    }
+
+    function postHover() {
+        const hoverId = hovered && listed.has(hovered) ? idOf(hovered) : null;
+
+        if (hoverId !== lastHover) {
+            lastHover = hoverId;
+            win.parent.postMessage({ type: HOVER, id: hoverId }, '*');
+        }
+    }
+
+    function draw() {
+        if (frameRequest) {
+            win.cancelAnimationFrame(frameRequest);
+            frameRequest = 0;
+        }
+
+        selected = new Set(Array.from(selected).filter((element) => element.isConnected));
+
+        if (!isEditing()) {
+            host?.remove();
+            postSelection();
+            updateTree([]);
+            postHover();
+
+            return;
+        }
+
+        const target = ensureLayer();
+        const showLabels = selected.size <= 3;
+        const list = selectableElements();
+        let html = list.map((element) => outline('all', element.getBoundingClientRect(), '')).join('');
+
+        for (const element of selected) {
+            if (isVisible(element)) {
+                html += outline('on', element.getBoundingClientRect(), showLabels ? describe(element) : '');
+            }
+        }
+
+        if (hovered && !selected.has(hovered) && isSelectable(hovered)) {
+            if (alikeOf !== hovered) {
+                alikeOf = hovered;
+                alike = alikeSiblings(hovered);
+            }
+
+            const count = alike ? ` · ${alike.element === hovered ? '' : `${nameOf(alike.element)} `}×${alike.same.length}` : '';
+
+            for (const sibling of alike?.same ?? []) {
+                if (sibling !== hovered && isVisible(sibling)) {
+                    html += outline('sib', sibling.getBoundingClientRect(), '');
+                }
+            }
+
+            html += outline('hover', hovered.getBoundingClientRect(), describe(hovered) + count);
+        }
+
+        if (drag?.rect) {
+            html += outline('marquee', drag.rect, '');
+        }
+
+        target.innerHTML = html;
+        postSelection();
+        updateTree(list);
+        postHover();
+    }
+
+    // For scrolling and resizing: once per frame.
+    function scheduleDraw() {
+        if (!frameRequest) {
+            frameRequest = win.requestAnimationFrame(() => {
+                frameRequest = 0;
+                draw();
+            });
+        }
+    }
+
+    // Adds every selectable element lying completely inside `rect`, in the frame's viewport.
+    function addInside(rect: FrameRect) {
+        for (const element of selectableElements()) {
+            const bounds = element.getBoundingClientRect();
+
+            if (bounds.left >= rect.left && bounds.right <= rect.left + rect.width && bounds.top >= rect.top && bounds.bottom <= rect.top + rect.height) {
+                selected.add(element);
+            }
+        }
+    }
+
+    function finishDrag() {
+        const rect = drag?.rect;
+
+        drag = null;
+
+        if (rect) {
+            addInside(rect);
+
+            // The click that ends the drag; reset in case the mouse was released outside the frame, without a click.
+            isClickSwallowed = true;
+            win.setTimeout(() => {
+                isClickSwallowed = false;
+            });
+        }
+
+        draw();
+    }
+
+    function handleMove(event: MouseEvent) {
+        if (!isEditing()) {
+            return;
+        }
+
+        if (drag) {
+            // Released outside the frame, which does not see that mouseup.
+            if ((event.buttons & 1) === 0) {
+                finishDrag();
+
+                return;
+            }
+
+            if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_START) {
+                return;
+            }
+
+            const clampX = (value: number) => Math.max(0, Math.min(win.innerWidth, value));
+            const clampY = (value: number) => Math.max(0, Math.min(win.innerHeight, value));
+            const left = clampX(Math.min(drag.x, event.clientX));
+            const top = clampY(Math.min(drag.y, event.clientY));
+
+            drag.moved = true;
+            drag.rect = { left, top, width: clampX(Math.max(drag.x, event.clientX)) - left, height: clampY(Math.max(drag.y, event.clientY)) - top };
+            hovered = null;
+            draw();
+
+            return;
+        }
+
+        const element = closestSelectable(event.target as Node | null);
+
+        if (element !== hovered) {
+            hovered = element;
+            draw();
+        }
+    }
+
+    // Everything the page would do with a click while editing is stopped here, before any of its own listeners.
+    function stop(event: Event) {
+        if (!isEditing()) {
+            return false;
+        }
+
+        event.stopImmediatePropagation();
+
+        return true;
+    }
+
+    win.addEventListener('mousemove', handleMove, true);
+
+    win.addEventListener('mousedown', (event) => {
+        if (!stop(event)) {
+            return;
+        }
+
+        // No text selection and no focus change in the page.
+        event.preventDefault();
+
+        if (event.button === 0) {
+            drag = { x: event.clientX, y: event.clientY, moved: false, rect: null };
+        }
+    }, true);
+
+    win.addEventListener('mouseup', (event) => {
+        if (stop(event) && drag) {
+            if (drag.moved) {
+                finishDrag();
+            } else {
+                drag = null;
+            }
+        }
+    }, true);
+
+    win.addEventListener('click', (event) => {
+        if (!stop(event)) {
+            return;
+        }
+
+        event.preventDefault();
+
+        if (isClickSwallowed) {
+            isClickSwallowed = false;
+
+            return;
+        }
+
+        const element = closestSelectable(event.target as Node | null);
+
+        if (element) {
+            toggle(element);
+        } else {
+            selected = new Set();
+        }
+
+        hovered = null;
+        draw();
+    }, true);
+
+    // Not `preventDefault()` on pointer events: it would suppress the mouse events the selection works with.
+    for (const type of ['dblclick', 'auxclick', 'pointerdown', 'pointerup']) {
+        win.addEventListener(type, (event) => {
+            if (stop(event) && type !== 'pointerdown' && type !== 'pointerup') {
+                event.preventDefault();
+            }
+        }, true);
+    }
+
+    win.addEventListener('keydown', (event) => {
+        const target = event.target as Element | null;
+
+        if (!isEditing() || event.metaKey || event.ctrlKey || event.altKey
+            || (target && target.nodeType === 1 && target.closest('input, textarea, select, [contenteditable="true"]'))) {
+            return;
+        }
+
+        if (event.key === 'a' || event.key === 'A') {
+            run('all');
+        } else if (event.key === 'Escape' && selected.size > 0) {
+            run('clear');
+        } else if (event.key === 'Escape' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            win.parent.postMessage({ type: KEY, key: event.key }, '*');
+        } else {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        draw();
+    }, true);
+
+    win.addEventListener('message', (event) => {
+        const data: unknown = event.data;
+
+        if (event.source !== win.parent || typeof data !== 'object' || data === null || !('type' in data)) {
+            return;
+        }
+
+        if (data.type === EDITING && 'settings' in data) {
+            settings = data.settings as FrameEditingSettings;
+
+            if (!isEditing()) {
+                selected = new Set();
+                hovered = null;
+                drag = null;
+            }
+
+            draw();
+        } else if (data.type === COMMAND && 'command' in data && isEditing()) {
+            run(data.command, 'id' in data ? data.id : undefined, 'area' in data ? data.area : undefined);
+            draw();
+        }
+    });
+
+    // A change of the page (its scripts, a class, a text) outdates the tree and moves the outlines. The overlay is in a
+    // closed shadow root, which the observer does not see, so drawing it does not count; putting its host in once does.
+    new win.MutationObserver(() => {
+        isTreeOutdated = true;
+        alikeOf = null;
+
+        if (isEditing()) {
+            scheduleDraw();
+        }
+    }).observe(doc, { childList: true, subtree: true, characterData: true, attributes: true });
+
+    win.addEventListener('scroll', scheduleDraw, true);
+    win.addEventListener('resize', scheduleDraw);
+    win.addEventListener('DOMContentLoaded', scheduleDraw);
+    win.addEventListener('load', scheduleDraw);
+    draw();
+}

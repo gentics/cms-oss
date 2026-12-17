@@ -1,11 +1,12 @@
 import { QueryClient } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
 import i18n from '@/i18n';
+import { useEditingStore } from '@/store/useEditingStore';
 
 import { TemplateCanvas } from './TemplateCanvas';
 
@@ -60,7 +61,34 @@ async function expectShownPage(body: string) {
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ html: `<html><head></head><body>${body}</body></html>` }), '*');
 }
 
+/**
+ * The open template's frame with its page, as `TemplateFrame`'s script has it: `sent` lists what the canvas posts to it
+ * from then on, `report` posts to the canvas as the frame's script does.
+ */
+async function answeredFrame() {
+    const frameWindow = (await frame()).contentWindow!;
+    const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {});
+    const report = (data: unknown) => act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data, source: frameWindow }));
+    });
+
+    report({ type: 'gx-frame-ready' });
+
+    return {
+        report,
+        sent: () => postMessage.mock.calls.map(([message]) => message as { type: string } & Record<string, unknown>),
+        commands: () => postMessage.mock.calls.map(([message]) => message as Record<string, unknown>).filter((message) => message.type === 'gx-frame-command').map((message) => message.command),
+    };
+}
+
+const viewport = { width: 1000, height: 700 };
+
 describe('TemplateCanvas', () => {
+    // jsdom has no pointer capture, which a press on the stage starts while editing (the drag frame).
+    beforeEach(() => {
+        HTMLElement.prototype.setPointerCapture = vi.fn();
+    });
+
     afterEach(async () => {
         vi.unstubAllGlobals();
         await i18n.changeLanguage('en');
@@ -306,6 +334,251 @@ describe('TemplateCanvas', () => {
 
         await expectShownPage('<h1>Startseite</h1>');
         expect(screen.getByRole('button', { name: 'Alle Templates' })).toBeInTheDocument();
+    });
+
+    it('starts a template in editing mode; the pencil beside the widths turns it off and on, also for the next template', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        const pencil = screen.getByRole('button', { name: 'Edit' });
+        let page = await answeredFrame();
+
+        expect(pencil).toHaveAttribute('aria-pressed', 'true');
+        expect(pencil).toHaveAttribute('title', 'Stop editing');
+        expect(page.sent()[0]).toMatchObject({ type: 'gx-frame-document', editing: { isEditing: true } });
+
+        await user.click(pencil);
+        expect(pencil).toHaveAttribute('aria-pressed', 'false');
+        expect(pencil).toHaveAttribute('title', 'Edit');
+        expect(page.sent().at(-1)).toMatchObject({ type: 'gx-frame-editing', settings: { isEditing: false } });
+
+        await user.click(screen.getByRole('button', { name: 'Next template (→)' }));
+        page = await answeredFrame();
+        expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'false');
+        expect(page.sent()[0]).toMatchObject({ type: 'gx-frame-document', editing: { isEditing: false } });
+
+        await user.click(screen.getByRole('button', { name: 'Edit' }));
+        expect(page.sent().at(-1)).toMatchObject({ type: 'gx-frame-editing', settings: { isEditing: true } });
+    });
+
+    it('shows a bar over the selection the frame reports, with "Select parent" when there is one, and sends its commands', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        const page = await answeredFrame();
+
+        page.report({ type: 'gx-frame-selection', count: 0, canSelectParent: false, rect: null, viewport, ids: [] });
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+
+        // Room above the selection, in the left half: above it, at its left edge.
+        page.report({ type: 'gx-frame-selection', count: 2, canSelectParent: true, rect: { top: 200, left: 40, width: 300, height: 80 }, viewport, ids: [1, 2] });
+
+        const bar = screen.getByRole('toolbar', { name: '2 selected' });
+
+        expect(bar).toHaveStyle({ top: '148px', left: '40px' });
+
+        await user.click(within(bar).getByRole('button', { name: 'Select parent' }));
+        await user.click(within(bar).getByRole('button', { name: 'Clear selection' }));
+        expect(page.commands()).toEqual(['parent', 'clear']);
+
+        // No room above, in the right half: below it, at its right edge; no parent to select.
+        page.report({ type: 'gx-frame-selection', count: 1, canSelectParent: false, rect: { top: 10, left: 700, width: 200, height: 40 }, viewport, ids: [1] });
+        expect(screen.getByRole('toolbar', { name: '1 selected' })).toHaveStyle({ top: '58px', right: '100px' });
+        expect(screen.queryByRole('button', { name: 'Select parent' })).not.toBeInTheDocument();
+    });
+
+    it('clears the selection with Esc before it goes to the overview, with a click beside the page, and selects all with A', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        const { container } = await renderCanvas();
+
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        const page = await answeredFrame();
+
+        await user.keyboard('a');
+        page.report({ type: 'gx-frame-selection', count: 4, canSelectParent: false, rect: { top: 100, left: 0, width: 800, height: 400 }, viewport, ids: [1, 2, 3, 4] });
+
+        await user.keyboard('{Escape}');
+        expect(screen.getByText('1/3')).toBeInTheDocument();
+
+        page.report({ type: 'gx-frame-selection', count: 4, canSelectParent: false, rect: { top: 100, left: 0, width: 800, height: 400 }, viewport, ids: [1, 2, 3, 4] });
+        await user.click(container.querySelector('[data-view="template"]')!);
+        expect(page.commands()).toEqual(['all', 'clear', 'clear']);
+
+        page.report({ type: 'gx-frame-selection', count: 0, canSelectParent: false, rect: null, viewport, ids: [] });
+        await user.keyboard('{Escape}');
+        expect(screen.queryByText('1/3')).not.toBeInTheDocument();
+    });
+
+    it('steps and goes back to the overview with the keys the page passes on while it has the focus', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        let page = await answeredFrame();
+
+        page.report({ type: 'gx-frame-key', key: 'ArrowLeft' });
+        expect(screen.getByText('3/3')).toBeInTheDocument();
+
+        page = await answeredFrame();
+        page.report({ type: 'gx-frame-key', key: 'Escape' });
+        expect(screen.queryByText('3/3')).not.toBeInTheDocument();
+    });
+
+    it('drops the selection and its bar when editing is turned off, and selects nothing with A then', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        await renderCanvas();
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        const page = await answeredFrame();
+
+        page.report({ type: 'gx-frame-selection', count: 1, canSelectParent: true, rect: { top: 100, left: 40, width: 100, height: 40 }, viewport, ids: [1] });
+        expect(screen.getByRole('toolbar', { name: '1 selected' })).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Edit' }));
+        expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+
+        await user.keyboard('a');
+        expect(page.commands()).toEqual([]);
+    });
+
+    it('shares the open template, its elements, the hovered one and the commands with the panel, and starts over when it goes', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        const { unmount } = await renderCanvas();
+
+        expect(useEditingStore.getState().templateKey).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+        expect(useEditingStore.getState().templateKey).toBe('home');
+
+        const page = await answeredFrame();
+        const elements = [{ id: 1, parentId: null, tag: 'h1', kind: 'heading', text: 'Startseite', hasBackground: false }];
+
+        page.report({ type: 'gx-frame-tree', elements });
+        page.report({ type: 'gx-frame-hover', id: 1 });
+        expect(useEditingStore.getState()).toMatchObject({ elements, hoveredId: 1 });
+
+        act(() => useEditingStore.getState().send({ name: 'toggle', id: 1 }));
+        expect(page.sent().at(-1)).toEqual({ type: 'gx-frame-command', command: 'toggle', id: 1 });
+
+        await user.click(screen.getByRole('tab', { name: 'news' }));
+        expect(useEditingStore.getState()).toMatchObject({ templateKey: 'news', elements: [], hoveredId: null });
+
+        await user.click(screen.getByRole('button', { name: 'Edit' }));
+        expect(useEditingStore.getState().isEditing).toBe(false);
+
+        unmount();
+        expect(useEditingStore.getState()).toMatchObject({ isEditing: true, templateKey: null, command: null });
+    });
+
+    it('adds what a drag frame begun beside the page covers of it, without clearing the selection on its click', async () => {
+        const user = userEvent.setup();
+
+        stubCms();
+        const { container } = await renderCanvas();
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+
+        const page = await answeredFrame();
+        const stage = container.querySelector<HTMLElement>('[data-view]')!;
+        const areas = () => page.sent().filter((message) => message.command === 'area').map((message) => message.area);
+
+        // The stage at the window's top left, 1000 × 800; the page's frame 800 × 700 in it, at (100, 60).
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return this.tagName === 'IFRAME' ? DOMRect.fromRect({ x: 100, y: 60, width: 800, height: 700 })
+                : this === stage ? DOMRect.fromRect({ x: 0, y: 0, width: 1000, height: 800 }) : DOMRect.fromRect();
+        });
+        page.report({ type: 'gx-frame-selection', count: 1, canSelectParent: false, rect: { top: 10, left: 10, width: 100, height: 40 }, viewport, ids: [1] });
+
+        const drag = (from: [number, number], to: [number, number], init: PointerEventInit = {}, target: Element = stage) => {
+            fireEvent.pointerDown(target, { pointerId: 1, button: 0, pointerType: 'mouse', clientX: from[0], clientY: from[1], ...init });
+            fireEvent.pointerMove(stage, { pointerId: 1, clientX: to[0], clientY: to[1] });
+        };
+        const marquee = () => container.querySelector<HTMLElement>('[class*="marquee"]');
+
+        // From beside the page, left of it, to the middle of the page: from the page's left edge.
+        drag([50, 100], [500, 450]);
+        expect(marquee()).toHaveStyle({ left: '50px', top: '100px', width: '450px', height: '350px' });
+        fireEvent.pointerUp(stage, { pointerId: 1, clientX: 500, clientY: 450 });
+        fireEvent.click(stage);
+        expect(marquee()).toBeNull();
+        expect(areas()).toEqual([{ left: 0, top: expect.closeTo(40 / 700), width: 0.5, height: expect.closeTo(350 / 700) }]);
+        expect(page.commands()).toEqual(['area']);
+
+        // Less than 5 px, beside the page only, from a button, by touch: no area.
+        drag([50, 100], [53, 103]);
+        fireEvent.pointerUp(stage, { pointerId: 1 });
+        drag([10, 10], [90, 50]);
+        fireEvent.pointerUp(stage, { pointerId: 1 });
+        drag([50, 100], [500, 450], {}, screen.getByRole('button', { name: 'Desktop' }));
+        fireEvent.pointerUp(stage, { pointerId: 1 });
+        drag([50, 100], [500, 450], { pointerType: 'touch' });
+        fireEvent.pointerUp(stage, { pointerId: 1 });
+        expect(areas()).toHaveLength(1);
+
+        // Not with editing off.
+        await user.click(screen.getByRole('button', { name: 'Edit' }));
+        drag([50, 100], [500, 450]);
+        expect(marquee()).toBeNull();
+        fireEvent.pointerUp(stage, { pointerId: 1 });
+        expect(areas()).toHaveLength(1);
+    });
+
+    it('keeps the selection bar\'s size on a phone, where a desktop page is zoomed, and places it in the screen\'s pixels', async () => {
+        const user = userEvent.setup();
+        const callbacks: ((entries: ResizeObserverEntry[]) => void)[] = [];
+
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+                callbacks.push(callback);
+            }
+
+            observe() {}
+
+            disconnect() {}
+        });
+        stubCms();
+        const { container } = await renderCanvas();
+        const stage = container.querySelector<HTMLElement>('[data-view]')!;
+
+        // A stage 374 px wide inside: the desktop page at 374 / 1100.
+        Object.defineProperty(stage, 'clientWidth', { value: 390 });
+        stage.style.padding = '8px';
+        act(() => callbacks.forEach((callback) => callback([])));
+        await user.click(screen.getByRole('button', { name: 'Desktop' }));
+
+        const zoom = 374 / 1100;
+        const page = await answeredFrame();
+
+        // In the page 200 px from its top, 40 px from its left: 68 and 13.6 px on the screen; the bar 8 + 44 px above.
+        page.report({ type: 'gx-frame-selection', count: 1, canSelectParent: false, rect: { top: 200, left: 40, width: 300, height: 80 }, viewport: { width: 1100, height: 800 }, ids: [1] });
+
+        const bar = screen.getByRole('toolbar', { name: '1 selected' });
+
+        expect(bar.style.top).toBe(`${200 * zoom - 8 - 44}px`);
+        expect(bar.style.left).toBe(`${40 * zoom}px`);
+        expect(bar.style.getPropertyValue('zoom')).toBe(String(1 / zoom));
+
+        // Mobile is not zoomed: the bar as on a desktop.
+        await user.click(screen.getByRole('button', { name: 'Mobile' }));
+        page.report({ type: 'gx-frame-selection', count: 1, canSelectParent: false, rect: { top: 200, left: 40, width: 300, height: 80 }, viewport: { width: 374, height: 700 }, ids: [1] });
+        expect(screen.getByRole('toolbar', { name: '1 selected' }).style.top).toBe(`${200 - 8 - 44}px`);
+        expect(screen.getByRole('toolbar', { name: '1 selected' }).style.getPropertyValue('zoom')).toBe('');
     });
 
     it('says when the revision has no templates, without tabs or widths', async () => {

@@ -6,7 +6,9 @@ import { Splitter } from '@shared/components/Splitter/Splitter';
 import { Button } from '@shared/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
 
+import { LayerTree } from '@/components/LayerTree/LayerTree';
 import { useIsPhone } from '@/hooks/useIsPhone';
+import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './SetPanel.module.css';
 
@@ -35,12 +37,15 @@ function clamp(value: number, min: number, max: number) {
  * in (`SetPage`'s body). Until it is resized its width is the CSS's. On a phone (≤ 640 px) it takes the canvas's place
  * at full width when `SetPage` shows it, as the Workspace's left column: no splitter, and no collapsing; the button
  * at its far left hides it (`onHide`).
+ *
+ * While a template is open in editing mode, the Tag types tab shows its layers (`LayerTree`, `useEditingStore`).
  */
 export function SetPanel({ onHide }: { onHide?: () => void }) {
     const { t } = useTranslation();
     const isPhone = useIsPhone();
     const ref = useRef<HTMLElement>(null);
     const [tab, setTab] = useState<PanelTab>('tagTypes');
+    const layersKey = useEditingStore((state) => (state.isEditing ? state.templateKey : null));
     const [isOpen, setIsOpen] = useState(true);
     // On a phone it does not collapse, also when it was collapsed in a wider window.
     const isShownOpen = isOpen || isPhone;
@@ -182,7 +187,9 @@ export function SetPanel({ onHide }: { onHide?: () => void }) {
 
                         {isShownOpen && (
                             <section className={styles.body} aria-label={t(`studio.panel.tabs.${tab}`)}>
-                                <p className={styles.empty}>{t(`studio.panel.empty.${tab}`)}</p>
+                                {tab === 'tagTypes' && layersKey !== null
+                                    ? <LayerTree key={layersKey} />
+                                    : <p className={styles.empty}>{t(`studio.panel.empty.${tab}`)}</p>}
                             </section>
                         )}
                     </>

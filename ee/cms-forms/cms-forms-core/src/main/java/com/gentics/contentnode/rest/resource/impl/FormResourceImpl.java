@@ -85,6 +85,7 @@ import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationListResp
 import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationModel;
 import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationResponse;
 import com.gentics.contentnode.rest.model.perm.PermType;
+import com.gentics.contentnode.rest.model.request.IdSetRequest;
 import com.gentics.contentnode.rest.model.request.WastebinSearch;
 import com.gentics.contentnode.rest.model.response.GenericResponse;
 import com.gentics.contentnode.rest.model.response.ItemVersionListResponse;
@@ -761,6 +762,36 @@ public class FormResourceImpl extends AbstractContentNodeResource implements For
 			trx.success();
 
 			return new GenericResponse(null, ResponseInfo.ok("Successfully removed form from wastebin"));
+		}
+	}
+
+	@Override
+	@POST
+	@Path("wastebin/delete")
+	public GenericResponse removeMultipleFromWastebin(IdSetRequest request, @QueryParam("nodeId") String nodeId) throws NodeException {
+		try (Trx trx = ContentNodeHelper.trx(); AnyChannelTrx aCTrx = new AnyChannelTrx(); WastebinFilter filter = Wastebin.INCLUDE.set()) {
+			checkBodyWithFunction(request,
+					ids -> ObjectTransformer.isEmpty(ids.getValue()) ? I18NHelper.get("rest.general.insufficientdata") : null,
+					r -> Pair.of("ids", r.getIds()));
+
+			// check all forms, before removing the first one
+			List<Form> forms = new ArrayList<>();
+			for (String formId : request.getIds()) {
+				Form form = loadForm(formId, nodeId, ObjectPermission.wastebin);
+				require(Feature.FORMS, form.getFolder().getOwningNode());
+
+				if (!form.isDeleted()) {
+					throw new EntityNotFoundException(I18NHelper.get("form.notfound", formId));
+				}
+				forms.add(form);
+			}
+
+			for (Form form : forms) {
+				trx.getTransaction().getObject(form, true).delete(true);
+			}
+			trx.success();
+
+			return new GenericResponse(null, ResponseInfo.ok("Successfully removed forms from wastebin"));
 		}
 	}
 

@@ -10,6 +10,7 @@ import com.gentics.contentnode.rest.model.formtype.FormGenTranslationsForLanguag
 import com.gentics.contentnode.rest.model.formtype.FormGenTranslationsResponse;
 import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationListResponse;
 import com.gentics.contentnode.rest.model.formtype.FormTypeConfigurationResponse;
+import com.gentics.contentnode.rest.model.request.IdSetRequest;
 import com.gentics.contentnode.rest.model.response.GenericResponse;
 import com.gentics.contentnode.rest.model.response.ItemVersionListResponse;
 import com.gentics.contentnode.rest.model.response.LanguageList;
@@ -264,6 +265,20 @@ public interface FormResource {
 	@DELETE
 	@Path("wastebin/{id}")
 	GenericResponse removeFromWastebin(@PathParam("id") String formId, @QueryParam("nodeId") String nodeId) throws Exception;
+
+	/**
+	 * Remove multiple forms from the wastebin. If one of the forms cannot be removed, none of them is removed.
+	 * @param request request containing the form IDs
+	 * @param nodeId optional node ID to identify external forms
+	 * @return response
+	 * @HTTP 200 Forms were removed from the wastebin
+	 * @HTTP 400 No form IDs were provided
+	 * @HTTP 404 At least one of the forms did not exist in the wastebin
+	 * @throws Exception
+	 */
+	@POST
+	@Path("wastebin/delete")
+	GenericResponse removeMultipleFromWastebin(IdSetRequest request, @QueryParam("nodeId") String nodeId) throws Exception;
 
 	/**
 	 * Restore a form from the wastebin

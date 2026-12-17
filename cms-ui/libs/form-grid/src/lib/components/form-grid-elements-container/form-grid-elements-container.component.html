@@ -1,4 +1,4 @@
-@if (true) {
+@if (mode() !== FormGridEditMode.NONE) {
     <div
         class="resize-grid-overlay resize-grid-overlay--container"
         aria-hidden="true"
@@ -32,6 +32,7 @@
     [class.editor-drop-container--root]="id() === rootId()"
     [group]="sortableGroup"
     [sort]="mode() !== FormGridEditMode.NONE"
+    [disabled]="mode() === FormGridEditMode.NONE"
     [fallbackOnBody]="true"
     [invertSwap]="false"
     [swapThreshold]="0.7"
@@ -62,12 +63,14 @@
             [attr.data-is-control]="displayItem.isControl"
             [attr.data-is-block]="displayItem.isBlock"
         >
-            <div
-                class="grid-resize-handle"
-                [attr.aria-label]="'form_grid.resize_element_width' | gtxI18n"
-                [attr.title]="'form_grid.resize_element_width' | gtxI18n"
-                (pointerdown)="onResizeStart($event, element)"
-            ></div>
+            @if (mode() !== FormGridEditMode.NONE) {
+                <div
+                    class="grid-resize-handle"
+                    [attr.aria-label]="'form_grid.resize_element_width' | gtxI18n"
+                    [attr.title]="'form_grid.resize_element_width' | gtxI18n"
+                    (pointerdown)="onResizeStart($event, element)"
+                ></div>
+            }
 
             @if (displayItem.isUnknown) {
                 <gtx-contents-list-item
@@ -86,7 +89,7 @@
                                 [validation]="validation"
                             />
 
-                            @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
+                            @if (mode() === FormGridEditMode.FULL || (mode() !== FormGridEditMode.NONE && !displayItem.isControl)) {
                                 <gtx-button
                                     type="alert"
                                     class="delete-button"
@@ -129,7 +132,7 @@
                                 [validation]="validation"
                             />
 
-                            @if (!displayItem.isControl || (mode() === FormGridEditMode.FULL)) {
+                            @if (mode() === FormGridEditMode.FULL || (mode() !== FormGridEditMode.NONE && !displayItem.isControl)) {
                                 <gtx-button
                                     type="alert"
                                     class="delete-button"

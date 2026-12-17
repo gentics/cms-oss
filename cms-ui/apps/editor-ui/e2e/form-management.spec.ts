@@ -16,6 +16,7 @@ import {
     EntityImporter,
     findNotification,
     FOLDER_A,
+    FORM_FOUR,
     FORM_ONE,
     FORM_TWO,
     FormImportData,
@@ -386,6 +387,103 @@ test.describe('Form Management', () => {
 
             expect(data['successUrl']).toEqual({ [LANGUAGE_EN]: SUCCESS_URL });
             expect(data['successUrlI18n']).toBeUndefined();
+        });
+    });
+
+    test('should store the form width in the ui-schema when creating a form', async ({ page }) => {
+        const DEFAULT_WIDTH = 8;
+        const CUSTOM_WIDTH = 5;
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.CREATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        const list = findList(page, ITEM_TYPE_FORM);
+        await list.locator('.header-controls [data-action="create-new-item"] button').click();
+
+        const modal = page.locator('create-form-modal');
+        const form = modal.locator('gtx-form-properties');
+        const widthInput = form.locator('[formcontrolname="formwidth"] input');
+
+        await expect(widthInput).toHaveValue(`${DEFAULT_WIDTH}`);
+
+        await form.locator('[formcontrolname="name"] input').fill(NEW_FORM_NAME);
+        await pickSelectValue(form.locator('[formcontrolname="formType"]'), FORM_TYPE_GENERIC);
+        await pickSelectValue(form.locator('[formcontrolname="languages"]'), [LANGUAGE_DE]);
+        await widthInput.fill(`${CUSTOM_WIDTH}`);
+
+        const createReq = page.waitForResponse(matchRequest('POST', '/rest/form'));
+        await clickModalAction(modal, 'confirm');
+        const formId = (await (await createReq).json()).item.id;
+
+        const { data } = (await IMPORTER.client.form.get(formId).send()).item;
+        expect(data['ui-schema'].formwidth).toEqual(CUSTOM_WIDTH);
+        expect(data['ui-schema'].pages).toHaveLength(1);
+        expect(data).not.toHaveProperty('formWidth');
+    });
+
+    test('should change the form width without losing the form content', async ({ page }) => {
+        // Needs to be a form which already has content in the ui-schema
+        await IMPORTER.importData([FORM_FOUR]);
+        const EDITING_FORM = IMPORTER.get(FORM_FOUR);
+        const DEFAULT_WIDTH = 8;
+        const CUSTOM_WIDTH = 5;
+
+        const { data: originalData } = (await IMPORTER.client.form.get(EDITING_FORM.id).send()).item;
+        // Make sure that there's actually content which could get lost
+        expect(originalData['ui-schema'].pages.length).toBeGreaterThan(0);
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        const list = findList(page, ITEM_TYPE_FORM);
+        const item = findItem(list, EDITING_FORM.id);
+        const widthInput = page.locator('gtx-form-properties [formcontrolname="formwidth"] input');
+
+        await test.step('Change and save the width', async () => {
+            await itemAction(item, 'properties');
+            await expect(widthInput).toHaveValue(`${DEFAULT_WIDTH}`);
+            await widthInput.fill(`${CUSTOM_WIDTH}`);
+
+            const saveReq = page.waitForResponse(matchRequest('PUT', `/rest/form/${EDITING_FORM.id}`));
+            await editorAction(page, 'save');
+            expect((await saveReq).ok()).toBe(true);
+        });
+
+        await test.step('Validate stored form data', async () => {
+            const { data } = (await IMPORTER.client.form.get(EDITING_FORM.id).send()).item;
+
+            expect(data['ui-schema']).toEqual({
+                ...originalData['ui-schema'],
+                formwidth: CUSTOM_WIDTH,
+            });
+            expect(data.schema).toEqual(originalData.schema);
+            expect(data).not.toHaveProperty('formWidth');
+        });
+
+        await test.step('Validate loading of the saved width', async () => {
+            await editorAction(page, 'close');
+            await itemAction(item, 'properties');
+            await expect(widthInput).toHaveValue(`${CUSTOM_WIDTH}`);
         });
     });
 
@@ -905,6 +1003,120 @@ test.describe('Form Management', () => {
 
             await expect(page.locator(MOVE_WARNING_MODAL)).not.toBeAttached();
             expect(await getFormFolderId(FORM.id)).toEqual(TARGET_FOLDER.id);
+        });
+    });
+
+    test.describe('Time Management', () => {
+        const ONE_DAY = 24 * 3_600;
+
+        let publishAt: number;
+        let offlineAt: number;
+
+        test.beforeEach(async ({ page }) => {
+            const EDITING_FORM = IMPORTER.get(FORM_ONE);
+            const now = Math.trunc(Date.now() / 1_000);
+            publishAt = now + ONE_DAY;
+            offlineAt = now + (2 * ONE_DAY);
+
+            await test.step('Publish form and schedule publish and offline', async () => {
+                await IMPORTER.setupClient();
+                await IMPORTER.client.form.publish(EDITING_FORM.id).send();
+                await IMPORTER.client.form.unpublish(EDITING_FORM.id, { at: offlineAt }).send();
+                await IMPORTER.client.form.publish(EDITING_FORM.id, { at: publishAt }).send();
+
+                const { item } = await IMPORTER.client.form.get(EDITING_FORM.id).send();
+                expect(item.online).toEqual(true);
+                expect(item.timeManagement.at).toEqual(publishAt);
+                expect(item.timeManagement.offlineAt).toEqual(offlineAt);
+            });
+
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                        { type: GcmsPermission.PUBLISH_FORM, value: true },
+                    ],
+                },
+            ]);
+        });
+
+        /**
+         * Opens the time-management modal of the form, clears the given schedule, confirms
+         * and returns the paths of all DELETE requests sent for the form.
+         */
+        async function clearSchedule(page: Page, control: 'current_publishAt' | 'current_offlineAt', expectedPath: string): Promise<string[]> {
+            const EDITING_FORM = IMPORTER.get(FORM_ONE);
+            const formPath = `/rest/form/${EDITING_FORM.id}/`;
+            const deletePaths: string[] = [];
+            page.on('request', (req) => {
+                const path = new URL(req.url()).pathname;
+                if (req.method() === 'DELETE' && path.startsWith(formPath)) {
+                    deletePaths.push(path);
+                }
+            });
+
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await expectItemPublished(item);
+
+            await itemAction(item, 'time-management');
+            const modal = page.locator('gtx-time-management-modal');
+            await modal.locator(`[data-control="${control}"] .clear-button button`).click();
+
+            const clearReq = page.waitForResponse(matchRequest('DELETE', expectedPath));
+            await clickModalAction(modal, 'confirm');
+            await clearReq;
+            await expect(modal).toBeHidden();
+
+            // The form has to stay online in the list
+            await expectItemPublished(item);
+
+            return deletePaths;
+        }
+
+        test('should be able to remove the planned publish date', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20517',
+            }],
+        }, async ({ page }) => {
+            const EDITING_FORM = IMPORTER.get(FORM_ONE);
+            const expectedPath = `/rest/form/${EDITING_FORM.id}/publish/at`;
+
+            const deletePaths = await clearSchedule(page, 'current_publishAt', expectedPath);
+            expect(deletePaths).toContain(expectedPath);
+            // Must not take the form offline (SUP-20517)
+            expect(deletePaths).not.toContain(`/rest/form/${EDITING_FORM.id}/online`);
+
+            const { item } = await IMPORTER.client.form.get(EDITING_FORM.id).send();
+            expect(item.online).toEqual(true);
+            expect(item.timeManagement.at).toEqual(0);
+            expect(item.timeManagement.offlineAt).toEqual(offlineAt);
+        });
+
+        test('should be able to remove the planned offline date', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20517',
+            }],
+        }, async ({ page }) => {
+            const EDITING_FORM = IMPORTER.get(FORM_ONE);
+            const expectedPath = `/rest/form/${EDITING_FORM.id}/offline/at`;
+
+            const deletePaths = await clearSchedule(page, 'current_offlineAt', expectedPath);
+            expect(deletePaths).toContain(expectedPath);
+            // Must not take the form offline (SUP-20517)
+            expect(deletePaths).not.toContain(`/rest/form/${EDITING_FORM.id}/online`);
+
+            const { item } = await IMPORTER.client.form.get(EDITING_FORM.id).send();
+            expect(item.online).toEqual(true);
+            expect(item.timeManagement.at).toEqual(publishAt);
+            expect(item.timeManagement.offlineAt).toEqual(0);
         });
     });
 });

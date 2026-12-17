@@ -27,6 +27,7 @@ import {
     matchRequest,
     navigateToApp,
     NODE_MINIMAL,
+    openContext,
     pickSelectValue,
     TestSize,
     UserImportData,
@@ -37,6 +38,7 @@ import {
     editorAction,
     fgAddBlock,
     fgAddControl,
+    fgDragElementEdge,
     fgFindDropContainer,
     fgFindEditSidebar,
     fgFindElement,
@@ -47,6 +49,7 @@ import {
     findAlohaComponent,
     findItem,
     findList,
+    getEditorToolbarContext,
     itemAction,
     selectNode,
     selectTextIn,
@@ -1128,6 +1131,181 @@ test.describe('Form Editing', () => {
 
             const props = req.data.schema?.properties || {};
             expect(Object.keys(props).sort()).toEqual(['inputA', 'inputB']);
+        });
+    });
+
+    test.describe('Preview Mode', () => {
+        const ANNOTATION = {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20544',
+            }],
+        };
+
+        async function openFormPreview(page: Page, form: FormImportData): Promise<Locator> {
+            await IMPORTER.importData([form]);
+
+            // With update permissions, so that the preview mode is the only reason for changes to be blocked
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Preview', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, IMPORTER.get(form).id);
+                await item.locator('.item-name a').click();
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+            await expect(grid.locator('.editor-shell')).toContainClass('mode-none');
+            await expect(fgFindDropContainer(grid).locator('> .form-item').first()).toBeVisible();
+            return grid;
+        }
+
+        async function switchToEdit(page: Page, grid: Locator): Promise<void> {
+            await editorAction(page, 'edit');
+            await expect(grid.locator('.editor-shell')).toContainClass('mode-full');
+        }
+
+        async function switchToPreview(page: Page, grid: Locator): Promise<void> {
+            const context = await openContext(getEditorToolbarContext(page));
+            await context.locator('[data-action="preview"]').click();
+            await expect(grid.locator('.editor-shell')).toContainClass('mode-none');
+        }
+
+        async function expectDragging(grid: Locator, source: Locator, canDrag: boolean): Promise<void> {
+            await fgHoldDrag(grid, source, async () => {
+                const moving = grid.locator('.editor-main .editor-drop-container.element-moving');
+                if (canDrag) {
+                    await expect(moving).not.toHaveCount(0);
+                } else {
+                    // Give the drag a chance to start, as it would otherwise always succeed immediately
+                    await grid.page().waitForTimeout(300);
+                    await expect(moving).toHaveCount(0);
+                }
+            });
+        }
+
+        /** Closing the editor with pending changes would open the confirm modal, and keep the editor open. */
+        async function expectCloseWithoutChanges(page: Page): Promise<void> {
+            await test.step('Should close without unsaved changes', async () => {
+                await editorAction(page, 'close');
+                await expect(page.locator('content-frame gtx-form-grid')).toHaveCount(0);
+                await expect(page.locator('confirm-navigation-modal')).toHaveCount(0);
+            });
+        }
+
+        test('should only allow resizing elements in edit mode', ANNOTATION, async ({ page }) => {
+            const grid = await openFormPreview(page, FORM_FOUR);
+            const element = fgFindElement(grid, 'inputC');
+            const handles = grid.locator('.grid-resize-handle');
+            const overlays = grid.locator('.resize-grid-overlay');
+
+            await test.step('Should not be resizable in preview', async () => {
+                await expect(element).toContainClass('small-6');
+                await expect(handles).toHaveCount(0);
+                await expect(overlays).toHaveCount(0);
+
+                await fgDragElementEdge(grid, element, -3);
+                await expect(element).toContainClass('small-6');
+            });
+
+            await test.step('Should be resizable after switching to edit', async () => {
+                await switchToEdit(page, grid);
+                await expect(handles).toHaveCount(4);
+                await expect(overlays).toHaveCount(1);
+
+                await fgDragElementEdge(grid, element, -3);
+                await expect(element).toContainClass('small-3');
+            });
+        });
+
+        test('should only allow dragging elements in edit mode', ANNOTATION, async ({ page }) => {
+            const grid = await openFormPreview(page, FORM_THREE);
+            const rootElement = fgFindElement(grid, 'input1');
+            const nestedElement = fgFindElement(grid, 'input1', 'group1');
+
+            await test.step('Should not start dragging in preview', async () => {
+                await expectDragging(grid, rootElement, false);
+                await expectDragging(grid, nestedElement, false);
+            });
+
+            await test.step('Should start dragging after switching to edit', async () => {
+                await switchToEdit(page, grid);
+                await expectDragging(grid, rootElement, true);
+                await expectDragging(grid, nestedElement, true);
+            });
+
+            await test.step('Should not start dragging after switching back to preview', async () => {
+                await switchToPreview(page, grid);
+                await expectDragging(grid, rootElement, false);
+                await expectDragging(grid, nestedElement, false);
+            });
+
+            await expectCloseWithoutChanges(page);
+        });
+
+        test('should only display the delete and visibility buttons in edit mode', ANNOTATION, async ({ page }) => {
+            const grid = await openFormPreview(page, FORM_THREE);
+            const buttons = grid.locator('.editor-main').locator('.delete-button, .visibility-button');
+            const control = fgFindElement(grid, 'input1');
+            // Blocks have their own handling, as they can also be edited in the restricted mode
+            const block = fgFindElement(grid, 'group1', 'agg1');
+
+            await test.step('Should not display the buttons in preview', async () => {
+                await expect(control).toBeVisible();
+                await expect(block).toBeVisible();
+                await expect(buttons).toHaveCount(0);
+            });
+
+            await test.step('Should display the buttons after switching to edit', async () => {
+                await switchToEdit(page, grid);
+                for (const element of [control, block]) {
+                    const actions = element.locator('> .element-container .actions-container');
+                    await expect(actions.locator('.delete-button')).toBeVisible();
+                    await expect(actions.locator('.visibility-button')).toBeVisible();
+                }
+            });
+
+            await test.step('Should not display the buttons after switching back to preview', async () => {
+                await switchToPreview(page, grid);
+                await expect(block).toBeVisible();
+                await expect(buttons).toHaveCount(0);
+            });
+        });
+
+        test('should not allow editing element settings in preview', ANNOTATION, async ({ page }) => {
+            const grid = await openFormPreview(page, FORM_THREE);
+            const editSidebar = fgFindEditSidebar(grid);
+            const element = fgFindElement(grid, 'input1');
+
+            await test.step('Should display the settings as disabled', async () => {
+                await element.locator('.element-container .element-title').click();
+                await expect(element).toContainClass('is-selected');
+
+                const definitionTab = await fgSelectElementTab(editSidebar, 'definition');
+                await expect(definitionTab.locator('[data-control="mandatory"] input')).toBeDisabled();
+                await expect(definitionTab.locator('[data-control="updateOnChange"] input')).toBeDisabled();
+
+                await fgSelectElementTab(editSidebar, 'settings');
+
+                const translationTab = await fgSelectElementTab(editSidebar, 'translations');
+                for (const control of ['label', 'description', 'summary']) {
+                    await expect(translationTab.locator(`[data-control="${control}"] input`)).toBeDisabled();
+                }
+            });
+
+            // Merely viewing the settings may not change the form either
+            await expectCloseWithoutChanges(page);
         });
     });
 

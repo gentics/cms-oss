@@ -104,6 +104,6 @@ public class ImageURLPartType extends UrlPartType {
 		Transaction t = TransactionManager.getCurrentTransaction();
 
 		setTargetImage(t.getObject(ImageFile.class, property.getImageId(), -1, false));
-		setNode(t.getObject(Node.class, property.getNodeId()));
+		setNode(t.getObject(Node.class, property.getNodeId(), -1, false));
 	}
 }

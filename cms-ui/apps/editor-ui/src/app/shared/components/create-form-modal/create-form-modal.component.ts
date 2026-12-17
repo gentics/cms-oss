@@ -7,7 +7,7 @@ import { Subscription, combineLatest } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { v4 as uuidV4 } from 'uuid';
 import { ApplicationStateService, FolderActionsService } from '../../../state';
-import { FormPropertiesMode, FormPropertiesData } from '../form-properties/form-properties.component';
+import { DEFAULT_FORM_WIDTH, FormPropertiesMode, FormPropertiesData } from '../form-properties/form-properties.component';
 import { createDefaultFormPageName } from '../../../content-frame/models/content-frame';
 
 @Component({
@@ -94,7 +94,6 @@ export class CreateFormModalComponent
             data: {
                 ...this.control.value.data,
                 /* eslint-disable @stylistic/quote-props */
-                formWidth: 12,
                 schema: {
                     key: id,
                     version: '1.0',
@@ -104,6 +103,7 @@ export class CreateFormModalComponent
                 'ui-schema': {
                     key: id,
                     version: '1.0',
+                    formwidth: this.control.value.data?.['ui-schema']?.formwidth ?? DEFAULT_FORM_WIDTH,
                     pages: [{
                         pagename: createDefaultFormPageName(),
                         elements: [],

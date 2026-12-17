@@ -5,6 +5,7 @@ label {
 :host {
     display: flex;
     position: relative;
+    overflow: hidden;
 
     .placeholder:not(.unknown-values) {
         color: #d6d6d6;
@@ -30,6 +31,11 @@ label {
         height: 100%;
         align-items: center;
 
+        .view-value-item {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         icon {
             margin-left: auto;
             font-size: 1.4em;
@@ -39,14 +45,6 @@ label {
     &.ng-invalid.ng-touched gtx-form-element-container {
         border-color: var(--gtx-alert);
     }
-}
-
-.clear-button:hover::ng-deep .btn {
-    color: var(--gtx-alert) !important;
-}
-
-.select-all-button:hover::ng-deep .btn {
-    color: var(--gtx-success) !important;
 }
 
 .select-options {

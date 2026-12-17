@@ -20,7 +20,7 @@ ENV CONF_FILES="" \
     PACKAGES_PATH="packages" \
     CONTENT_PACKAGES_PATH="content-packages" \
     SCHEDULER_COMMANDS_PATH="scheduler-commands" \
-    JAVA_TOOL_OPTIONS="-Xmx1g"
+    ADD_JAVA_OPTS="-Xmx1g"
 
 EXPOSE 8080
 

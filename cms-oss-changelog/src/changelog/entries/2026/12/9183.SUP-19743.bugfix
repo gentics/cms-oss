@@ -1,0 +1,2 @@
+Loading of the portal version has been reworked to use the mesh token of the content-repository for authorization.
+Additionally, these versions are getting cached and the duration can be configured via @mesh.portal.versionCacheTime@.

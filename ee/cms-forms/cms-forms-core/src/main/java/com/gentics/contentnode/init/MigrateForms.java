@@ -5,6 +5,7 @@ import static com.gentics.contentnode.etc.FormDataUtils.FORM_GRID_OPTIONS;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.gentics.api.lib.etc.ObjectTransformer;
 import com.gentics.api.lib.exception.NodeException;
@@ -76,6 +78,11 @@ public class MigrateForms extends InitJob {
 	 * Name of the optional custom migration script file (read from the configuration)
 	 */
 	protected final static String CUSTOM_MIGRATION_SCRIPT_NAME = "form_migration.groovy";
+
+	/**
+	 * Type of the elements for selecting the admin mail address
+	 */
+	protected final static String ADMINMAIL_TYPE = "adminmail";
 
 	/**
 	 * Map from new property ids to old property names
@@ -170,6 +177,24 @@ public class MigrateForms extends InitJob {
 	}
 
 	/**
+	 * Create the select option of an "adminmail" element from the legacy data, where the label was stored as (untranslated) key
+	 * and the mail address was stored as translated value.
+	 * @param label option label
+	 * @param addresses translated mail addresses. The first non blank address is used
+	 * @param languages form languages. The label is set for all of them, because there is no language fallback for option labels
+	 * @return option having the mail address as value
+	 */
+	protected static ObjectNode createAdminMailOption(String label, JsonNode addresses, Collection<String> languages) {
+		ObjectNode option = JsonNodeFactory.instance.objectNode();
+		option.put("value", addresses.valueStream().filter(JsonNode::isTextual).map(JsonNode::asText)
+				.filter(StringUtils::isNotBlank).findFirst().orElse(""));
+		ObjectNode labels = option.putObject("label");
+		addresses.fieldNames().forEachRemaining(language -> labels.put(language, label));
+		languages.forEach(language -> labels.put(language, label));
+		return option;
+	}
+
+	/**
 	 * Object mapper to use
 	 */
 	private ObjectMapper mapper = new ObjectMapper();
@@ -251,6 +276,16 @@ public class MigrateForms extends InitJob {
 			break;
 		default:
 			break;
+		}
+	};
+
+	/**
+	 * Migrator for adminmail schema properties
+	 */
+	private BiConsumer<ObjectNode, ObjectNode> ADMINMAIL_PROPERTY_MIGRATOR = (elementNode, property) -> {
+		// every select type starting with "multiselect" allowed multiple values
+		if (getStringFromI18n(elementNode, "select_type_i18n").filter(type -> type.startsWith("multiselect")).isPresent()) {
+			property.put("isList", true);
 		}
 	};
 
@@ -581,6 +616,9 @@ public class MigrateForms extends InitJob {
 		case "usermail":
 			migrateElement(migratedForm, config, elementNode, schemaProperties, uiSchemaPages, currentPage, "usermail", active, EMPTY_MIGRATOR, STRING_UI_PROPERTY_MIGRATOR);
 			break;
+		case ADMINMAIL_TYPE:
+			migrateElement(migratedForm, config, elementNode, schemaProperties, uiSchemaPages, currentPage, ADMINMAIL_TYPE, active, ADMINMAIL_PROPERTY_MIGRATOR, EMPTY_MIGRATOR);
+			break;
 		case "formpage":
 			ObjectNode page = uiSchemaPages.addObject();
 			page.set("pagename", elementNode.optional("description_i18n").orElseGet(() -> mapper.createObjectNode()));
@@ -817,6 +855,11 @@ public class MigrateForms extends InitJob {
 			oldName = getOldName(migratedType, setting.id);
 			elementNode.optional(oldName).filter(JsonNode::isArray).ifPresent(options -> {
 				options.valueStream().map(option -> {
+					// legacy "adminmail" options are flipped: "key" is the label and "value_i18n" contains the mail address
+					if (ADMINMAIL_TYPE.equals(migratedType)) {
+						return createAdminMailOption(option.path("key").asText(), option.path("value_i18n"), current.languages());
+					}
+
 					JsonNode migratedOption = mapper.createObjectNode().put("value", option.get("key").asText())
 							.set("label", option.get("value_i18n"));
 					return migratedOption;

@@ -89,15 +89,21 @@ export class EditorStateModule {
 
     @ActionDefinition(AddExpandedTabGroupAction)
     handleAddExpandedTabGroupAction(ctx: StateContext<EditorState>, action: AddExpandedTabGroupAction): void {
+        const current = new Set(ctx.getState().openObjectPropertyGroups || []);
+        current.add(action.group);
+
         ctx.setState(patch({
-            openObjectPropertyGroups: append([action.group]),
+            openObjectPropertyGroups: Array.from(current),
         }));
     }
 
     @ActionDefinition(RemoveExpandedTabGroupAction)
     handleRemoveExpandedTabGroupAction(ctx: StateContext<EditorState>, action: RemoveExpandedTabGroupAction): void {
+        const current = new Set(ctx.getState().openObjectPropertyGroups || []);
+        current.delete(action.group);
+
         ctx.setState(patch({
-            openObjectPropertyGroups: removeItem(group => group === action.group),
+            openObjectPropertyGroups: Array.from(current),
         }));
     }
 

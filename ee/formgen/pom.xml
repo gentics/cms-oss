@@ -144,4 +144,63 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            For snapshot builds: Use @gentics/cms-models packed by the CI build of cms-ui (cms-ui/dist/cms-models.tgz)
+            instead of the version from the npm registry. Runs in phase "validate", i.e. before "npm ci".
+        -->
+        <profile>
+            <id>cms-models-snapshot</id>
+            <activation>
+                <property>
+                    <name>formgen.cmsModelsSnapshot</name>
+                </property>
+            </activation>
+            <properties>
+                <cms-models.tarball>${project.basedir}/../../cms-ui/dist/cms-models.tgz</cms-models.tarball>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <?m2e ignore?>
+                                <id>use cms-models snapshot</id>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+
+                                <phase>validate</phase>
+
+                                <configuration>
+                                    <target name="Use cms-models snapshot">
+                                        <exec
+                                            dir="${npm.workingDirectory}"
+                                            executable="${nodejs.npm.bin}"
+                                            failonerror="true"
+                                        >
+                                            <arg value="pkg"/>
+                                            <arg value="set"/>
+                                            <arg value="devDependencies.@gentics/cms-models=file:${cms-models.tarball}"/>
+                                            <arg value="--workspace=@andp/feature-formgen"/>
+                                        </exec>
+                                        <exec
+                                            dir="${npm.workingDirectory}"
+                                            executable="${nodejs.npm.bin}"
+                                            failonerror="true"
+                                        >
+                                            <arg line="install --package-lock-only --ignore-scripts --no-audit --no-fund"/>
+                                        </exec>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

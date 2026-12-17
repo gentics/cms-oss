@@ -1334,6 +1334,10 @@ public class MeshPublisher implements AutoCloseable {
 		return schemaPrefix;
 	}
 
+	public String getToken() {
+		return client.getAPIKey();
+	}
+
 	/**
 	 * Initialize the mesh projects
 	 * @throws NodeException

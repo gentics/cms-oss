@@ -366,7 +366,8 @@ const RendererScreen: React.FC<{
     }
   };
 
-  let FlowPage = ScreenComponents[flowPageReactClass];
+  // A reload (initForm with newFormId) resets the form state but not flowPageReactClass: render no screen until the form is loaded again.
+  let FlowPage = uiState.initDone ? ScreenComponents[flowPageReactClass] : undefined;
   let OverlayComponent;
   //if mock => mockType
   useEffect(() => {
@@ -478,7 +479,7 @@ const RendererScreen: React.FC<{
         updateState,
       );
     }
-  }, [uiState.overlayState, formState.data.preconditions]);
+  }, [uiState.overlayState, formState.data?.preconditions]);
 
   /**
    * Ziel: Full-Screen-Loading-Overlay nur anzeigen, wenn die normalen Inhalte (FlowPage) noch nicht geladen bzw. angezeigt werden können.
@@ -867,7 +868,7 @@ const RendererScreen: React.FC<{
       formState.captchaConfig = mapCaptchaConfig(data.captchaConfig);
       formState.successUrl = data.successUrl;
       formState.formgenSettings = data.formgenSettings;
-      uiState.lastPage = data.uiSchema.pages.length;
+      uiState.lastPage = data.uiSchema?.pages?.length;
 
       if (data.schema.formType) {
         uiState.isReadOnlyForm = data.schema.formType === 'readonlyform';
@@ -1751,7 +1752,7 @@ const RendererScreen: React.FC<{
 
   const getRawErrorMessages = (): IErrorMessage[] => {
     let errorMessages: IErrorMessage[] = [];
-    if (props.isFormgridPreview) return [];
+    if (formState.data == null || props.isFormgridPreview) return [];
 
     if (formState.data.hasValidationErrors && formState.data.properties) {
       errorMessages = utils.getErrorMessages(

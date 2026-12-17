@@ -17,6 +17,8 @@ import {
     FormSettingConfiguration,
     FormSettingType,
     FormTypeConfiguration,
+    FormUISchema,
+    FormWidth,
     I18nString,
     ItemInNode,
     ItemRef,
@@ -35,6 +37,9 @@ import {
     generateValidatorProvider,
     setControlsEnabled,
 } from '@gentics/ui-core';
+
+/** Same default as in formgen, which is used when the form has no width defined. */
+export const DEFAULT_FORM_WIDTH: FormWidth = 8;
 
 export enum FormPropertiesMode {
     CREATE = 'create',
@@ -90,6 +95,8 @@ export class FormPropertiesComponent
     public isMultiLang: boolean;
 
     public formData: FormGroup<FormProperties<Partial<EditableFormData>>>;
+    /** The controls for the ui-schema settings. Intentionally only contains the settings which can be edited here. */
+    public uiSchemaForm: FormGroup<FormProperties<Pick<FormUISchema, 'formwidth'>>>;
 
     public formTypeConfigurations: Record<string, FormTypeConfiguration> | null = null;
     public activeConfiguration: FormTypeConfiguration | null = null;
@@ -153,6 +160,11 @@ export class FormPropertiesComponent
             this.activeConfiguration = this.configuration;
             this.setupFormSettings();
         }
+
+        // Forms without a width wouldn't override the value of the previous form
+        if (changes.item && this.uiSchemaForm) {
+            this.uiSchemaForm.controls.formwidth.setValue(this.getFormWidth(), { emitEvent: false });
+    }
     }
 
     protected override initializeWithData(): void {
@@ -200,10 +212,15 @@ export class FormPropertiesComponent
         // Clear, as the form is created from scratch
         this.formSettingsControlNames = [];
 
+        this.uiSchemaForm = new FormGroup<FormProperties<Pick<FormUISchema, 'formwidth'>>>({
+            formwidth: new FormControl(this.getFormWidth()),
+        });
+
+        /* eslint-disable @stylistic/quote-props */
         this.formData = new FormGroup<FormProperties<Partial<EditableFormData>>>({
-            formWidth: new FormControl(this.item?.data?.formWidth ?? this.safeValue(['data', 'formWidth']) ?? 12),
+            'ui-schema': this.uiSchemaForm as AbstractControl<any>,
             flowId: new FormControl(this.item?.data?.flowId || this.safeValue(['data', 'flowId'])),
-            captchaId: new FormControl(this.item?.data.flowId || this.safeValue(['data', 'captchaId'])),
+            captchaId: new FormControl(this.item?.data.captchaId || this.safeValue(['data', 'captchaId'])),
             templateContext: new FormControl(this.item?.data?.templateContext || this.safeValue(['data', 'templateContext'])),
             successUrl: new FormControl(this.item?.data?.successUrl || this.safeValue(['data', 'successUrl'])),
             successPageId: new FormControl(this.item?.data?.successPageId || this.safeValue(['data', 'successPageId'])),
@@ -216,6 +233,7 @@ export class FormPropertiesComponent
         }, {
             validators: (ctl) => this.validateFormSettings(ctl),
         });
+        /* eslint-enable @stylistic/quote-props */
 
         return new FormGroup<FormProperties<FormPropertiesData>>({
             name: new FormControl(this.item?.name || this.safeValue('name'), Validators.required),
@@ -246,7 +264,23 @@ export class FormPropertiesComponent
             value.data.flowId = this.activeConfiguration.flows[0].id;
         }
 
-        return value;
+        // The server replaces the entire ui-schema on save, so the pages and everything else
+        // which isn't editable here has to be included, as they would be deleted otherwise.
+        return {
+            ...value,
+            data: {
+                ...value.data,
+                'ui-schema': {
+                    ...(this.item?.data ?? this.safeValue('data'))?.['ui-schema'],
+                    ...value.data?.['ui-schema'],
+                },
+            },
+        };
+    }
+
+    private getFormWidth(): FormWidth {
+        const data = this.item?.data ?? this.safeValue('data');
+        return data?.['ui-schema']?.formwidth ?? DEFAULT_FORM_WIDTH;
     }
 
     public setActiveFormType(type: string): void {

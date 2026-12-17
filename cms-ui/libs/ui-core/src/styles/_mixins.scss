@@ -8,6 +8,17 @@
     user-select: none;
 }
 
+/* Label of a form element, as used by `gtx-form-element-container` and the `.gtx-form-element-label` class */
+@mixin form-element-label {
+    color: var(--gtx-dark-gray);
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    user-select: none;
+    font-size: 0.85em;
+}
+
 /* Define font sizes that react to smaller screens */
 @mixin responsive-font-size($base-size) {
     @media only screen and (min-width: 0) {

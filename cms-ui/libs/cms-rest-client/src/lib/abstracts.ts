@@ -381,6 +381,7 @@ import {
     ApiTokenCreateRequest,
     ApiTokenResponse,
     ApiTokenCreateResponse,
+    ImageListLoadResponse,
 } from '@gentics/cms-models';
 import {
     LoginResponse as MeshLoginResponse,
@@ -802,7 +803,7 @@ export interface AbstractI18nAPI extends BasicAPI {
 export interface AbstractImageAPI extends BasicAPI {
     list: (options?: FileListOptions) => ImageListResponse;
     get: (id: number | string, options?: ItemRequestOptions) => ImageResponse;
-    getMultiple: (body: MultiObjectLoadRequest) => ImageListResponse;
+    getMultiple: (body: MultiObjectLoadRequest) => ImageListLoadResponse;
     update: (id: number | string, body: ImageSaveRequest) => Response;
     delete: (id: number | string, options?: ImageDeleteOptions) => void;
 

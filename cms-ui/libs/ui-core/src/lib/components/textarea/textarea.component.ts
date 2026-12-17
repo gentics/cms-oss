@@ -152,7 +152,7 @@ export class TextareaComponent extends BaseFormElementComponent<string> implemen
         this.autosizeDir.adjust(true);
     }
 
-    protected override getFinalValue(): string {
-        return normalizeValue(this.value);
+    protected override getFinalValue(value: string | null = this.value): string {
+        return normalizeValue(value);
     }
 }

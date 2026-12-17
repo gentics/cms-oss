@@ -1,0 +1,168 @@
+@if (chip(); as current) {
+    <!-- SOURCE -->
+    <gtx-dropdown-list
+        class="chip-segment chip-source"
+        [disabled]="disabled"
+        [class.unknown]="selectedSource() == null"
+    >
+        <gtx-dropdown-trigger>
+            <button type="button" class="chip-trigger" data-action="select-source" [disabled]="disabled">
+                <span class="chip-trigger-label">{{ selectedSource()?.label ?? current.source }}</span>
+                <icon>arrow_drop_down</icon>
+            </button>
+        </gtx-dropdown-trigger>
+        <gtx-dropdown-content class="condition-chip-options">
+            @for (source of sources(); track source.id) {
+                <gtx-dropdown-item
+                    [class.selected]="source.id === current.source"
+                    [attr.data-id]="source.id"
+                    (click)="setSource(source.id)"
+                    (keydown)="handleItemKey($event)"
+                >{{ source.label }}</gtx-dropdown-item>
+            }
+        </gtx-dropdown-content>
+    </gtx-dropdown-list>
+
+    <!-- CONDITION -->
+    <gtx-dropdown-list
+        class="chip-segment chip-condition"
+        [disabled]="disabled"
+        [class.unknown]="selectedCondition() == null"
+    >
+        <gtx-dropdown-trigger>
+            <button type="button" class="chip-trigger" data-action="select-condition" [disabled]="disabled">
+                <span class="chip-trigger-label">{{ selectedCondition()?.label ?? current.condition }}</span>
+                <icon>arrow_drop_down</icon>
+            </button>
+        </gtx-dropdown-trigger>
+        <gtx-dropdown-content class="condition-chip-options">
+            @for (condition of conditions(); track condition.id) {
+                <gtx-dropdown-item
+                    [class.selected]="condition.id === current.condition"
+                    [attr.data-id]="condition.id"
+                    (click)="setCondition(condition.id)"
+                    (keydown)="handleItemKey($event)"
+                >{{ condition.label }}</gtx-dropdown-item>
+            }
+        </gtx-dropdown-content>
+    </gtx-dropdown-list>
+
+    <!-- VALUE -->
+    @if (valueType(); as type) {
+        <span
+            class="chip-segment chip-value"
+            [attr.data-value-type]="type"
+            [class.chip-value-multiple]="multiple()"
+        >
+            @switch (type) {
+                @case ('boolean') {
+                    <gtx-checkbox
+                        class="chip-value-checkbox"
+                        [attr.title]="valuePlaceholder()"
+                        [value]="$any(current.value) === true"
+                        [disabled]="disabled"
+                        (valueChange)="setValue($event)"
+                    />
+                }
+
+                @case ('enum') {
+                    <gtx-dropdown-list
+                        class="chip-value-enum"
+                        [sticky]="multiple()"
+                        [disabled]="disabled"
+                    >
+                        <gtx-dropdown-trigger>
+                            <button type="button" class="chip-trigger" data-action="select-value" [disabled]="disabled">
+                                @if (enumViewValue()) {
+                                    <span class="chip-trigger-label">{{ enumViewValue() }}</span>
+                                } @else {
+                                    <span class="chip-trigger-label chip-placeholder">{{ valuePlaceholder() }}</span>
+                                }
+                                <icon>arrow_drop_down</icon>
+                            </button>
+                        </gtx-dropdown-trigger>
+                        <gtx-dropdown-content class="condition-chip-options">
+                            @for (entry of (enumList() ?? []); track entry.id) {
+                                @let entrySelected = listValue().includes(entry.id);
+                                <gtx-dropdown-item
+                                    [class.selected]="entrySelected"
+                                    [attr.data-id]="entry.id"
+                                    (click)="multiple() ? toggleEnumEntry(entry.id) : setValue(entry.id)"
+                                    (keydown)="handleItemKey($event)"
+                                >
+                                    @if (multiple()) {
+                                        <gtx-checkbox class="option-checkbox" [value]="entrySelected" [pure]="true" />
+                                    }
+                                    {{ entry.label }}
+                                </gtx-dropdown-item>
+                            }
+                        </gtx-dropdown-content>
+                    </gtx-dropdown-list>
+                }
+
+                @default {
+                    @if (multiple()) {
+                        @for (entry of listValue(); track $index) {
+                            <span class="chip-value-entry">
+                                <span class="chip-value-entry-label">{{ entry }}</span>
+                                <button
+                                    type="button"
+                                    class="chip-value-entry-remove"
+                                    data-action="remove-entry"
+                                    [attr.aria-label]="removeLabel() + ': ' + entry"
+                                    [disabled]="disabled"
+                                    (click)="removeListEntry($index, $event)"
+                                ><icon>close</icon></button>
+                            </span>
+                        }
+                        <input
+                            #listInput
+                            class="chip-value-input"
+                            [type]="type === 'number' ? 'number' : 'text'"
+                            [placeholder]="valuePlaceholder()"
+                            [attr.aria-label]="valuePlaceholder()"
+                            [disabled]="disabled"
+                            [style.width.ch]="inputWidth(listInput.value)"
+                            (input)="0"
+                            (keydown.enter)="commitListInput(listInput, $event)"
+                            (keydown.backspace)="handleListBackspace(listInput)"
+                            (blur)="commitListInput(listInput)"
+                        />
+                    } @else if (type === 'number') {
+                        <input
+                            class="chip-value-input"
+                            type="number"
+                            [placeholder]="valuePlaceholder()"
+                            [attr.aria-label]="valuePlaceholder()"
+                            [disabled]="disabled"
+                            [value]="current.value ?? ''"
+                            [style.width.ch]="inputWidth(current.value)"
+                            (input)="setNumberValue($any($event.target).value)"
+                        />
+                    } @else {
+                        <input
+                            class="chip-value-input"
+                            type="text"
+                            [placeholder]="valuePlaceholder()"
+                            [attr.aria-label]="valuePlaceholder()"
+                            [disabled]="disabled"
+                            [value]="current.value ?? ''"
+                            [style.width.ch]="inputWidth(current.value)"
+                            (input)="setValue($any($event.target).value)"
+                        />
+                    }
+                }
+            }
+        </span>
+    }
+
+    <button
+        type="button"
+        class="chip-remove"
+        data-action="remove"
+        [attr.title]="removeLabel()"
+        [attr.aria-label]="removeLabel()"
+        [disabled]="disabled"
+        (click)="removeChip($event)"
+    ><icon>close</icon></button>
+}

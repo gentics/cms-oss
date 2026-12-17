@@ -167,6 +167,8 @@ public class FormResourceImpl extends AbstractContentNodeResource implements For
 		ObjectNode formData = form.getData().deepCopy();
 		model.setData(formData.without(FormDataUtils.OLD_UI_SCHEMA));
 
+		model.setPath(ModelBuilder.getFolderPath(form.getFolder()));
+
 		model.setCdate(form.getCDate().getIntTimestamp());
 		model.setCreator(ModelBuilder.getUser(form.getCreator()));
 
@@ -587,12 +589,17 @@ public class FormResourceImpl extends AbstractContentNodeResource implements For
 			Form toTakeOffline = loadForm(formId, nodeId, ObjectPermission.publish);
 			require(Feature.FORMS, toTakeOffline.getFolder().getOwningNode());
 
+			// getting the editable copies locks the forms, so unlock them again (like publishing does)
 			if (StringUtils.isNotBlank(toTakeOffline.getExternalId())) {
 				for (Form f : loadAllFormsWithExternalId(formId)) {
-					t.getObject(f, true).takeOffline(at);
+					Form editableForm = t.getObject(f, true);
+					editableForm.takeOffline(at);
+					editableForm.unlock();
 				}
 			} else {
-				t.getObject(toTakeOffline, true).takeOffline(at);
+				Form editableForm = t.getObject(toTakeOffline, true);
+				editableForm.takeOffline(at);
+				editableForm.unlock();
 			}
 
 			FormResponse response = new FormResponse(TRANSFORM2REST.apply(toTakeOffline.reload()),

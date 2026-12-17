@@ -706,6 +706,143 @@
             ]
         },
         {
+			"type": "adminmail",
+			"type_label_i18n_ui": {
+                "en": "Admin EMail Field",
+                "de": "Admin E-Mail Feld"
+            },
+            "description_i18n_ui": {
+                "en": "Admin Email Setup",
+                "de": "Admin E-Mail Einstellungen"
+            },
+            "label_property_ui": "label",
+            "is_container": false,
+			"properties": [
+                {
+                    "name": "label",
+                    "type": "STRING",
+                    "label_i18n_ui": {
+                        "en": "Name of Select field",
+                        "de": "Name des Auswahlfelds"
+                    },
+                    "description_i18n_ui": {
+                        "en": "Label for this input field.",
+                        "de": "Label für dieses Eingabefeld."
+                    }
+                },
+                {
+                    "name": "options",
+                    "type": "SELECTABLE_OPTIONS",
+                    "label_i18n_ui": {
+                        "en": "Selectable Options",
+                        "de": "Auswahlmöglichkeiten"
+                    },
+                    "description_i18n_ui": {
+                        "en": "List of key value pairs to select from.",
+                        "de": "Liste an auswählbaren Schlüssel-Wert-Paaren."
+                    },
+                    "key_label_i18n_ui": {
+                        "en": "Description for selection",
+                        "de": "Beschreibung für Auswahl"
+                    },
+                    "value_label_i18n_ui": {
+                        "en": "Admin e-mail address",
+                        "de": "E-Mail Adresse des Admins"
+                    }
+                },
+                {
+                    "name": "mandatory",
+                    "type": "BOOLEAN",
+                    "label_i18n_ui": {
+                        "en": "Mandatory",
+                        "de": "Verpflichtend"
+                    },
+                    "description_i18n_ui": {
+                        "en": "This input field is mandatory.",
+                        "de": "Dieses Eingabefeld ist verpflichtend."
+                    }
+                },
+                {
+                    "name": "description",
+                    "type": "STRING",
+                    "label_i18n_ui": {
+                        "en": "Description",
+                        "de": "Beschreibung"
+                    },
+                    "description_i18n_ui": {
+                        "en": "Description for this input field.",
+                        "de": "Beschreibung für dieses Eingabefeld."
+                    }
+                },
+                {
+                    "name": "tooltip",
+                    "type": "STRING",
+                    "label_i18n_ui": {
+                        "en": "Tooltip",
+                        "de": "Tooltip"
+                    },
+                    "description_i18n_ui": {
+                        "en": "Tooltip for this input field.",
+                        "de": "Tooltip für dieses Eingabefeld."
+                    }
+                },
+                {
+                    "name": "columns",
+                    "type": "SELECT",
+                    "label_i18n_ui": {
+                        "en": "Field width",
+                        "de": "Feldbreite"
+                    },
+                    "description_i18n_ui": {
+                        "en": "Choose how this form element should be displayed",
+                        "de": "Wählen Sie wie dieses Formularelement angezeigt wird."
+                    },
+                    "options": [
+                        {
+                            "key": "12",
+                            "value_i18n_ui": {
+                                "en": "100%",
+                                "de": "100%"
+                            }
+                        },
+                        {
+                            "key": "8",
+                            "value_i18n_ui": {
+                                "en": "66%",
+                                "de": "66%"
+                            }
+                        },
+                        {
+                            "key": "6",
+                            "value_i18n_ui": {
+                                "en": "50%",
+                                "de": "50%"
+                            }
+                        },
+                        {
+                            "key": "4",
+                            "value_i18n_ui": {
+                                "en": "33%",
+                                "de": "33%"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "onNewLine",
+                    "type": "BOOLEAN",
+                    "label_i18n_ui": {
+                        "en": "Start on a new line.",
+                        "de": "In einer neuen Zeile beginnen."
+                    },
+                    "description_i18n_ui": {
+                        "en": "Start on a new line.",
+                        "de": "In einer neuen Zeile beginnen."
+                    }
+                }
+            ]
+		},
+        {
             "type": "recaptcha",
             "type_label_i18n_ui": {
                 "en": "Recaptcha",

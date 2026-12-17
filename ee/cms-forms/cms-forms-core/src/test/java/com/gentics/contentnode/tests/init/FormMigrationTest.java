@@ -83,7 +83,8 @@ public class FormMigrationTest implements ConfigModifier {
 						"form/recaptcha.json", "form/friendlycaptcha.json",
 						"form/inactive_recaptcha.json", "form/inactive_friendlycaptcha.json",
 						"controls/input.json", "controls/checkbox.json", "controls/textarea.json",
-						"controls/select.json", "controls/file.json", "controls/usermail.json",
+						"controls/select.json", "controls/file.json", "controls/usermail.json", "controls/adminmail.json",
+						"controls/adminmail_multiselect.json",
 						"controls/tooltip.json", "controls/placeholder.json",
 						"blocks/sectionheadline.json", "blocks/text.json",
 						"blocks/spacer.json", "blocks/conditionalcontainer.json", "blocks/group.json")

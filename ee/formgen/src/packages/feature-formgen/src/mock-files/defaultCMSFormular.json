@@ -1300,7 +1300,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "FDADA5C0-7948-4FFF-B5F9-A5609E03BB0A",
+              "condition": {
+                "visible": true,
+                "source": { "control": "FDADA5C0-7948-4FFF-B5F9-A5609E03BB0A" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -1537,7 +1540,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "FDADA5C0-7948-4FFF-B5F9-A5609E03BB0A",
+              "condition": {
+                "visible": true,
+                "source": { "control": "FDADA5C0-7948-4FFF-B5F9-A5609E03BB0A" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -1731,7 +1737,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "FB255F6D-A98D-4AF1-85E1-4E32145C3DCA",
+              "condition": {
+                "visible": true,
+                "source": { "control": "FB255F6D-A98D-4AF1-85E1-4E32145C3DCA" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -1856,7 +1865,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "D0B9EB78-8F42-4FCD-8285-C39FE6288702",
+              "condition": {
+                "visible": true,
+                "source": { "control": "D0B9EB78-8F42-4FCD-8285-C39FE6288702" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -1981,7 +1993,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "4491D2D9-7837-4A91-9B6F-EB3A13AB09CB",
+              "condition": {
+                "visible": true,
+                "source": { "control": "4491D2D9-7837-4A91-9B6F-EB3A13AB09CB" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2470,7 +2485,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "F35C9670-8B2A-4731-8A01-9592C0DB6A31",
+              "condition": {
+                "visible": true,
+                "source": { "control": "F35C9670-8B2A-4731-8A01-9592C0DB6A31" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2499,7 +2517,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "F35C9670-8B2A-4731-8A01-9592C0DB6A31",
+              "condition": {
+                "visible": true,
+                "source": { "control": "F35C9670-8B2A-4731-8A01-9592C0DB6A31" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2644,7 +2665,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "7003A59A-C42E-46FF-8586-C2F771F7FBCC",
+              "condition": {
+                "visible": true,
+                "source": { "control": "7003A59A-C42E-46FF-8586-C2F771F7FBCC" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2701,7 +2725,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "B4D210E1-8DB6-46F5-B035-C1915E34D046",
+              "condition": {
+                "visible": true,
+                "source": { "control": "B4D210E1-8DB6-46F5-B035-C1915E34D046" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2781,7 +2808,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "7003A59A-C42E-46FF-8586-C2F771F7FBCC",
+              "condition": {
+                "visible": true,
+                "source": { "control": "7003A59A-C42E-46FF-8586-C2F771F7FBCC" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2839,7 +2869,10 @@
                 "fr-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "7003A59A-C42E-46FF-8586-C2F771F7FBCC",
+              "condition": {
+                "visible": true,
+                "source": { "control": "7003A59A-C42E-46FF-8586-C2F771F7FBCC" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2891,7 +2924,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "C1181519-071C-4935-8FD1-FA60D451C4DB",
+              "condition": {
+                "visible": true,
+                "source": { "control": "C1181519-071C-4935-8FD1-FA60D451C4DB" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2968,7 +3004,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "A26610D5-890A-4533-8AAC-86AE7F5B6CDF",
+              "condition": {
+                "visible": true,
+                "source": { "control": "A26610D5-890A-4533-8AAC-86AE7F5B6CDF" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -2997,7 +3036,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "A26610D5-890A-4533-8AAC-86AE7F5B6CDF",
+              "condition": {
+                "visible": true,
+                "source": { "control": "A26610D5-890A-4533-8AAC-86AE7F5B6CDF" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3048,7 +3090,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "0733B3BC-2D55-49FB-87B1-4F2283D83701",
+              "condition": {
+                "visible": true,
+                "source": { "control": "0733B3BC-2D55-49FB-87B1-4F2283D83701" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3235,7 +3280,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "5477E0F6-0E78-4573-98F7-B5FC5325E01D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "5477E0F6-0E78-4573-98F7-B5FC5325E01D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3264,7 +3312,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "5477E0F6-0E78-4573-98F7-B5FC5325E01D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "5477E0F6-0E78-4573-98F7-B5FC5325E01D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3293,7 +3344,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "5477E0F6-0E78-4573-98F7-B5FC5325E01D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "5477E0F6-0E78-4573-98F7-B5FC5325E01D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3333,7 +3387,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "190837BC-C8FF-4B2C-80D1-E508435659E5",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "190837BC-C8FF-4B2C-80D1-E508435659E5" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3386,7 +3443,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridSpacer",
-                  "dependsOn": "190837BC-C8FF-4B2C-80D1-E508435659E5",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "190837BC-C8FF-4B2C-80D1-E508435659E5" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3414,7 +3474,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "931AE6C4-6EBE-4284-8C1A-8AFEC38112D9",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "931AE6C4-6EBE-4284-8C1A-8AFEC38112D9" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3495,7 +3558,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "F4EA571B-9C43-49F4-8CE2-7A2DA86203B1",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "F4EA571B-9C43-49F4-8CE2-7A2DA86203B1" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3566,7 +3632,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridSpacer",
-                  "dependsOn": "9C6691D1-8E1B-4EBE-ABDE-88EC6D0790F1",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "9C6691D1-8E1B-4EBE-ABDE-88EC6D0790F1" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3594,7 +3663,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "9C6691D1-8E1B-4EBE-ABDE-88EC6D0790F1",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "9C6691D1-8E1B-4EBE-ABDE-88EC6D0790F1" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3670,7 +3742,10 @@
                     "fr-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "ADC7BB09-89FC-45C4-8C53-EA4811D1238A",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "ADC7BB09-89FC-45C4-8C53-EA4811D1238A" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3723,7 +3798,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridSpacer",
-                  "dependsOn": "ADC7BB09-89FC-45C4-8C53-EA4811D1238A",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "ADC7BB09-89FC-45C4-8C53-EA4811D1238A" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3751,7 +3829,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "3D0C0CCD-DCDB-4833-B02B-B290BB445064",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "3D0C0CCD-DCDB-4833-B02B-B290BB445064" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3804,7 +3885,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridSpacer",
-                  "dependsOn": "F4EA571B-9C43-49F4-8CE2-7A2DA86203B1",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "F4EA571B-9C43-49F4-8CE2-7A2DA86203B1" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3832,7 +3916,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "A2C44FBD-15FE-46C3-A8CA-A33AC2324D37",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "A2C44FBD-15FE-46C3-A8CA-A33AC2324D37" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -3921,7 +4008,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "BF673305-0778-49BD-B433-18CFB1942B04",
+              "condition": {
+                "visible": true,
+                "source": { "control": "BF673305-0778-49BD-B433-18CFB1942B04" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -3950,7 +4040,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "BF673305-0778-49BD-B433-18CFB1942B04",
+              "condition": {
+                "visible": true,
+                "source": { "control": "BF673305-0778-49BD-B433-18CFB1942B04" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4001,7 +4094,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "BF673305-0778-49BD-B433-18CFB1942B04",
+              "condition": {
+                "visible": true,
+                "source": { "control": "BF673305-0778-49BD-B433-18CFB1942B04" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4031,7 +4127,10 @@
                 "fr-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "8589F116-3CE4-49E8-9D90-22D56DB9B65D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "8589F116-3CE4-49E8-9D90-22D56DB9B65D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4060,7 +4159,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "8589F116-3CE4-49E8-9D90-22D56DB9B65D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "8589F116-3CE4-49E8-9D90-22D56DB9B65D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4089,7 +4191,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "5687833A-7C37-49D6-A24E-D55236430867",
+              "condition": {
+                "visible": true,
+                "source": { "control": "5687833A-7C37-49D6-A24E-D55236430867" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4140,7 +4245,10 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "8589F116-3CE4-49E8-9D90-22D56DB9B65D",
+              "condition": {
+                "visible": true,
+                "source": { "control": "8589F116-3CE4-49E8-9D90-22D56DB9B65D" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4347,7 +4455,10 @@
                     "de-AT": ""
                   },
                   "type": "formgridText",
-                  "dependsOn": "07268C30-597E-4C27-B190-952E4E9BA0BE",
+                  "condition": {
+                    "visible": true,
+                    "source": { "control": "07268C30-597E-4C27-B190-952E4E9BA0BE" }
+                  },
                   "overlayOptions": {
                     "isShowOverlay": false,
                     "texts": {
@@ -4584,7 +4695,6 @@
                 "de-AT": ""
               },
               "type": "formgridSpacer",
-              "dependsOn": "",
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4613,7 +4723,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "0FA0FF4F-7ECC-4091-8BBA-EF537BECCDD2",
+              "condition": {
+                "visible": true,
+                "source": { "control": "0FA0FF4F-7ECC-4091-8BBA-EF537BECCDD2" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4726,7 +4839,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "99B06DA3-6DE9-493F-9252-3C9B16977996",
+              "condition": {
+                "visible": true,
+                "source": { "control": "99B06DA3-6DE9-493F-9252-3C9B16977996" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -4957,7 +5073,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "4C9DE6F0-39A7-4FE8-B927-26507DE1B79C",
+              "condition": {
+                "visible": true,
+                "source": { "control": "4C9DE6F0-39A7-4FE8-B927-26507DE1B79C" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -5009,7 +5128,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "AC3418F5-21B5-4647-90AC-D03DDB691F78",
+              "condition": {
+                "visible": true,
+                "source": { "control": "AC3418F5-21B5-4647-90AC-D03DDB691F78" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {
@@ -5162,7 +5284,10 @@
                 "de-AT": ""
               },
               "type": "formgridText",
-              "dependsOn": "01B41755-DE61-425E-919C-272408ED76D5",
+              "condition": {
+                "visible": true,
+                "source": { "control": "01B41755-DE61-425E-919C-272408ED76D5" }
+              },
               "overlayOptions": {
                 "isShowOverlay": false,
                 "texts": {

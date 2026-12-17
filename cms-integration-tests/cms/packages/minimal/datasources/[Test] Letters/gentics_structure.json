@@ -1,0 +1,163 @@
+{
+  "globalId" : "8fb9.32384f22-f42d-11f1-8000-525400665914",
+  "type" : "statical",
+  "name" : "[Test] Letters",
+  "values" : [
+    {
+      "globalId" : "8fb9.32384f23-f42d-11f1-8000-525400665914",
+      "key" : "A",
+      "value" : "a",
+      "dsId" : 1
+    },
+    {
+      "globalId" : "8fb9.32384f24-f42d-11f1-8000-525400665914",
+      "key" : "B",
+      "value" : "b",
+      "dsId" : 2
+    },
+    {
+      "globalId" : "8fb9.32384f25-f42d-11f1-8000-525400665914",
+      "key" : "C",
+      "value" : "c",
+      "dsId" : 3
+    },
+    {
+      "globalId" : "8fb9.32384f26-f42d-11f1-8000-525400665914",
+      "key" : "D",
+      "value" : "d",
+      "dsId" : 4
+    },
+    {
+      "globalId" : "8fb9.32384f27-f42d-11f1-8000-525400665914",
+      "key" : "E",
+      "value" : "e",
+      "dsId" : 5
+    },
+    {
+      "globalId" : "8fb9.32384f28-f42d-11f1-8000-525400665914",
+      "key" : "F",
+      "value" : "f",
+      "dsId" : 6
+    },
+    {
+      "globalId" : "8fb9.32384f29-f42d-11f1-8000-525400665914",
+      "key" : "G",
+      "value" : "g",
+      "dsId" : 7
+    },
+    {
+      "globalId" : "8fb9.32384f2a-f42d-11f1-8000-525400665914",
+      "key" : "H",
+      "value" : "h",
+      "dsId" : 8
+    },
+    {
+      "globalId" : "8fb9.32384f2b-f42d-11f1-8000-525400665914",
+      "key" : "I",
+      "value" : "i",
+      "dsId" : 9
+    },
+    {
+      "globalId" : "8fb9.32384f2c-f42d-11f1-8000-525400665914",
+      "key" : "J",
+      "value" : "j",
+      "dsId" : 10
+    },
+    {
+      "globalId" : "8fb9.32384f2d-f42d-11f1-8000-525400665914",
+      "key" : "K",
+      "value" : "k",
+      "dsId" : 11
+    },
+    {
+      "globalId" : "8fb9.32384f2e-f42d-11f1-8000-525400665914",
+      "key" : "L",
+      "value" : "l",
+      "dsId" : 12
+    },
+    {
+      "globalId" : "8fb9.32384f2f-f42d-11f1-8000-525400665914",
+      "key" : "M",
+      "value" : "m",
+      "dsId" : 13
+    },
+    {
+      "globalId" : "8fb9.32384f30-f42d-11f1-8000-525400665914",
+      "key" : "N",
+      "value" : "n",
+      "dsId" : 14
+    },
+    {
+      "globalId" : "8fb9.32384f31-f42d-11f1-8000-525400665914",
+      "key" : "O",
+      "value" : "o",
+      "dsId" : 15
+    },
+    {
+      "globalId" : "8fb9.32384f32-f42d-11f1-8000-525400665914",
+      "key" : "P",
+      "value" : "p",
+      "dsId" : 16
+    },
+    {
+      "globalId" : "8fb9.32384f33-f42d-11f1-8000-525400665914",
+      "key" : "Q",
+      "value" : "q",
+      "dsId" : 17
+    },
+    {
+      "globalId" : "8fb9.32384f34-f42d-11f1-8000-525400665914",
+      "key" : "R",
+      "value" : "r",
+      "dsId" : 18
+    },
+    {
+      "globalId" : "8fb9.32384f35-f42d-11f1-8000-525400665914",
+      "key" : "S",
+      "value" : "s",
+      "dsId" : 19
+    },
+    {
+      "globalId" : "8fb9.32384f36-f42d-11f1-8000-525400665914",
+      "key" : "T",
+      "value" : "t",
+      "dsId" : 20
+    },
+    {
+      "globalId" : "8fb9.32384f37-f42d-11f1-8000-525400665914",
+      "key" : "U",
+      "value" : "u",
+      "dsId" : 21
+    },
+    {
+      "globalId" : "8fb9.32384f38-f42d-11f1-8000-525400665914",
+      "key" : "V",
+      "value" : "v",
+      "dsId" : 22
+    },
+    {
+      "globalId" : "8fb9.32384f39-f42d-11f1-8000-525400665914",
+      "key" : "W",
+      "value" : "w",
+      "dsId" : 23
+    },
+    {
+      "globalId" : "8fb9.32384f3a-f42d-11f1-8000-525400665914",
+      "key" : "X",
+      "value" : "x",
+      "dsId" : 24
+    },
+    {
+      "globalId" : "8fb9.32384f3b-f42d-11f1-8000-525400665914",
+      "key" : "Y",
+      "value" : "y",
+      "dsId" : 25
+    },
+    {
+      "globalId" : "8fb9.32384f3c-f42d-11f1-8000-525400665914",
+      "key" : "Z",
+      "value" : "z",
+      "dsId" : 26
+    }
+  ]
+}

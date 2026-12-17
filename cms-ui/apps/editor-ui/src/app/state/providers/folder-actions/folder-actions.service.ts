@@ -1322,7 +1322,7 @@ export class FolderActionsService {
                 );
             case 'image':
                 return this.client.image.getMultiple({ ids, nodeId }).pipe(
-                    map((res) => res.items),
+                    map((res) => res.images),
                 );
             case 'page':
                 return this.client.page.getMultiple({ ids, nodeId }).pipe(

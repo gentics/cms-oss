@@ -48,7 +48,9 @@ cms:
   #staticServePaths:
   #  - /cms/public/customer-config
   
-  addJavaOpts: ""
+  # JVM options, passed to the CMS container as JAVA_TOOL_OPTIONS.
+  # If empty, the default of the image (-Xmx1g) applies.
+  javaToolOptions: ""
 
   #extraEnv:
   #  - name: EXAMPLE_ENV

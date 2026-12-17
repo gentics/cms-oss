@@ -4,6 +4,7 @@ import {
   IOverlayExtraCommonProps,
 } from '../../../types/interfaces';
 import DefaultOverlay from '../DefaultOverlay';
+import RestartErrorOverlay, { isRestartableError } from './RestartErrorOverlay';
 
 const DefaultErrorsOverlay: React.FC<ICommonOverlayProps> = (
   props: ICommonOverlayProps,
@@ -12,7 +13,11 @@ const DefaultErrorsOverlay: React.FC<ICommonOverlayProps> = (
   const t = props.formState.t;
   const extraProps: IOverlayExtraCommonProps = props.uiState.overlayState
       .additionalProps as IOverlayExtraCommonProps;
+  const onClose = isMobile ? () => props.uiState.andpNavigation.previous() : undefined;
 
+  if (isRestartableError(extraProps?.response)) {
+    return <RestartErrorOverlay {...props} showRetry={true} closeAble={isMobile} onClose={onClose} />;
+  }
   return (
     <DefaultOverlay
       {...props}
@@ -24,7 +29,7 @@ const DefaultErrorsOverlay: React.FC<ICommonOverlayProps> = (
       ]}
       debugInfo={extraProps ? extraProps.response : undefined}
       closeAble={isMobile}
-      onClose={isMobile ? () => props.uiState.andpNavigation.previous() : undefined}
+      onClose={onClose}
     />
   );
 };

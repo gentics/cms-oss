@@ -4,6 +4,7 @@ import {
 } from '../../../types/interfaces';
 import DefaultOverlay from '../DefaultOverlay';
 import * as formEventsUtils from '../../../utils/FormEventsUtils';
+import RestartErrorOverlay, { isRestartableError } from './RestartErrorOverlay';
 
 
 const LoadOverlayWithCancelRedirectOnClose: React.FC<ICommonOverlayProps> = (
@@ -12,6 +13,10 @@ const LoadOverlayWithCancelRedirectOnClose: React.FC<ICommonOverlayProps> = (
   const t = props.formState.t;
   const extraProps: IOverlayExtraCommonProps = props.uiState.overlayState
     .additionalProps as IOverlayExtraCommonProps;
+  const onClose = () => formEventsUtils.cancelRedirect(props.uiState, props.formState.returnUrl);
+  if (isRestartableError(extraProps?.response)) {
+    return <RestartErrorOverlay {...props} showRetry={true} closeAble={true} onClose={onClose} />;
+  }
   return (
     <DefaultOverlay
       {...props}
@@ -22,7 +27,7 @@ const LoadOverlayWithCancelRedirectOnClose: React.FC<ICommonOverlayProps> = (
         t('form_error_overlay__second_line'),
       ]}
       closeAble={true}
-      onClose={() => formEventsUtils.cancelRedirect(props.uiState, props.formState.returnUrl)}
+      onClose={onClose}
       debugInfo={extraProps ? extraProps.response : undefined}
     />
   );

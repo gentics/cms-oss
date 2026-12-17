@@ -91,6 +91,11 @@ public class FormResourceTranslationsTest implements ConfigModifier {
 
 	private final static String CUSTOM_TOOL_NAME_EN = "Form Translations";
 
+	/**
+	 * German name of the automatically registered custom tool
+	 */
+	private final static String AUTO_CUSTOM_TOOL_NAME_DE = "Formular-Übersetzungen";
+
 	private static DBTestContext testContext = new DBTestContext();
 
 	/**
@@ -184,13 +189,17 @@ public class FormResourceTranslationsTest implements ConfigModifier {
 		NodePreferences preferences = NodeConfigRuntimeConfiguration.getPreferences();
 		preferences.setFeature(Feature.FORMS, feature);
 
+		// clear the custom tools (also removes the custom tool, which was automatically registered by a previous initialization)
 		List<Object> customTools = preferences.getPropertyObject("custom_tools");
+		customTools.clear();
 		if (tool) {
 			customTools.add(Map.of("id", CUSTOM_TOOL_ID, "key", FormResourceImpl.TRANSLATIONS_CUSTOM_TOOL_KEY, "name",
 					Map.of("de", CUSTOM_TOOL_NAME_DE, "en", CUSTOM_TOOL_NAME_EN)));
-		} else {
-			customTools.clear();
 		}
+
+		// if the custom tool is not configured, it will be registered automatically (when the feature is activated)
+		int effectiveToolId = tool ? CUSTOM_TOOL_ID : FormConfigProvider.TRANSLATIONS_CUSTOM_TOOL_ID;
+		String effectiveToolNameDe = tool ? CUSTOM_TOOL_NAME_DE : AUTO_CUSTOM_TOOL_NAME_DE;
 
 		if (setGlobally) {
 			preferences.getPropertyMap("forms").put("formGenTranslations", GLOBAL);
@@ -214,7 +223,7 @@ public class FormResourceTranslationsTest implements ConfigModifier {
 					Permissions.get(PermHandler.PERM_VIEW, PermHandler.PERM_CHANGE_PERM).toString()));
 		}
 		if (permission) {
-			operate(() -> setPermissions(PermHandler.TYPE_CUSTOM_TOOL, CUSTOM_TOOL_ID, List.of(testGroup),
+			operate(() -> setPermissions(PermHandler.TYPE_CUSTOM_TOOL, effectiveToolId, List.of(testGroup),
 					Permissions.get(PermHandler.PERM_VIEW).toString()));
 		}
 
@@ -226,13 +235,9 @@ public class FormResourceTranslationsTest implements ConfigModifier {
 			operate(() -> {
 				exceptionChecker.expect(NotAllowedException.class, I18NHelper.get("rest.feature.required", Feature.FORMS.getName()));
 			});
-		} else if (!tool) {
-			operate(() -> {
-				exceptionChecker.expect(NotFoundException.class, I18NHelper.get("custom_tool.notfound", FormResourceImpl.TRANSLATIONS_CUSTOM_TOOL_KEY));
-			});
 		} else if (!admin && !permission) {
 			operate(() -> {
-				exceptionChecker.expect(ForbiddenException.class, I18NHelper.get("custom_tool.nopermission", CUSTOM_TOOL_NAME_DE));
+				exceptionChecker.expect(ForbiddenException.class, I18NHelper.get("custom_tool.nopermission", effectiveToolNameDe));
 			});
 		}
 

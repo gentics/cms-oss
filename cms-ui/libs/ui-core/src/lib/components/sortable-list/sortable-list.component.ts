@@ -264,6 +264,9 @@ export class SortableListComponent extends BaseComponent implements OnChanges, O
             if (changes.sort) {
                 this.sortable.option('sort', this.sort);
             }
+            if (changes.disabled) {
+                this.sortable.option('disabled', this.disabled);
+            }
             if (changes.filter) {
                 this.sortable.option('filter', this.filter);
             }

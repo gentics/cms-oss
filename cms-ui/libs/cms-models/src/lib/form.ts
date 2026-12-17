@@ -34,12 +34,11 @@ export interface EditableFormProperties {
     data: Partial<EditableFormData>;
 }
 
+/** How many columns (of a 12 column grid) a form may span. */
+export type FormWidth = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+
 /* eslint-disable @stylistic/quote-props */
 export interface EditableFormData {
-    /**
-     * How many columns the form should span.
-     */
-    formWidth: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
     /**
      * The id of the flow of the form, which is defined in the configuration.
      */
@@ -360,6 +359,12 @@ export interface FormUISchema {
      * @deprecated Use `form.externalVersion` instead
      */
     version: string;
+    /**
+     * How many columns the form should span.
+     * The name is intentionally all lowercase, as this is what formgen and the forms-plugin expect.
+     * Formgen falls back to `8` if it isn't set.
+     */
+    formwidth?: FormWidth;
     /**
      * The pages of this form, which define the layout and the setting-values of the elements
      */

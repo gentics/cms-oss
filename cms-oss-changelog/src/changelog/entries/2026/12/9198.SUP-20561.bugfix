@@ -1,0 +1,1 @@
+Forms: Fixed the forms migration to handle the "adminmail"-element options correctly.

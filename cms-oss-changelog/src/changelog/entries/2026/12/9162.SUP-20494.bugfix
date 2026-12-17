@@ -1,0 +1,1 @@
+Helm chart: the value cms.addJavaOpts has been renamed to cms.javaToolOptions and is passed to the CMS container as JAVA_TOOL_OPTIONS. If it is not set or empty, the image default -Xmx1g is used.

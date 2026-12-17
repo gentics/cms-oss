@@ -55,17 +55,29 @@ public class FormRendering {
 		if (form != null) {
 			var editMode = RenderUtils.getRealEditMode(renderType);
 
+			String pageLanguage = getPageLanguageCode(renderType);
+			boolean languageMissing = isLanguageMissing(form, pageLanguage);
+
 			if (editMode == RenderType.EM_PUBLISH) {
-				if (form.isOnline()) {
+				if (form.isOnline() && !languageMissing) {
 					// render in publish mode
 					writer.write(options.getType().render(form, options));
 				} else {
+					// form is offline or has no translation for the page language
 					writer.write(translate(options.getNoForm()));
 				}
 				renderType.addDependency(form, "online");
+				renderType.addDependency(form, "languages");
 			} else if (editMode == RenderType.EM_ALOHA) {
+				if (languageMissing) {
+					writer.write(I18NHelper.get("form.language.missing", pageLanguage));
+					writer.write(" ");
+				}
 				// Forms cannot be shown live/interactively while Aloha is editing the page, show a placeholder instead.
 				writer.write(I18NHelper.get("form.editmode.placeholder"));
+			} else if (languageMissing) {
+				// the form would be rendered without labels, show a warning instead
+				writer.write(I18NHelper.get("form.language.missing", pageLanguage));
 			} else {
 				renderFormPreview(form, options, writer, renderType);
 				writer.write(options.getType().render(form, options));
@@ -78,14 +90,7 @@ public class FormRendering {
 
 	private static boolean renderFormPreview(Form form, Options options, Writer writer, RenderType renderType) throws NodeException, IOException {
 		// determine page language
-		String language = "en";
-		Page page = renderType.getStack().getTopmost(Page.class);
-		if (page != null) {
-			ContentLanguage pageLanguage = page.getLanguage();
-			if (pageLanguage != null) {
-				language = pageLanguage.getCode();
-			}
-		}
+		String language = Optional.ofNullable(getPageLanguageCode(renderType)).orElse("en");
 
 		ObjectNode formJson = new FormTransformer().withTransformationTarget(TransformationTarget.preview).transform(form);
 		formJson.put("language", language);
@@ -121,10 +126,42 @@ public class FormRendering {
 		RenderType renderType = TransactionManager.getCurrentTransaction().getRenderType();
 		if (RenderUtils.getRealEditMode(renderType) == RenderType.EM_PUBLISH) {
 			renderType.addDependency(form, "online");
-			return form.isOnline();
+			renderType.addDependency(form, "languages");
+			return form.isOnline() && !isLanguageMissing(form, getPageLanguageCode(renderType));
 		} else {
 			return true;
 		}
+	}
+
+	/**
+	 * Get the language code of the currently rendered page
+	 * @param renderType render type
+	 * @return language code or null, if no page is rendered or the page has no language
+	 * @throws NodeException
+	 */
+	private static String getPageLanguageCode(RenderType renderType) throws NodeException {
+		Page page = renderType.getStack().getTopmost(Page.class);
+		if (page != null) {
+			ContentLanguage pageLanguage = page.getLanguage();
+			if (pageLanguage != null) {
+				return pageLanguage.getCode();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Check whether the form has no translation for the given page language
+	 * @param form form
+	 * @param pageLanguage page language code (may be null)
+	 * @return true, if the page has a language, which is not one of the form's languages
+	 */
+	private static boolean isLanguageMissing(Form form, String pageLanguage) {
+		if (pageLanguage == null) {
+			return false;
+		}
+		List<String> formLanguages = form.getLanguages();
+		return formLanguages == null || !formLanguages.contains(pageLanguage);
 	}
 
 	/**

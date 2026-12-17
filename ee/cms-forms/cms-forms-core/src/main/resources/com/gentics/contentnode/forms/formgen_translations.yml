@@ -248,5 +248,26 @@ form_catalog_customOption_confirm:
 form_catalog_customOption_overlay_title:
   de: Neue Option
   en: New Option
+form_dialog_portal_error_title:
+  de: "Es ist ein Fehler aufgetreten"
+  en: "An error occurred"
+form_dialog_portal_error_content:
+  de: "Bei der Verarbeitung des Formulars ist ein Fehler aufgetreten. Mit „Neu starten“ beginnen Sie das Formular von vorne, Ihre bisherigen Eingaben gehen dabei verloren."
+  en: "An error occurred while processing the form. \"Restart\" starts the form from the beginning, your previous entries will be lost."
+form_dialog_portal_error_restart_button:
+  de: "Neu starten"
+  en: "Restart"
+form_dialog_portal_error_retry_button:
+  de: "Wiederholen"
+  en: "Try again"
+form_OverlayCaptchaErrorTitle:
+  de: "Captcha-Verifizierung fehlgeschlagen"
+  en: "Captcha verification failed"
+form_OverlayCaptchaErrorContent:
+  de: "Die Captcha-Verifizierung wurde vom Server abgelehnt. Bitte lösen Sie das Captcha erneut und versuchen Sie es noch einmal."
+  en: "The captcha verification was rejected by the server. Please solve the captcha again and retry."
+form_captchaNotSolvedError:
+  de: "Bitte schließen Sie die Captcha-Überprüfung ab."
+  en: "Please complete the captcha verification."
 
 

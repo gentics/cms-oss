@@ -3,6 +3,7 @@ import {
   IOverlayExtraCommonProps,
 } from '../../../types/interfaces';
 import DefaultOverlay from '../DefaultOverlay';
+import RestartErrorOverlay, { isRestartableError } from './RestartErrorOverlay';
 
 
 const LoadOverlayWithoutOnClose: React.FC<ICommonOverlayProps> = (
@@ -11,6 +12,9 @@ const LoadOverlayWithoutOnClose: React.FC<ICommonOverlayProps> = (
   const t = props.formState.t;
   const extraProps: IOverlayExtraCommonProps = props.uiState.overlayState
     .additionalProps as IOverlayExtraCommonProps;
+  if (isRestartableError(extraProps?.response)) {
+    return <RestartErrorOverlay {...props} showRetry={true} closeAble={true} />;
+  }
   return (
     <DefaultOverlay
       {...props}

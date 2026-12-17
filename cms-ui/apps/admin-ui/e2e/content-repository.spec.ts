@@ -25,6 +25,7 @@ import {
     selectTableRow,
     TestSize,
     MESH_LOGIN,
+    waitForResponseFrom,
 } from '@gentics/e2e-utils';
 import { UserUpdateRequest } from '@gentics/mesh-models';
 import { expect, Locator, test } from '@playwright/test';
@@ -102,18 +103,16 @@ test.describe('Content Repositories Module', () => {
         await navigateToModule(page, 'content-repositories');
 
         master = page.locator('gtx-content-repository-master');
-        await master.waitFor({ state: 'visible' });
+        await expect(master).toBeVisible();
     });
 
     test('should have content repositories listed', async () => {
         const rows = master.locator('gtx-table .grid-row.data-row');
-        await rows.waitFor({ state: 'visible' });
         await expect(rows).toHaveCount(1);
     });
 
     test('should open the details on click', async ({ page }) => {
         const row = await findTableRowById(master, testCr.id);
-        await row.waitFor({ state: 'visible' });
         await clickTableRow(row);
         await expect(row).toHaveClass(CLASS_ACTIVE);
 
@@ -123,29 +122,27 @@ test.describe('Content Repositories Module', () => {
 
     test('should be possible to select the management tab', async ({ page }) => {
         const row = await findTableRowById(master, testCr.id);
-        await row.waitFor({ state: 'visible' });
         await clickTableRow(row);
 
         const tabs = page.locator(`${SELECTORS.EDITOR} ${SELECTORS.TABS.CONTAINER}`);
         await selectTab(tabs, 'management');
 
         const management = tabs.locator(SELECTORS.TABS.MANAGEMENT);
-        await management.waitFor({ state: 'visible' });
+        await expect(management).toBeVisible();
     });
 
-    test('should be able to add tagmap entry', async({ page }) => {
+    test('should be able to add tagmap entry', async ({ page }) => {
         const row = await findTableRowById(master, testCr.id);
-        await row.waitFor({ state: 'visible' });
         await clickTableRow(row);
 
         const tabs = page.locator(`${SELECTORS.EDITOR} ${SELECTORS.TABS.CONTAINER}`);
         await selectTab(tabs, 'tagmap');
 
-        const tagmap = tabs.locator(SELECTORS.TABS.TAGMAP);
-        await tagmap.waitFor({ state: 'visible' });
+        const tagMap = tabs.locator(SELECTORS.TABS.TAGMAP);
+        await expect(tagMap).toBeVisible();
 
-        const createbutton = tagmap.locator(SELECTORS.TAGMAP.CREATE_BUTTON);
-        await expect(createbutton).toBeEnabled();
+        const createButton = tagMap.locator(SELECTORS.TAGMAP.CREATE_BUTTON);
+        await expect(createButton).toBeEnabled();
     });
 
     test.describe('Mesh Management', () => {
@@ -156,10 +153,9 @@ test.describe('Content Repositories Module', () => {
 
         test.beforeEach(async ({ page }) => {
             const row = await findTableRowById(master, testCr.id);
-            await row.waitFor({ state: 'visible' });
 
             // Repair the CR to have everything properly setup
-            const repairReq = page.waitForResponse(matchRequest('PUT', `/rest/contentrepositories/${testCr.id}/structure/repair`));
+            const repairReq = waitForResponseFrom(page, 'PUT', `/rest/contentrepositories/${testCr.id}/structure/repair`);
             await findTableAction(row, 'structureRepair').click();
             await repairReq;
 
@@ -169,7 +165,7 @@ test.describe('Content Repositories Module', () => {
             await selectTab(tabs, 'management');
 
             management = tabs.locator(SELECTORS.TABS.MANAGEMENT);
-            await management.waitFor({ state: 'visible' });
+            await expect(management).toBeVisible();
             managementContent = management.locator('.management-content');
         });
 
@@ -177,7 +173,7 @@ test.describe('Content Repositories Module', () => {
             await expect(managementContent).toBeHidden();
 
             await loginWithForm(management.locator('.login-form'), MESH_LOGIN);
-            await managementContent.waitFor({ state: 'visible' });
+            await expect(managementContent).toBeVisible();
 
             await logoutMeshManagement(page);
             await expect(managementContent).toBeHidden();
@@ -187,7 +183,7 @@ test.describe('Content Repositories Module', () => {
             await expect(managementContent).toBeHidden();
 
             await loginWithCR(page);
-            await managementContent.waitFor({ state: 'visible' });
+            await expect(managementContent).toBeVisible();
 
             await logoutMeshManagement(page);
             await expect(managementContent).toBeHidden();
@@ -244,7 +240,7 @@ test.describe('Content Repositories Module', () => {
                 let userRow: Locator;
 
                 await test.step('Login and force PW reset', async () => {
-                    const usersLoad = page.waitForResponse(matchRequest('GET', '/rest/contentrepositories/*/proxy/api/v2/users'));
+                    const usersLoad = waitForResponseFrom(page, 'GET', '/rest/contentrepositories/*/proxy/api/v2/users');
 
                     await loginWithCR(page, true);
                     await selectTab(page, 'users');
@@ -271,17 +267,16 @@ test.describe('Content Repositories Module', () => {
                     // Fill in the new password and submit the login again
                     const loginForm = management.locator('.login-form');
                     const newPassword = loginForm.locator(SELECTORS.LOGIN_FORM.NEW_PASSWORD);
-                    await newPassword.waitFor({ state: 'visible' });
 
                     await loginForm.locator(SELECTORS.LOGIN_FORM.USERNAME).fill(MESH_LOGIN.username);
                     await loginForm.locator(SELECTORS.LOGIN_FORM.PASSWORD).fill(MESH_LOGIN.password);
                     await newPassword.fill(TEMPORARY_NEW_PASSWORD);
 
-                    const pwResetLoginReq = page.waitForResponse(matchRequest('POST', '/rest/contentrepositories/*/proxy/api/v2/auth/login'));
+                    const pwResetLoginReq = waitForResponseFrom(page, 'POST', '/rest/contentrepositories/*/proxy/api/v2/auth/login');
                     await loginForm.locator(SELECTORS.LOGIN_FORM.SUBMIT).click();
                     await pwResetLoginReq;
 
-                    await managementContent.waitFor({ state: 'visible' });
+                    await expect(managementContent).toBeVisible();
                 });
 
                 await test.step('Reset the password to the original by editing own user', async () => {
@@ -294,7 +289,7 @@ test.describe('Content Repositories Module', () => {
                     await userModal.locator(SELECTORS.FORM.PASSWORD_INPUTS).first().fill(MESH_LOGIN.password);
                     await userModal.locator(SELECTORS.FORM.PASSWORD_INPUTS).last().fill(MESH_LOGIN.password);
 
-                    const updateReq = page.waitForResponse(matchRequest('POST', '/rest/contentrepositories/*/proxy/api/v2/users/*'));
+                    const updateReq = waitForResponseFrom(page, 'POST', '/rest/contentrepositories/*/proxy/api/v2/users/*');
                     await clickModalAction(userModal, 'confirm');
                     const resetRes = await updateReq;
                     const resetReqData: UserUpdateRequest = resetRes.request().postDataJSON();
@@ -305,7 +300,7 @@ test.describe('Content Repositories Module', () => {
                     // Logout and verify CR login works again
                     await logoutMeshManagement(page);
                     await loginWithCR(page);
-                    await managementContent.waitFor({ state: 'visible' });
+                    await expect(managementContent).toBeVisible();
                 });
             });
         });
@@ -337,7 +332,6 @@ test.describe('Content Repositories Module', () => {
 
                     const schemaSelectModal = page.locator(SELECTORS.PROJECT.SCHEMA_MODAL);
                     const schemaRow = await findTableRowByText(schemaSelectModal, 'example_folder', true);
-                    await schemaRow.waitFor({ state: 'visible' });
                     await selectTableRow(schemaRow);
                     await clickModalAction(schemaSelectModal, 'confirm');
 
@@ -371,62 +365,56 @@ test.describe('Content Repositories Module', () => {
                 await findTableAction(anonymousRow, 'managePermissions').click();
 
                 const permModal = page.locator('gtx-mesh-role-permissions-modal');
+                let nodesRow: Locator;
 
                 await test.step('Navigate to the target node in the trable', async () => {
                     // Navigate through project structure
                     const projectsRow = findTrableRowById(permModal, '_projects');
-                    await projectsRow.waitFor({ timeout: 60_000 });
                     await expandTrableRow(projectsRow);
 
-                    const exampleRow = findTrableRowByText(permModal, MESH_SCHEMA_PREFIX);
-                    await exampleRow.waitFor({ state: 'visible' });
+                    const exampleRow = findTrableRowByText(permModal, IMPORTER.get(NODE_MINIMAL).name);
                     const projectId = await exampleRow.evaluate((el) => {
                         return el.getAttribute('data-id');
                     });
                     await expandTrableRow(exampleRow);
 
-                    const nodesRow = findTrableRowById(permModal, `_project_${projectId}_nodes`);
-                    await nodesRow.waitFor({ timeout: 60_000 });
+                    nodesRow = findTrableRowById(permModal, `_project_${projectId}_nodes`);
+                    // Verify initial state
+                    await expect(nodesRow.locator('.permission-icon[data-id="readPublished"]')).not.toHaveClass(CLASS_GRANTED);
                     await expandTrableRow(nodesRow);
                 });
 
-                // Verify initial state
-                const minimalRow = findTrableRowByText(permModal, IMPORTER.get(NODE_MINIMAL).name);
-                await minimalRow.waitFor({ state: 'visible' });
-                await expect(minimalRow.locator('.permission-icon[data-id="readPublished"]')).not.toHaveClass(CLASS_GRANTED);
-
-                await test.step('Edit permissions for the node', async () => {
-                    await findTableAction(minimalRow, 'edit').click();
+                await test.step('Edit permissions for the project nodes', async () => {
+                    await findTableAction(nodesRow, 'edit').click();
                     const editModal = page.locator('gtx-mesh-role-permissions-edit-modal');
                     await editModal.locator('gtx-checkbox[formcontrolname="readPublished"] label').click();
 
-                    const loadRequest = page.waitForResponse(matchRequest(
+                    const permSetRequest = waitForResponseFrom(
+                        page,
                         'POST',
-                        '/rest/contentrepositories/*/proxy/api/v2/roles/*/permissions/projects/*/nodes/*',
-                    ));
+                        `/rest/contentrepositories/*/proxy/api/v2/roles/*/permissions/${IMPORTER.get(NODE_MINIMAL).name}/nodes`,
+                    );
                     await clickModalAction(editModal, 'confirm');
-                    await loadRequest;
+                    await permSetRequest;
+                    // Verify permission was set
+                    await expect(nodesRow.locator('.permission-icon[data-id="readPublished"]')).toHaveClass(CLASS_GRANTED);
                 });
-
-                // Verify permission was set
-                await expect(minimalRow.locator('.permission-icon[data-id="readPublished"]')).toHaveClass(CLASS_GRANTED);
 
                 await test.step('Apply permissions recursively to child nodes', async () => {
                     // Apply permissions recursively
-                    const recursiveLoadReq = page.waitForResponse(matchRequest(
-                        'GET',
-                        '/rest/contentrepositories/*/proxy/api/v2/roles/*/permissions/projects/*/nodes/*',
-                    ));
-                    await findTableAction(minimalRow, 'applyRecursive').click();
+                    const recursiveSetReq = waitForResponseFrom(
+                        page,
+                        'POST',
+                        `/rest/contentrepositories/*/proxy/api/v2/roles/*/permissions/${IMPORTER.get(NODE_MINIMAL).name}/nodes`,
+                    );
+                    await findTableAction(nodesRow, 'applyRecursive').click();
                     await clickModalAction(page.locator('gtx-modal-dialog'), 'confirm');
-                    await recursiveLoadReq;
+                    await recursiveSetReq;
 
-                    // Load/Open child elements first
-                    const childLoad = page.waitForResponse(matchRequest('POST', '/rest/contentrepositories/*/proxy/api/v2/*/graphql'));
-                    await expandTrableRow(minimalRow);
-                    await childLoad;
+                    // The expanded/visible nodes will be reloaded via graphql
+                    await waitForResponseFrom(page, 'POST', '/rest/contentrepositories/*/proxy/api/v2/*/graphql');
 
-                    // Verify permissions have been set
+                    // Verify permissions have been set/reloaded
                     const folderARow = findTrableRowByText(permModal, IMPORTER.get(FOLDER_A).name);
                     const folderBRow = findTrableRowByText(permModal, IMPORTER.get(FOLDER_B).name);
                     await expect(folderARow.locator('.permission-icon[data-id="readPublished"]')).toHaveClass(CLASS_GRANTED);

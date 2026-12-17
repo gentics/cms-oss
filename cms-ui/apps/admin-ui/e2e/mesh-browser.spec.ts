@@ -132,8 +132,7 @@ test.describe('Mesh Browser', () => {
 
         test('should list content', async ({ page }) => {
             const elements = page.locator('.schema-items .schema-element');
-            await elements.waitFor();
-            await expect(elements).toHaveCount(1);
+            await expect(elements).toHaveCount(5);
         });
 
         test('should be able to navigate to node content', async ({ page }) => {
@@ -149,11 +148,6 @@ test.describe('Mesh Browser', () => {
             const languageSelector = page.locator('.dropdown-language');
             const languageSelectorContext = await openContext(languageSelector);
             await languageSelectorContext.locator(`[data-id="${LANGUAGE_EN}"]`).click();
-
-            const folders = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_FOLDER}"]`);
-
-            // Navigate into the first folder
-            await folders.locator('.schema-content .schema-element .title').click();
 
             // Find the published page and click it to open the editor
             const contents = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_CONTENT}"]`);
@@ -173,17 +167,18 @@ test.describe('Mesh Browser', () => {
             // Select the language
             const languageSelector = page.locator('.dropdown-language');
             const languageSelectorContext = await openContext(languageSelector);
-            await languageSelectorContext.locator(`[data-id="${LANGUAGE_DE}"]`).click();
+            await languageSelectorContext.locator(`[data-id="${LANGUAGE_EN}"]`).click();
 
+            // Navigate into "Folder A"
             const folders = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_FOLDER}"]`);
-
-            // Navigate into the first folder
-            await folders.locator('.schema-content .schema-element .title').click();
+            await folders.locator('.schema-content .schema-element').filter({
+                hasText: IMPORTER.get(FOLDER_A).name,
+            }).locator('.title').click();
 
             // Find the published page and click it to open the editor
             const contents = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_CONTENT}"]`);
             const element = contents.locator('.schema-content .schema-element').filter({
-                hasText: IMPORTER.get(PAGE_ONE).name,
+                hasText: IMPORTER.get(PAGE_GERMAN).name,
             });
             await element.locator('.title').click();
 
@@ -191,7 +186,7 @@ test.describe('Mesh Browser', () => {
             const editor = page.locator('gtx-mesh-browser-editor');
 
             const langIndicatorPage = editor.locator('.language-indicator');
-            await expect(langIndicatorPage).toHaveText(LANGUAGE_EN);
+            await expect(langIndicatorPage).toHaveText(LANGUAGE_DE);
         });
     });
 
@@ -240,9 +235,6 @@ test.describe('Mesh Browser', () => {
                 description: 'SUP-19256',
             }],
         }, async ({ page }) => {
-            const folders = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_FOLDER}"]`);
-            await folders.locator('.schema-content .schema-element .title').click();
-
             const binaries = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_BIN_CONTENT}"]`);
             await binaries.locator('.schema-content .schema-element .title').first().click();
 
@@ -304,10 +296,6 @@ test.describe('Mesh Browser', () => {
             }],
         }, async ({ page }) => {
             const languageSelector = page.locator('.dropdown-language');
-            const folders = page.locator(`gtx-mesh-browser-schema-items[data-id="${MESH_SCHEMA_FOLDER}"]`);
-
-            // Navigate into the first folder
-            await folders.locator('.schema-content .schema-element .title').click();
 
             // Select german first
             let languageSelectorContext = await openContext(languageSelector);

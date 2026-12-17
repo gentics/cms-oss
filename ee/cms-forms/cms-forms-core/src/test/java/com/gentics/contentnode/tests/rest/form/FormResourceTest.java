@@ -30,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
@@ -70,6 +72,7 @@ import com.gentics.contentnode.rest.model.form.FormListResponse;
 import com.gentics.contentnode.rest.model.form.FormModel;
 import com.gentics.contentnode.rest.model.form.FormResponse;
 import com.gentics.contentnode.rest.model.perm.PermType;
+import com.gentics.contentnode.rest.model.request.IdSetRequest;
 import com.gentics.contentnode.rest.model.response.GenericResponse;
 import com.gentics.contentnode.rest.model.response.ItemVersionListResponse;
 import com.gentics.contentnode.rest.util.MiscUtils;
@@ -88,9 +91,11 @@ import com.gentics.contentnode.testutils.RESTAppContext.Type;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.client.WebTarget;
 
 /**
  * Test cases for forms
@@ -1213,6 +1218,80 @@ public class FormResourceTest {
 	}
 
 	@Test
+	public void testRemoveMultipleFromWastebin() throws NodeException {
+		Form first = createNoVersions(testFolder, true, null);
+		Form second = createNoVersions(testFolder, true, null);
+		Form other = createNoVersions(testFolder, true, null);
+		consume(Form::delete, first);
+		consume(Form::delete, second);
+		consume(Form::delete, other);
+
+		Integer rootFolderId = supply(() -> node.getFolder().getId());
+
+		assertRequiredPermissions(testGroup, "formtester", "formtester", restContext,
+				target -> removeMultipleFromWastebin(target, first, second),
+				Triple.of(Node.TYPE_NODE, rootFolderId, PermType.wastebin.getBit()),
+				perm(testFolder, PermType.read), perm(testFolder, PermType.viewform));
+
+		try (Trx trx = new Trx(); WastebinFilter wbf = new WastebinFilter(Wastebin.INCLUDE)) {
+			assertThat(trx.getTransaction().getObject(Form.class, first.getId())).as("First form").isNull();
+			assertThat(trx.getTransaction().getObject(Form.class, second.getId())).as("Second form").isNull();
+			assertThat(trx.getTransaction().getObject(Form.class, other.getId())).as("Form not in request").isNotNull().isDeleted();
+		}
+	}
+
+	@Test
+	public void testRemoveMultipleFromWastebinNotDeleted() throws NodeException, RestException {
+		Form deleted = createNoVersions(testFolder, true, null);
+		Form notDeleted = createNoVersions(testFolder, true, null);
+		consume(Form::delete, deleted);
+		grantWastebinPermissions();
+
+		if (feature && nodeFeature) {
+			exceptionChecker.expect(NotFoundException.class, "Das angegebene Formular wurde nicht gefunden.");
+		}
+
+		try (LoggedInClient client = restContext.client("formtester", "formtester")) {
+			removeMultipleFromWastebin(client.get().base(), deleted, notDeleted);
+		} finally {
+			assertStillInWastebin(deleted);
+			Form reloaded = execute(Form::reload, notDeleted);
+			assertThat(reloaded).as("Form not in wastebin").isNotNull().isNotDeleted();
+		}
+	}
+
+	@Test
+	public void testRemoveMultipleFromWastebinNoPermission() throws NodeException, RestException {
+		Form permitted = createNoVersions(testFolder, true, null);
+		Form notPermitted = createNoVersions(otherNodeTestFolder, true, null);
+		consume(Form::delete, permitted);
+		consume(Form::delete, notPermitted);
+		grantWastebinPermissions();
+
+		if (feature && nodeFeature) {
+			exceptionChecker.expect(ForbiddenException.class);
+		}
+
+		try (LoggedInClient client = restContext.client("formtester", "formtester")) {
+			removeMultipleFromWastebin(client.get().base(), permitted, notPermitted);
+		} finally {
+			assertStillInWastebin(permitted);
+			assertStillInWastebin(notPermitted);
+		}
+	}
+
+	@Test
+	public void testRemoveMultipleFromWastebinNoIds() throws NodeException, RestException {
+		if (feature) {
+			exceptionChecker.expect(BadRequestException.class, "Unzureichende Daten angegeben.");
+		}
+
+		try (LoggedInClient client = restContext.client("formtester", "formtester")) {
+			removeMultipleFromWastebin(client.get().base());
+		}
+	}
+
+	@Test
 	public void testRestoreFromWastebin() throws NodeException {
 		Form form = supply(testUser, () -> create(Form.class, f -> {
 			f.setFormType(FormTypeConfigurationModifier.GENERIC_TYPE);
@@ -2272,5 +2351,42 @@ public class FormResourceTest {
 		form = execute(Form::reload, form);
 
 		return form;
+	}
+
+	/**
+	 * Send the request to remove the given forms from the wastebin
+	 * @param target base target
+	 * @param forms forms to remove
+	 * @return response
+	 * @throws NodeException
+	 */
+	protected GenericResponse removeMultipleFromWastebin(WebTarget target, Form... forms) throws NodeException {
+		IdSetRequest request = new IdSetRequest();
+		request.setIds(Stream.of(forms).map(form -> Integer.toString(form.getId())).collect(Collectors.toList()));
+		return target.path("form").path("wastebin").path("delete").request().post(Entity.json(request), GenericResponse.class);
+	}
+
+	/**
+	 * Grant exactly the permissions to the test group, which are required to remove forms of the test folder from the wastebin
+	 * @throws NodeException
+	 */
+	protected void grantWastebinPermissions() throws NodeException {
+		operate(() -> executeUpdate("DELETE FROM perm WHERE usergroup_id = ?", new Object[] { testGroup.getId() }));
+		operate(() -> PermissionStore.getInstance().refreshGroupLocal(testGroup.getId()));
+		operate(() -> setPermissions(Node.TYPE_NODE, node.getFolder().getId(), Arrays.asList(testGroup),
+				new Permission(PermType.wastebin.getBit()).toString()));
+		operate(() -> setPermissions(Folder.TYPE_FOLDER, testFolder.getId(), Arrays.asList(testGroup),
+				new Permission(PermType.read.getBit(), PermType.viewform.getBit()).toString()));
+	}
+
+	/**
+	 * Assert that the form still exists in the wastebin
+	 * @param form form to check
+	 * @throws NodeException
+	 */
+	protected void assertStillInWastebin(Form form) throws NodeException {
+		try (Trx trx = new Trx(); WastebinFilter wbf = new WastebinFilter(Wastebin.INCLUDE)) {
+			assertThat(trx.getTransaction().getObject(Form.class, form.getId())).as("Form in wastebin").isNotNull().isDeleted();
+		}
 	}
 }

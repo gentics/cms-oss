@@ -28,6 +28,7 @@ import com.gentics.contentnode.auth.ApiTokenFactory;
 import com.gentics.contentnode.mcp.auth.McpRequestCredentials;
 import com.gentics.contentnode.mcp.model.Problem;
 import com.gentics.contentnode.mcp.tools.GetPermissionsTool;
+import com.gentics.contentnode.object.Construct;
 import com.gentics.contentnode.object.Folder;
 import com.gentics.contentnode.object.Node;
 import com.gentics.contentnode.object.Page;
@@ -63,6 +64,8 @@ public class GetPermissionsToolIntegrationTest {
 
 	private static McpTransportContext editorContext;
 
+	private static McpTransportContext constructAdminContext;
+
 	@BeforeClass
 	public static void setupOnce() throws NodeException {
 		testContext.getContext().getTransaction().commit();
@@ -89,6 +92,23 @@ public class GetPermissionsToolIntegrationTest {
 		SystemUser editor = supply(() -> createSystemUser("MCP", "Permission Editor", null, "mcp.permission.editor",
 				"mcp.permission.editor", Arrays.asList(editors)));
 		editorContext = context(editor);
+
+		// the same node permissions, plus the global permission to change constructs
+		UserGroup constructAdmins = supply(() -> createUserGroup("MCP Permission Construct Admins", NODE_GROUP_ID));
+		operate(() -> update("DELETE FROM perm WHERE usergroup_id = ?", constructAdmins.getId()));
+		operate(() -> PermissionStore.getInstance().refreshGroupLocal(constructAdmins.getId()));
+		operate(() -> setPermissions(Node.TYPE_NODE, node.getFolder().getId(), Arrays.asList(constructAdmins),
+				new PermHandler.Permission(PermHandler.PERM_VIEW, PermHandler.PERM_NODE_CONSTRUCT_MODIFY).toString()));
+		// the construct administration lies below the administration, as in ConstructResourceTest
+		operate(() -> setPermissions(PermHandler.TYPE_ADMIN, Arrays.asList(constructAdmins),
+				new PermHandler.Permission(PermHandler.PERM_VIEW).toString()));
+		operate(() -> setPermissions(PermHandler.TYPE_CONADMIN, Arrays.asList(constructAdmins),
+				new PermHandler.Permission(PermHandler.PERM_VIEW).toString()));
+		operate(() -> setPermissions(Construct.TYPE_CONSTRUCTS_INTEGER, Arrays.asList(constructAdmins),
+				new PermHandler.Permission(PermHandler.PERM_VIEW, PermHandler.PERM_CONSTRUCT_UPDATE).toString()));
+		SystemUser constructAdmin = supply(() -> createSystemUser("MCP", "Permission Construct Admin", null,
+				"mcp.permission.constructadmin", "mcp.permission.constructadmin", Arrays.asList(constructAdmins)));
+		constructAdminContext = context(constructAdmin);
 	}
 
 	@Test
@@ -125,6 +145,33 @@ public class GetPermissionsToolIntegrationTest {
 				Map.of("type", "node", "id", node.getId(), "permissions", List.of("updateconstructs")));
 
 		assertThat(result.get("granted")).isEqualTo(Map.of("updateconstructs", true));
+	}
+
+	/**
+	 * updateconstructs on the node alone does not allow creating a construct there: creating
+	 * also needs the global construct permission
+	 */
+	@Test
+	public void testConstructCreateNeedsTheGlobalPermission() {
+		Map<String, Object> result = success(
+				Map.of("type", "construct", "nodeId", node.getId(), "permissions", List.of("create")));
+
+		assertThat(result.get("granted")).isEqualTo(Map.of("create", false));
+		assertThat(result).containsEntry("type", "construct").doesNotContainKey("ref");
+	}
+
+	@Test
+	public void testConstructCreateWithTheGlobalPermission() {
+		Map<String, Object> result = success(constructAdminContext,
+				Map.of("type", "construct", "nodeId", node.getId(), "permissions", List.of("create")));
+
+		assertThat(result.get("granted")).isEqualTo(Map.of("create", true));
+	}
+
+	@Test
+	public void testConstructCreateInMissingNodeIsDenied() {
+		assertThat(problem(Map.of("type", "construct", "nodeId", Integer.MAX_VALUE, "permissions", List.of("create"))))
+				.containsEntry("type", Problem.TYPE_PREFIX + "permission-denied");
 	}
 
 	/**
@@ -174,13 +221,22 @@ public class GetPermissionsToolIntegrationTest {
 	}
 
 	private static CallToolResult call(Map<String, Object> arguments) {
-		return new GetPermissionsTool().call(editorContext,
+		return call(editorContext, arguments);
+	}
+
+	private static CallToolResult call(McpTransportContext context, Map<String, Object> arguments) {
+		return new GetPermissionsTool().call(context,
 				CallToolRequest.builder("get_permissions").arguments(new HashMap<>(arguments)).build());
 	}
 
 	@SuppressWarnings("unchecked")
 	private static Map<String, Object> success(Map<String, Object> arguments) {
-		CallToolResult result = call(arguments);
+		return success(editorContext, arguments);
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> success(McpTransportContext context, Map<String, Object> arguments) {
+		CallToolResult result = call(context, arguments);
 		assertThat(result.isError()).as(String.valueOf(result.content())).isNotEqualTo(Boolean.TRUE);
 
 		// calling the tool directly bypasses the SDK's output schema validation, so do that here

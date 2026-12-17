@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.junit.Test;
 
 import com.gentics.contentnode.exception.RestMappedException;
@@ -140,6 +142,14 @@ public class AbstractMcpToolTest {
 		assertThat(problem).containsEntry("type", Problem.TYPE_PREFIX + "not-found").containsEntry("status", 404)
 				.containsEntry("tool", "test").containsEntry("retryable", false)
 				.containsEntry("detail", "Page 7 not found");
+		assertThat(result.content()).hasSize(2);
+		String problemLine = ((TextContent) result.content().get(1)).text();
+		assertThat(problemLine).doesNotContain("\n");
+		try {
+			assertThat(new ObjectMapper().readValue(problemLine, Map.class)).isEqualTo(result.structuredContent());
+		} catch (Exception e) {
+			throw new AssertionError(e);
+		}
 	}
 
 	@Test

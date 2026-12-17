@@ -55,7 +55,7 @@ export class TemplateTagStatusTableComponent
         {
             id: 'missing',
             label: 'template_tag.missing',
-            fieldPath: 'template_tag.missing',
+            fieldPath: 'missing',
             align: 'right',
         },
         {

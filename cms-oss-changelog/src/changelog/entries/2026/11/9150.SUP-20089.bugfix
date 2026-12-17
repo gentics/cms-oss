@@ -1,0 +1,1 @@
+Core: When a tag was re-rendered in the page editor of a channel after applying the tag dialog, URL parts (page, file, image, folder) pointing to an object of another channel were rendered with the editing channel instead of the selected one. This made valid cross-channel links appear broken until the page was saved and reloaded.

@@ -22,10 +22,7 @@ h4. Environment variables
 
 |_.Variable               |_.Default     |_.Description                                              |
 | CONFIG_ACCESS_SUBNET    | 127.0.0.0/8  | The network allowed to fetch the config via /.Node/?do=24 |
-| ADD_JAVA_OPTS           |              | Additional java options                                   |
-| JAVA_XMS                | 1024m        | Initial JVM memory allocation pool                        |
-| JAVA_XMX                | 1024m        | Maximum JVM memory allocation pool                        |
-| JAVA_GC_OPTS            | -XX:+PrintGC | JVM GC settings                                           |
+| ADD_JAVA_OPTS           | -Xmx1g       | JVM options (e.g. memory, GC settings), passed to the JVM as JAVA_TOOL_OPTIONS. If unset or empty, -Xmx1g is used |
 | LICENSEKEY              | (empty)      | GCMS License key              |
 | LICENSEKEY_PATH         | /cms/keys/license.key     | Path to license key file in the container |
 | PRIVATEKEY_PATH         | /cms/keys/private-key.jwk | Path to the private key of the CMS in the container |

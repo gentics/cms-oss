@@ -104,6 +104,6 @@ public class FileURLPartType extends UrlPartType {
 		Transaction t = TransactionManager.getCurrentTransaction();
 
 		setTargetFile(t.getObject(File.class, property.getFileId(), -1, false));
-		setNode(t.getObject(Node.class, property.getNodeId()));
+		setNode(t.getObject(Node.class, property.getNodeId(), -1, false));
 	}
 }

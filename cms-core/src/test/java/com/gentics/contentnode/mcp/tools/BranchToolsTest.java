@@ -156,6 +156,45 @@ public class BranchToolsTest {
 	}
 
 	@Test
+	public void testUnsavedPageShowsChangedTemplateOfBranch() throws Exception {
+		int branch = branch("unsaved");
+		int folderId = supply(() -> node.getFolder().getId());
+		call(new UpdateTemplateTool(), Map.of("id", template.getId(), "branch", branch, "source",
+				"<article><node text></article>", "templateTags",
+				List.of(Map.of("name", "text", "constructKeyword", PREFIX + "text"))));
+		Map<String, Object> page = Map.of("templateId", template.getId(), "folderId", folderId, "tags",
+				Map.of("text", Map.of("properties", Map.of("text", "Sample headline"))));
+
+		Map<String, Object> rendered = call(new RenderPreviewTool(), Map.of("page", page, "branch", branch));
+		assertThat((String) rendered.get("html")).contains("<article>").contains("Sample headline");
+		assertThat(rendered).containsEntry("branch", branch).doesNotContainKeys("previewUrl", "ref");
+		assertThat(((Map<?, ?>) rendered.get("template")).get("id")).isNotNull();
+		java.util.Set<Integer> saved = supply(
+				t -> DBUtils.select("SELECT id FROM page WHERE template_id = " + template.getId(), DBUtils.IDS));
+		assertThat(saved).as("nothing is saved").isEmpty();
+
+		assertThatThrownBy(() -> call(new RenderPreviewTool(), Map.of("branch", branch, "page", Map.of("templateId",
+				template.getId(), "folderId", folderId, "tags", Map.of("other", Map.of("properties", Map.of("text", "x")))))))
+				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no tag 'other'");
+		assertThatThrownBy(() -> call(new RenderPreviewTool(), Map.of("pageId", 1, "page", page)))
+				.isInstanceOf(IllegalArgumentException.class).hasMessageContaining("exactly one");
+	}
+
+	@Test
+	public void testUnsavedPageRefusesTemplateCreatedInBranch() throws Exception {
+		int branch = branch("unsavednew");
+		int folderId = supply(() -> node.getFolder().getId());
+		Map<String, Object> created = call(new CreateTemplateTool(), Map.of("nodeId", node.getId(), "folderIds",
+				List.of(folderId), "name", "Design article", "source", "<article><node text></article>", "templateTags",
+				List.of(Map.of("name", "text", "constructKeyword", PREFIX + "text")), "branch", branch));
+		int templateId = (Integer) ((Map<?, ?>) ((Map<?, ?>) created.get("template")).get("ref")).get("id");
+
+		assertThatThrownBy(() -> call(new RenderPreviewTool(), Map.of("branch", branch, "page",
+				Map.of("templateId", templateId, "folderId", folderId)))).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("created in the branch");
+	}
+
+	@Test
 	public void testCleanMerge() throws Exception {
 		int branch = branch("clean");
 		call(new UpdateConstructTool(), Map.of("id", constructId, "branch", branch, "description", Map.of("en", "merged")));

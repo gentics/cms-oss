@@ -110,14 +110,29 @@ public class UpdatePageTagsTool extends AbstractMcpTool {
 		@SuppressWarnings("unchecked")
 		static Request of(Map<String, Object> arguments) {
 			int pageId = Args.id(arguments, ARG_PAGE_ID);
-			if (!(arguments.get(ARG_TAGS) instanceof Map<?, ?> tagsArg) || tagsArg.isEmpty()
-					|| tagsArg.size() > MAX_ITEMS) {
-				throw new IllegalArgumentException(
-						"Argument '%s' must be an object with 1 to %d tags".formatted(ARG_TAGS, MAX_ITEMS));
-			}
 			List<String> deleteTags = Args.stringList(arguments, ARG_DELETE_TAGS, MAX_DELETE_TAGS, MAX_NAME_LENGTH);
 			if (deleteTags == null) {
 				deleteTags = List.of();
+			}
+			Map<String, TagValues> tags = tagValues(arguments.get(ARG_TAGS), deleteTags);
+
+			return new Request(pageId, tags, booleanArg(arguments, ARG_CREATE_MISSING, false), deleteTags,
+					booleanArg(arguments, ARG_CREATE_VERSION, true));
+		}
+
+		/**
+		 * Validate the tag values of the tags argument
+		 * @param tagsArgument value of the tags argument
+		 * @param deleteTags names of tags to delete, which must not be written
+		 * @return values by tag name
+		 * @throws IllegalArgumentException for missing or invalid values
+		 */
+		@SuppressWarnings("unchecked")
+		static Map<String, TagValues> tagValues(Object tagsArgument, List<String> deleteTags) {
+			if (!(tagsArgument instanceof Map<?, ?> tagsArg) || tagsArg.isEmpty()
+					|| tagsArg.size() > MAX_ITEMS) {
+				throw new IllegalArgumentException(
+						"Argument '%s' must be an object with 1 to %d tags".formatted(ARG_TAGS, MAX_ITEMS));
 			}
 
 			Map<String, TagValues> tags = new LinkedHashMap<>();
@@ -156,8 +171,7 @@ public class UpdatePageTagsTool extends AbstractMcpTool {
 						"The values have %d bytes, at most %d are allowed".formatted(bytes, MAX_VALUE_BYTES));
 			}
 
-			return new Request(pageId, tags, booleanArg(arguments, ARG_CREATE_MISSING, false), deleteTags,
-					booleanArg(arguments, ARG_CREATE_VERSION, true));
+			return tags;
 		}
 	}
 

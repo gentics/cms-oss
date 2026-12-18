@@ -4,8 +4,11 @@ import { useTranslation } from 'react-i18next';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
 
+import { TagTypeList } from '@/components/TagTypeList/TagTypeList';
 import type { FrameElement } from '@/helper/frameEditing/frameEditing';
+import { tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useEditingStore } from '@/store/useEditingStore';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 import styles from './LayerTree.module.css';
 
@@ -25,7 +28,7 @@ interface Row {
 
 /**
  * The layers of the open template in editing mode (mockup `hRenderTree`), in the panel's "Tag types" tab: two lists,
- * Tag types and Elements. Tag types are not made yet, so Elements is shown, and Tag types only says there are none.
+ * Tag types (`TagTypeList`), shown first once the open template has any, and Elements.
  *
  * Elements is the page's selectable elements as a tree (as the frame lists them, `useEditingStore`), one line each:
  * a chevron for a container, an icon for its kind (none for a layout container), its text or name, and its kind on
@@ -35,8 +38,7 @@ interface Row {
  * rows are marked, wherever they were selected. Keyboard: the tree is one tab stop; ↑ ↓ Home End move, → opens (then
  * goes to the first child), ← closes (or goes to the parent), Enter or Space acts as a click, with Shift as Shift+click.
  *
- * `SetPanel` keys it by the open template, so another template starts with every container closed. The next ticket's
- * tag types, and their settings as a drill-down, belong in the Tag types list.
+ * `SetPanel` keys it by the open template, so another template starts with every container closed.
  */
 export function LayerTree() {
     const { t } = useTranslation();
@@ -44,8 +46,12 @@ export function LayerTree() {
     const selectedIds = useEditingStore((state) => state.selection?.ids);
     const hoveredId = useEditingStore((state) => state.hoveredId);
     const send = useEditingStore((state) => state.send);
+    const templateKey = useEditingStore((state) => state.templateKey);
+    const tagTypes = useTagTypeStore((state) => state.tagTypes);
+    // The tag types with a place on the open template, as the list shows them (mockup `ord.length`).
+    const tagTypeCount = tagTypesOn(tagTypes, templateKey ?? '').length;
     // Elements while there are no tag types (mockup `hTreeTab`: "Tagtypen" once there is one).
-    const [view, setView] = useState<View>('elements');
+    const [view, setView] = useState<View>(tagTypeCount > 0 ? 'tagTypes' : 'elements');
     const [openIds, setOpenIds] = useState<ReadonlySet<number>>(new Set());
     const [focusedId, setFocusedId] = useState<number | null>(null);
     const rowRefs = useRef(new Map<number, HTMLDivElement>());
@@ -128,7 +134,7 @@ export function LayerTree() {
                 <TabsTrigger value="tagTypes">
                     <ComponentIcon size={14} />
                     {t('studio.layers.tagTypes')}
-                    <span className={styles.count} aria-hidden="true">0</span>
+                    <span className={styles.count} aria-hidden="true">{tagTypeCount}</span>
                 </TabsTrigger>
                 <TabsTrigger value="elements">
                     <ListTreeIcon size={14} />
@@ -138,7 +144,7 @@ export function LayerTree() {
             </TabsList>
 
             <TabsContent value="tagTypes">
-                <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>
+                <TagTypeList />
             </TabsContent>
 
             <TabsContent value="elements">

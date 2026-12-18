@@ -1,0 +1,15 @@
+/* The tag type operations in the selection bar (mockup `.tbar .sep`, `.tact`): separators between its groups. */
+
+.separator {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border-subtle);
+}
+
+.text {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -101,19 +101,16 @@
             "empty": "This version has no templates yet.",
             "loadFailed": "The templates could not be loaded.",
             "editOn": "Edit",
-            "editOff": "Stop editing"
+            "editOff": "Stop editing",
+            "tagTypeCount_one": "1 tag type",
+            "tagTypeCount_other": "{{count}} tag types",
+            "review": "Review"
         },
         "panel": {
             "label": "Panel",
-            "tabs": {
-                "tagTypes": "Tag types",
-                "checks": "Checks",
-                "publishing": "Publishing"
-            },
+            "templates": "Templates",
             "empty": {
-                "tagTypes": "No tag types yet.",
-                "checks": "No checks yet.",
-                "publishing": "Nothing to publish yet."
+                "tagTypes": "No tag types yet."
             },
             "toggle": "Expand / collapse panel",
             "resize": "Resize the panel (drag or arrow keys)"
@@ -144,6 +141,69 @@
             "background": "Background",
             "quoteOpen": "“",
             "quoteClose": "”"
+        },
+        "tagTypes": {
+            "part": {
+                "heading": "heading",
+                "text": "text",
+                "image": "image",
+                "link": "link",
+                "background": "background"
+            },
+            "newName": "Tag type {{n}}",
+            "listName": "{{name}} list",
+            "group": "Create tag type (G)",
+            "splitOff": "Split off from “{{name}}” into a tag type of its own (G)",
+            "combine": "Combine",
+            "combineTitle_one": "Combine {{count}} tag type into one",
+            "combineTitle_other": "Combine {{count}} tag types into one",
+            "addTo": "Add to “{{name}}”",
+            "sameAs": "Same as {{name}} (L)",
+            "sameAsLink": "Same as {{name}} · click to link",
+            "takeOut": "Take out of the tag type (Del)",
+            "dissolve": "Dissolve tag type (Shift+G)",
+            "blocked": {
+                "integration": "Integration block: its data model cannot be changed",
+                "static": "Static markup – mark it as a tag type first",
+                "outside": "Lies outside “{{name}}”, which is used in other places too"
+            },
+            "repeatTitle": "Repetition detected",
+            "repeatPlain": "Group statically",
+            "repeatList": "Save as repetition",
+            "repeatListDescription": "One tag type for all {{count}} items – extendable as a list.",
+            "alsoAloneOn": "{{name}} also appears alone on {{pages}} – it stays a tag type of its own there",
+            "cancel": "Cancel",
+            "undo": "Undo",
+            "toast": {
+                "created": "“{{name}}” created",
+                "splitOff": "“{{name}}” split off from “{{from}}”",
+                "combined_one": "{{count}} tag type combined into “{{name}}”",
+                "combined_other": "{{count}} tag types combined into “{{name}}”",
+                "added": "Added to “{{name}}”",
+                "linked": "Linked with “{{name}}”",
+                "takenOut_one": "{{count}} element taken out",
+                "takenOut_other": "{{count}} elements taken out",
+                "dissolved": "“{{name}}” dissolved",
+                "saved": "Tag types saved"
+            },
+            "kind": {
+                "content": "Content",
+                "layout_only": "Layout only",
+                "integration": "External data",
+                "list": "Repeats"
+            },
+            "list": "Tag types of the set",
+            "confirmed": "Confirmed",
+            "review": "Review",
+            "placeName": "{{name}} {{n}}",
+            "spots_one": "{{count}} place",
+            "spots_other": "{{count}} places",
+            "save": "Save",
+            "saveTitle": "Save the tag types as a new version",
+            "unsaved": "Not saved",
+            "loadFailed": "The tag types could not be loaded.",
+            "saveFailed": "The tag types could not be saved.",
+            "changedMeanwhile": "Someone saved the set in the meantime. Reload it to see their version."
         }
     }
 }

@@ -238,7 +238,7 @@ test.describe('App', () => {
         // Editing off: no tree.
         await page.getByRole('button', { name: 'Edit' }).click();
         await expect(tree).toBeHidden();
-        await expect(page.getByRole('region', { name: 'Tag types' })).toHaveText('No tag types yet.');
+        await expect(page.getByRole('complementary', { name: 'Panel' }).getByText('No tag types yet.')).toBeVisible();
     });
 
     test('floats the selection bar 8 px above the selection', async ({ page }) => {
@@ -277,6 +277,182 @@ test.describe('App', () => {
         await expect(page.getByRole('toolbar')).toHaveAccessibleName('2 selected');
     });
 
+    test('groups a teaser into a tag type, links the look-alikes with a click, takes an element out and undoes it', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 1400 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const bar = page.getByRole('toolbar');
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+        const list = panel.getByRole('list', { name: 'Tag types of the set' });
+        const teasers = home.getByRole('article');
+
+        // The first teaser with everything in it (its picture, the box around its heading and text): its heading, then its
+        // parents up to the card.
+        await teasers.first().getByRole('heading').click();
+        await bar.getByRole('button', { name: 'Select parent' }).click();
+        await bar.getByRole('button', { name: 'Select parent' }).click();
+        await expect(bar).toHaveAccessibleName('5 selected');
+        await page.keyboard.press('g');
+        await expect(page.getByText('“Tag type 1” created')).toBeVisible();
+        await expect(bar).toBeHidden();
+
+        await panel.getByRole('tab', { name: /Tag types/ }).last().click();
+        await expect(list.getByRole('button', { name: 'Tag type 1 · 1 place · Content · Confirmed' })).toBeVisible();
+
+        // The other two teasers are built alike: their labels link them.
+        for (const index of [1, 2]) {
+            const box = (await teasers.nth(index).boundingBox())!;
+
+            await page.mouse.click(box.x + 12, box.y - 10);
+            await expect(page.getByText('Linked with “Tag type 1”')).toHaveCount(index);
+        }
+
+        await expect(list.getByRole('button', { name: 'Tag type 1 · 3 places · Content · Confirmed' })).toBeVisible();
+
+        // Its places, named after their headings.
+        const places = list.getByRole('list', { name: 'Tag type 1' }).getByRole('button');
+        const headings = (await teasers.getByRole('heading').allTextContents()).map((text) => text.trim());
+
+        await expect(places).toHaveText(headings);
+
+        // Hovering a place lets only its frame glow in the page (drawn in the frame's closed overlay, so compared as pixels).
+        const around = async (index: number) => {
+            const box = (await teasers.nth(index).boundingBox())!;
+
+            return page.screenshot({ clip: { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 16 } });
+        };
+        const [first, second] = [await around(0), await around(1)];
+
+        await places.nth(1).hover();
+        await expect.poll(async () => (await around(1)).equals(second)).toBe(false);
+        expect((await around(0)).equals(first)).toBe(true);
+        await page.mouse.move(0, 0);
+        await expect.poll(async () => (await around(1)).equals(second)).toBe(true);
+
+        // Taken out of the tag type, which keeps it for its other places; undone.
+        await teasers.first().getByRole('heading').click();
+        await expect(bar.getByRole('button', { name: 'Take out of the tag type (Del)' })).toBeVisible();
+        await page.keyboard.press('Delete');
+
+        const toast = page.locator('[data-slot="toast"]', { hasText: '1 element taken out' });
+
+        await toast.getByRole('button', { name: 'Undo' }).click();
+        await expect(toast).toBeHidden();
+        await expect(places).toHaveText(headings);
+
+        // Grouping the heading alone splits it off.
+        await teasers.first().getByRole('heading').click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await expect(bar.getByRole('button', { name: 'Split off from “Tag type 1” into a tag type of its own (G)' })).toBeVisible();
+        await page.keyboard.press('g');
+        await expect(page.getByText('“Tag type 2” split off from “Tag type 1”')).toBeVisible();
+        await expect(list.locator('button[aria-expanded]')).toHaveCount(2);
+
+        // Dissolved with Shift+G.
+        await teasers.first().getByRole('heading').click();
+        await expect(bar.getByRole('button', { name: 'Dissolve tag type (Shift+G)' })).toBeVisible();
+        await page.keyboard.press('Shift+G');
+        await expect(page.getByText('“Tag type 2” dissolved')).toBeVisible();
+    });
+
+    test('makes repeated teasers a list, and combines two tag types', async ({ page }) => {
+        // The teasers lie completely inside the page's visible part, as a drag frame covers only that.
+        await page.setViewportSize({ width: 1280, height: 1400 });
+        await page.goto('/#/sets/12');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const home = page.frameLocator('iframe[title="Template home"]');
+        const bar = page.getByRole('toolbar');
+        const list = page.getByRole('complementary', { name: 'Panel' }).getByRole('list', { name: 'Tag types of the set' });
+        const teasers = home.getByRole('article');
+
+        // A frame around the three teasers.
+        const first = (await teasers.first().boundingBox())!;
+        const last = (await teasers.last().boundingBox())!;
+
+        await page.mouse.move(first.x - 4, first.y - 4);
+        await page.mouse.down();
+        await page.mouse.move(first.x + 40, first.y + 40, { steps: 3 });
+        await page.mouse.move(last.x + last.width + 4, last.y + last.height + 4, { steps: 3 });
+        await page.mouse.up();
+        await expect(bar).toHaveAccessibleName(/selected/);
+        await bar.getByRole('button', { name: 'Create tag type (G)' }).click();
+
+        const question = page.getByRole('group', { name: 'Repetition detected' });
+
+        await expect(question).toContainText('One tag type for all 3 items – extendable as a list.');
+        await question.getByRole('button', { name: 'Save as repetition' }).click();
+        await expect(page.getByText('“Tag type 1 list” created')).toBeVisible();
+
+        await page.getByRole('complementary', { name: 'Panel' }).getByRole('tab', { name: /Tag types/ }).last().click();
+        // The list first, then its item's tag type.
+        const rows = list.locator('button[aria-expanded]');
+
+        await expect(rows.nth(0)).toHaveAccessibleName('Tag type 1 list · 1 place · Content · Repeats · Confirmed');
+        await expect(rows.nth(1)).toHaveAccessibleName('Tag type 1 · 3 places · Content · Confirmed');
+
+        // The hero's heading and its text, each a tag type, combined into one.
+        const hero = home.getByRole('heading', { level: 1 });
+
+        const intro = home.getByText('Power, gas and water', { exact: false }).first();
+
+        // Each key once the Studio knows the selection, which the page reports after the click.
+        await hero.click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await page.keyboard.press('g');
+        await expect(page.getByText('“Tag type 3” created')).toBeVisible();
+        await intro.click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await page.keyboard.press('g');
+        await expect(page.getByText('“Tag type 4” created')).toBeVisible();
+        await hero.click();
+        await intro.click({ modifiers: ['Shift'] });
+        await bar.getByRole('button', { name: 'Combine 2 tag types into one' }).click();
+        // Named after the first.
+        await expect(page.getByText('2 tag types combined into “Tag type 3”')).toBeVisible();
+        await expect(rows).toHaveCount(3);
+    });
+
+    test('saves the tag types as a new version of the set, which opens with them', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        // The second set, as saving changes the dev server's files until it restarts; set back at the end.
+        await page.goto('/#/sets/15');
+        await page.getByRole('button', { name: 'Open home' }).click();
+
+        const heading = page.frameLocator('iframe[title="Template home"]').getByRole('heading', { level: 1, name: 'Fair 2027' });
+        const bar = page.getByRole('toolbar');
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+        const save = panel.getByRole('button', { name: 'Save' });
+
+        await heading.click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await page.keyboard.press('g');
+        await expect(page.getByText('“Tag type 1” created')).toBeVisible();
+        await panel.getByRole('tab', { name: /Tag types/ }).last().click();
+        await save.click();
+        await expect(page.getByText('Tag types saved')).toBeVisible();
+        await expect(save).toBeHidden();
+
+        await page.reload();
+        await page.getByRole('button', { name: 'Open home' }).click();
+        await panel.getByRole('tab', { name: /Tag types/ }).last().click();
+        await expect(panel.getByRole('list', { name: 'Tag types of the set' }).getByRole('button', { name: 'Tag type 1 · 1 place · Content · Confirmed' })).toBeVisible();
+        await expect(save).toBeHidden();
+
+        // Dissolved and saved again: none.
+        await heading.click();
+        await expect(bar).toHaveAccessibleName('1 selected');
+        await page.keyboard.press('Shift+G');
+        await save.click();
+        await expect(page.getByText('Tag types saved')).toBeVisible();
+        await page.reload();
+        await page.getByRole('button', { name: 'Open home' }).click();
+        await panel.getByRole('tab', { name: /Tag types/ }).last().click();
+        await expect(panel.getByRole('tabpanel', { name: 'Tag types' })).toContainText('No tag types yet.');
+    });
+
     test('shows the panel on the left, resizes and collapses it', async ({ page }) => {
         await page.goto('/#/sets/12');
 
@@ -285,7 +461,10 @@ test.describe('App', () => {
         const viewport = page.viewportSize()!;
         const box = async () => (await panel.boundingBox())!;
 
-        await expect(panel.getByRole('region', { name: 'Tag types' })).toHaveText('No tag types yet.');
+        // No tabs, as nothing feeds Checks and Publishing yet: a title, the templates with their number.
+        await expect(panel.getByRole('tab')).toHaveCount(0);
+        await expect(panel.getByRole('heading', { level: 2 })).toHaveText('Templates3');
+        await expect(panel.getByText('No tag types yet.')).toBeVisible();
         // On the left, 380 px wide; the canvas beside it.
         await expect.poll(async () => (await box()).width).toBe(380);
         expect((await box()).x).toBe(0);
@@ -311,11 +490,15 @@ test.describe('App', () => {
         await page.keyboard.press('Home');
         await expect.poll(async () => Math.round((await box()).width)).toBe(380);
 
-        // The active tab collapses it to a column of the tabs' icons; one of them opens it on its tab.
-        await panel.getByRole('tab', { name: 'Tag types' }).click();
+        // The chevron collapses it to a column with only the chevron, which opens it again.
+        const toggle = panel.getByRole('button', { name: 'Expand / collapse panel' });
+
+        await toggle.click();
         await expect.poll(async () => Math.round((await box()).width)).toBe(48);
-        await panel.getByRole('button', { name: 'Checks' }).click();
-        await expect(panel.getByRole('region', { name: 'Checks' })).toHaveText('No checks yet.');
+        await expect(panel.getByRole('button')).toHaveCount(1);
+        await toggle.click();
+        await expect.poll(async () => Math.round((await box()).width)).toBe(380);
+        await expect(panel.getByText('No tag types yet.')).toBeVisible();
     });
 
     // The name's link covers the whole card (TemplateCard.module.css, `.open::after`); delete stays its own button.
@@ -412,7 +595,7 @@ test.describe('App on a phone', () => {
         await expect(page.getByRole('main', { name: 'stadtwerke-relaunch' })).toBeVisible();
         await expect(panel).toBeHidden();
         await page.getByRole('button', { name: 'Show the panel' }).click();
-        await expect(panel.getByRole('region', { name: 'Tag types' })).toBeVisible();
+        await expect(panel.getByText('No tag types yet.')).toBeVisible();
         await expect(panel.getByRole('separator')).toHaveCount(0);
         await expect(page.getByRole('tablist', { name: 'Templates' })).toBeHidden();
         const main = (await page.getByRole('main').boundingBox())!;

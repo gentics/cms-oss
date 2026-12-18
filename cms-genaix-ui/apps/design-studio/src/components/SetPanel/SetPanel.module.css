@@ -25,7 +25,7 @@
   max-width: calc(100% - 320px);
 }
 
-/* Collapsed: a 48 px column of the tabs' icons. */
+/* Collapsed: a 48 px column with the chevron. */
 .panel[data-open='false'] {
   width: 48px;
 }
@@ -65,9 +65,26 @@
   border-bottom: 0;
 }
 
-/* Only the active tab shows its name; the others their icon (and the name as their tooltip). */
-.tabLabel[data-active='false'] {
-  display: none;
+/* What the panel lists (mockup `.bsheet-title`): the open template, or "Templates" with their number. */
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .spacer {

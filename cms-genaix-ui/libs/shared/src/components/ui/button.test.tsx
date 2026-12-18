@@ -104,6 +104,16 @@ describe('Button', () => {
         expect(button).toHaveAttribute('aria-expanded', 'true');
     });
 
+    it('has a row variant and size for a list in a panel', () => {
+        render(<Button variant="row" size="row" aria-expanded>Tag type 1</Button>, { wrapper: UiProvider });
+
+        const button = screen.getByRole('button', { name: 'Tag type 1' });
+
+        expect(button).toHaveAttribute('data-variant', 'row');
+        expect(button).toHaveAttribute('data-size', 'row');
+        expect(button).toHaveClass('w-full', 'justify-start', 'min-h-36');
+    });
+
     it('has a mini icon size for chips and passages', () => {
         render(<Button variant="ghost" size="icon-xs" aria-label="Remove">×</Button>, { wrapper: UiProvider });
 

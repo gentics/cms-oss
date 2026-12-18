@@ -791,6 +791,8 @@
             "sources": "Quellen",
             "disclosure": "Aufklapp-Überschrift",
             "section": "Wartet auf Ihre Freigabe",
+            "row": "Listenzeile",
+            "rowText": "Tagtyp 1",
             "tile": "Neu-Kachel",
             "tileText": "Neues Template-Set"
         },

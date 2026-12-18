@@ -1,9 +1,12 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { UiProvider } from '@shared/components/ui/provider';
+import { createWrapper } from '@shared/test/renderWithProviders';
 
+import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
+import type { DesignTemplate } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import { SetPanel } from './SetPanel';
@@ -45,14 +48,19 @@ function stubLayout() {
     });
 }
 
+/** The panel of set 12, whose current revision has four templates (as the canvas loaded them). */
 function renderPanel() {
-    return render(<div data-testid="body"><SetPanel /></div>, { wrapper: UiProvider });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const templates: DesignTemplate[] = ['home', 'kontakt', 'news', 'service'].map((key) => ({ key, files: { de: `pages/${key}.de.html` } }));
+
+    queryClient.setQueryData(templateSetKeys.templates('12', 'r0002-7f3a', 'imported'), templates);
+
+    return render(<div data-testid="body"><SetPanel setId="12" revisionId="r0002-7f3a" variant="imported" /></div>, { wrapper: createWrapper(queryClient) });
 }
 
 const panel = () => screen.getByRole('complementary', { name: 'Panel' });
 const splitter = () => screen.getByRole('separator', { name: 'Resize the panel (drag or arrow keys)' });
-/** The open tab's pane; `null` while collapsed. */
-const pane = () => screen.queryByRole('region', { name: /^(Tag types|Checks|Publishing)$/ });
+const title = () => screen.queryByRole('heading', { level: 2 });
 const toggle = () => screen.getByRole('button', { name: 'Expand / collapse panel' });
 
 describe('SetPanel', () => {
@@ -61,6 +69,7 @@ describe('SetPanel', () => {
         HTMLElement.prototype.setPointerCapture = vi.fn();
         callbacks = [];
         stubLayout();
+        useEditingStore.getState().reset();
     });
 
     afterEach(() => {
@@ -68,14 +77,13 @@ describe('SetPanel', () => {
         vi.restoreAllMocks();
     });
 
-    it('opens on its first tab, Tag types, at the CSS\'s width with the Workspace\'s splitter on its edge', () => {
+    it('shows no tabs, the templates with their number as its title, at the CSS\'s width with the Workspace\'s splitter on its edge', () => {
         renderPanel();
 
-        const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-
-        expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual(['Tag types', 'Checks', 'Publishing']);
-        expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-        expect(within(screen.getByRole('region', { name: 'Tag types' })).getByText('No tag types yet.')).toBeInTheDocument();
+        // As the mockup: tabs only once there is something to switch to (checks, publishing).
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+        expect(title()).toHaveTextContent('Templates4');
+        expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
         expect(toggle()).toHaveAttribute('aria-expanded', 'true');
         expect(panel().style.width).toBe('');
         expect(splitter()).toHaveAttribute('aria-orientation', 'vertical');
@@ -84,10 +92,13 @@ describe('SetPanel', () => {
         expect(screen.queryByRole('button', { name: /^Move the panel/ })).not.toBeInTheDocument();
     });
 
-    it('shows the open template\'s layers in Tag types while editing, a new tree for each template, else its notice', async () => {
+    it('shows the open template\'s name and its layers while editing, a new tree for each template, else its notice', async () => {
         const user = userEvent.setup();
         const store = useEditingStore.getState();
-        const elements = [{ id: 1, parentId: null, tag: 'nav', kind: 'container' as const, text: '', hasBackground: false }, { id: 2, parentId: 1, tag: 'a', kind: 'link' as const, text: 'Private', hasBackground: false }];
+        const elements = [
+            { id: 1, parentId: null, tag: 'nav', kind: 'container' as const, text: '', hasBackground: false, selector: 'body > nav', className: '' },
+            { id: 2, parentId: 1, tag: 'a', kind: 'link' as const, text: 'Private', hasBackground: false, selector: 'body > nav > a', className: '' },
+        ];
 
         store.reset();
         renderPanel();
@@ -97,6 +108,7 @@ describe('SetPanel', () => {
             store.openTemplate('home');
             store.setElements(elements);
         });
+        expect(title()).toHaveTextContent(/^home$/);
         expect(screen.queryByText('No tag types yet.')).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('treeitem', { name: 'Navigation' }));
@@ -111,52 +123,34 @@ describe('SetPanel', () => {
 
         act(() => store.setEditing(false));
         expect(screen.queryByRole('tree')).not.toBeInTheDocument();
-        expect(within(screen.getByRole('region', { name: 'Tag types' })).getByText('No tag types yet.')).toBeInTheDocument();
+        expect(title()).toHaveTextContent(/^news$/);
+        expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
 
         act(() => {
             store.setEditing(true);
             store.openTemplate(null);
         });
+        expect(title()).toHaveTextContent('Templates4');
         expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
-
-        await user.click(screen.getByRole('tab', { name: 'Checks' }));
-        act(() => {
-            store.openTemplate('home');
-            store.setElements(elements);
-        });
-        expect(screen.queryByRole('tree')).not.toBeInTheDocument();
-        expect(screen.getByText('No checks yet.')).toBeInTheDocument();
         store.reset();
     });
 
-    it('shows the tab clicked; a click on the active tab collapses the panel to a button per tab', async () => {
+    it('collapses with its chevron to a column with only the chevron, which opens it again', async () => {
         const user = userEvent.setup();
 
         renderPanel();
 
-        await user.click(screen.getByRole('tab', { name: 'Checks' }));
-        expect(screen.getByRole('region', { name: 'Checks' })).toHaveTextContent('No checks yet.');
-
-        await user.click(screen.getByRole('tab', { name: 'Checks' }));
-        expect(pane()).not.toBeInTheDocument();
-        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-        expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+        await user.click(toggle());
         expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-
-        await user.click(screen.getByRole('button', { name: 'Publishing' }));
-        expect(screen.getByRole('tab', { name: 'Publishing' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('region', { name: 'Publishing' })).toHaveTextContent('Nothing to publish yet.');
-    });
-
-    it('collapses and opens again with its chevron', async () => {
-        const user = userEvent.setup();
-
-        renderPanel();
+        expect(screen.getAllByRole('button')).toEqual([toggle()]);
+        expect(title()).not.toBeInTheDocument();
+        expect(screen.queryByText('No tag types yet.')).not.toBeInTheDocument();
+        expect(screen.queryByRole('separator')).not.toBeInTheDocument();
 
         await user.click(toggle());
-        expect(pane()).not.toBeInTheDocument();
-        await user.click(toggle());
-        expect(screen.getByRole('region', { name: 'Tag types' })).toBeInTheDocument();
+        expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+        expect(title()).toHaveTextContent('Templates4');
+        expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
     });
 
     it('is resized with ← →, within its limits, and reset with Home', async () => {
@@ -192,19 +186,13 @@ describe('SetPanel', () => {
         expect(panel()).toHaveStyle({ width: '500px' });
     });
 
-    it('on a phone, where it takes the canvas\'s place, has no splitter and does not collapse', async () => {
-        const user = userEvent.setup();
-
+    it('on a phone, where it takes the canvas\'s place, has no splitter and does not collapse', () => {
         vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));
         renderPanel();
 
         expect(screen.queryByRole('separator')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Expand / collapse panel' })).not.toBeInTheDocument();
-
-        await user.click(screen.getByRole('tab', { name: 'Tag types' }));
-        expect(screen.getByRole('region', { name: 'Tag types' })).toBeInTheDocument();
-
-        await user.click(screen.getByRole('tab', { name: 'Checks' }));
-        expect(screen.getByRole('region', { name: 'Checks' })).toBeInTheDocument();
+        expect(title()).toHaveTextContent('Templates4');
+        expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
     });
 });

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
-import type { FrameCommand } from '@/helper/frameEditing/frameEditing';
+import type { FrameCommand, FrameGroup } from '@/helper/frameEditing/frameEditing';
 
 import { TemplateFrame } from './TemplateFrame';
 
@@ -214,8 +214,8 @@ describe('TemplateFrame', () => {
         const { rerender } = render(frame(), { wrapper: createWrapper(queryClient) });
         const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
         const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
-        const nav = { id: 3, parentId: null, tag: 'nav', kind: 'container', text: '', hasBackground: false };
-        const link = { id: 4, parentId: 3, tag: 'a', kind: 'link', text: 'Private', hasBackground: false };
+        const nav = { id: 3, parentId: null, tag: 'nav', kind: 'container', text: '', hasBackground: false, selector: 'body > nav', className: 'menu' };
+        const link = { id: 4, parentId: 3, tag: 'a', kind: 'link', text: 'Private', hasBackground: false, selector: 'body > nav > a', className: '' };
         const selection = { count: 1, canSelectParent: true, rect: null, viewport: { width: 1000, height: 700 } };
 
         post({ type: 'gx-frame-tree', elements: [nav, link] }, window);
@@ -251,6 +251,94 @@ describe('TemplateFrame', () => {
             [{ type: 'gx-frame-command', command: 'toggle', id: 4 }, '*'],
             [{ type: 'gx-frame-command', command: 'hover', id: null }, '*'],
         ]);
+    });
+
+    it('sends the tag types\' areas once the frame has its page, only when they change, and again to a new page', async () => {
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const card: FrameGroup = { areaId: 3, memberIds: [4, 5], label: 'Card', kind: 'content', isGhost: false, isHovered: false };
+        const ghost: FrameGroup = { areaId: 6, memberIds: [], label: 'Same as Card · click to link', kind: 'content', isGhost: true, isHovered: false };
+        const frame = (groups: FrameGroup[], command: FrameCommand | null = null, pagePath = path) => (
+            <TemplateFrame setId="12" name="home" path={pagePath} isEditing groups={groups} command={command} />
+        );
+        const { rerender } = render(frame([card]), { wrapper: createWrapper(queryClient) });
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const postMessage = vi.spyOn(contentWindow!, 'postMessage').mockImplementation(() => {});
+        const groupsSent = () => postMessage.mock.calls.filter(([message]) => (message as { type: string }).type === 'gx-frame-groups');
+
+        // Nothing before the frame has its page; then the ones it has, as soon as they change.
+        rerender(frame([{ ...card }]));
+        expect(groupsSent()).toHaveLength(0);
+        postReady(contentWindow);
+        rerender(frame([{ ...card }]));
+        expect(groupsSent()).toEqual([[{ type: 'gx-frame-groups', groups: [card] }, '*']]);
+
+        // The same areas in a new array: not again.
+        rerender(frame([{ ...card }]));
+        rerender(frame([card, ghost]));
+        rerender(frame([]));
+        expect(groupsSent().map(([message]) => message)).toEqual([
+            { type: 'gx-frame-groups', groups: [card] },
+            { type: 'gx-frame-groups', groups: [card, ghost] },
+            { type: 'gx-frame-groups', groups: [] },
+        ]);
+
+        // The elements to select, by id.
+        postMessage.mockClear();
+        rerender(frame([], { name: 'select', ids: [4, 5] }));
+        expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'gx-frame-command', command: 'select', ids: [4, 5] }, '*');
+
+        // A new page (another template, a new frame) starts without any: the next ones go to it, also the same as the
+        // last ones sent to the old page.
+        rerender(frame([card]));
+        expect(groupsSent().at(-1)?.[0]).toEqual({ type: 'gx-frame-groups', groups: [card] });
+
+        const otherPath = path.replace('home.de', 'kontakt.de');
+
+        rerender(frame([card], null, otherPath));
+        await vi.waitFor(() => expect(screen.getByTitle<HTMLIFrameElement>('Template home').contentWindow).not.toBe(contentWindow));
+
+        const newWindow = screen.getByTitle<HTMLIFrameElement>('Template home').contentWindow!;
+        const newPostMessage = vi.spyOn(newWindow, 'postMessage').mockImplementation(() => {});
+
+        postReady(newWindow);
+        rerender(frame([{ ...card }], null, otherPath));
+        expect(newPostMessage.mock.calls.filter(([message]) => (message as { type: string }).type === 'gx-frame-groups')).toEqual([[{ type: 'gx-frame-groups', groups: [card] }, '*']]);
+    });
+
+    it('reports the tag type keys and a click on a look-alike\'s label from its own frame only, in their shape', async () => {
+        const onKey = vi.fn();
+        const onLookAlike = vi.fn();
+        const onElements = vi.fn();
+
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+        render(<TemplateFrame setId="12" name="home" path={path} isEditing onKey={onKey} onLookAlike={onLookAlike} onElements={onElements} />, { wrapper: createWrapper(queryClient) });
+
+        const { contentWindow } = await screen.findByTitle<HTMLIFrameElement>('Template home');
+        const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
+        const nav = { id: 3, parentId: null, tag: 'nav', kind: 'container', text: '', hasBackground: false, selector: 'body > nav', className: 'menu' };
+
+        post({ type: 'gx-frame-look-alike', id: 6 }, window);
+        post({ type: 'gx-frame-look-alike', id: 0 }, contentWindow);
+        post({ type: 'gx-frame-look-alike', id: '6' }, contentWindow);
+        post({ type: 'gx-frame-look-alike' }, contentWindow);
+        post({ type: 'gx-frame-key', key: 'g' }, window);
+        post({ type: 'gx-frame-key', key: 'L' }, contentWindow);
+        post({ type: 'gx-frame-key', key: 'Backspace' }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: [{ ...nav, selector: null }] }, contentWindow);
+        post({ type: 'gx-frame-tree', elements: [{ ...nav, className: undefined }] }, contentWindow);
+        expect(onLookAlike).not.toHaveBeenCalled();
+        expect(onKey).not.toHaveBeenCalled();
+        expect(onElements).not.toHaveBeenCalled();
+
+        post({ type: 'gx-frame-look-alike', id: 6 }, contentWindow);
+        ['g', 'G', 'l', 'Delete'].forEach((key) => post({ type: 'gx-frame-key', key }, contentWindow));
+        expect(onLookAlike).toHaveBeenCalledExactlyOnceWith(6);
+        expect(onKey.mock.calls).toEqual([['g'], ['G'], ['l'], ['Delete']]);
     });
 
     it('sends an area for the selection with its place in the frame', async () => {

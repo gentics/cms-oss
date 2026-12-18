@@ -1,0 +1,158 @@
+/* The open template's tag types in the layers tree (mockup `.tree .lrow`, `.tgh`, `.tgk`, `hCol`): a row per tag type
+   (layer Button `row`), its places below it. The kind's colour, as the page draws the tag type's frame: content and
+   lists --success, layout only --fg-muted, external data --fg-primary (mockup `--c-tag`, `--c-static`; its `--c-int`
+   has no token). */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+.items,
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Tag types apart from each other (mockup `.tree .tgh{margin-top:8px}`). */
+.item {
+  --kind: var(--success);
+
+  & + & {
+    margin-top: 8px;
+  }
+
+  &[data-kind='layout_only'] {
+    --kind: var(--fg-muted);
+  }
+
+  &[data-kind='integration'] {
+    --kind: var(--fg-primary);
+  }
+}
+
+/* A place: its dot under the tag type's icon, its name under the tag type's name, one guide line under the chevron
+   (mockup `.lrow.tgk`). */
+.places {
+  position: relative;
+  margin-top: 2px;
+  margin-left: 22px;
+
+  &::before {
+    position: absolute;
+    inset-block: 0;
+    left: -8px;
+    width: 1px;
+    background: var(--border-subtle);
+    content: '';
+  }
+}
+
+.chevron {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.icon {
+  flex: none;
+  color: var(--kind);
+}
+
+.name,
+.placeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The tag type's name, its count right behind it, its kind at the right (mockup `.tgh .lb`, `.cnt`, `.kd`). */
+.name {
+  flex: 0 1 auto;
+  font-weight: 500;
+}
+
+.placeName {
+  flex: 1;
+  text-align: left;
+}
+
+.count {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kind {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirmed,
+.review {
+  display: inline-flex;
+  flex: none;
+}
+
+.confirmed {
+  color: var(--success);
+}
+
+.review {
+  color: var(--warning);
+}
+
+/* The place's dot in the kind's colour (mockup `.sd::after`). */
+.dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+
+  &::after {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--kind);
+    content: '';
+  }
+}
+
+.empty {
+  margin: 0;
+  padding: 14px 8px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+.save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* "Not saved", right before "Save". */
+.meta {
+  flex: 1;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -549,3 +549,124 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
 
     return { id: branchId, name, status: design.status, versionCount: 1, pageCount, updatedAt: createdAt, nodeId };
 }
+
+/**
+ * The `decomposition.json` of the revision `revisionId` of the set `setId` (`12-design-studio-files.md` §3); one
+ * without tag types for a revision without it (`404`), such as a briefing's. Thrown if it is no JSON or not built like
+ * a `DesignDecomposition` as far as the Studio reads it: `tag_types` a list, each with an id, a name, a kind and spots
+ * with a selector each, parts with an element each. Its other members are kept as they are; nothing of it runs in the
+ * page, as the frame gets element ids only.
+ */
+export async function fetchDecomposition(setId: string, revisionId: string, signal?: AbortSignal): Promise<DesignDecomposition> {
+    const path = `${designDir(setId)}/revisions/${revisionId}/${DECOMPOSITION_FILE}`;
+    let text: string;
+
+    try {
+        text = await loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, path, signal);
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 404) {
+            return { revision_id: revisionId, page_types: [], tag_types: [] };
+        }
+
+        throw error;
+    }
+
+    const decomposition: unknown = JSON.parse(text);
+
+    if (!isDecomposition(decomposition)) {
+        throw new Error(`Design Studio: ${DESIGN_PACKAGE}/${path} is no decomposition.`);
+    }
+
+    return decomposition;
+}
+
+function isDecomposition(value: unknown): value is DesignDecomposition {
+    const isString = (item: unknown) => typeof item === 'string';
+    const isObject = (item: unknown): item is Record<string, unknown> => typeof item === 'object' && item !== null;
+
+    return isObject(value) && Array.isArray(value.tag_types) && value.tag_types.every((tagType: unknown) => isObject(tagType)
+        && isString(tagType.id) && isString(tagType.name) && isString(tagType.kind)
+        && Array.isArray(tagType.spots) && tagType.spots.every((spot: unknown) => isObject(spot) && isString(spot.selector) && isString(spot.page_type) && isString(spot.region_id))
+        && (tagType.parts === undefined || (Array.isArray(tagType.parts) && tagType.parts.every((part: unknown) => isObject(part) && isString(part.id) && isString(part.element)))));
+}
+
+/**
+ * The set changed since it was opened: its `design.json` names another current revision than the one the save started
+ * from. The revision written stays in `revisions/`, unlisted (`12-design-studio-files.md` §4).
+ */
+export class TemplateSetChangedError extends Error {
+    constructor(setId: string) {
+        super(`Design Studio: the set ${setId} has a new current revision.`);
+        this.name = 'TemplateSetChangedError';
+    }
+}
+
+/** The label of a revision with tag types saved in the Studio (mockup `he.version`). */
+const TAG_TYPES_LABEL = 'Decomposed by hand';
+
+/**
+ * Saves `tagTypes` as a new revision of the set `set`, started from its current revision `set.currentRevision`
+ * (`12-design-studio-files.md` §4), and resolves its id:
+ *
+ * 1. A complete new revision directory under a fresh id (`r<n + 1>-<4 hex>`): every file of the current revision
+ *    copied as it is (`listFilesUnder`, `loadCmsPackageFileBlob`, all at once), so its `locked_files` hold, one upload
+ *    per directory; but its `evidence/`, which is the checks' of that revision (13). Then its `revision.json`, naming the
+ *    current revision as `previous`, and its `decomposition.json`: the current one's with the new `revision_id` and
+ *    `tag_types`.
+ * 2. The `design.json` read again: if it names another current revision, a `TemplateSetChangedError` is thrown and the
+ *    pointer stays. Else it is written with the new revision as current, in its index, and `status: decomposed`.
+ *
+ * The storage has no conditional write yet (G3, §1), so a writer between that read and the write is not noticed: the
+ * later write wins. Only for a set whose current revision has a decomposition.
+ */
+export async function saveTagTypes(set: OpenTemplateSet, tagTypes: DesignDecomposition['tag_types']): Promise<string> {
+    const base = `${designDir(set.id)}/revisions/${set.currentRevision}`;
+    const [designText, decomposition, files] = await Promise.all([
+        loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, designFile(set.id)),
+        fetchDecomposition(set.id, set.currentRevision),
+        listFilesUnder(base),
+    ]);
+    const design = JSON.parse(designText) as DesignFile;
+    const sequence = Math.max(0, ...design.revisions.map((entry) => Number(/^r(\d+)-/.exec(entry.id)?.[1] ?? 0)));
+    const revision: DesignRevisionEntry = {
+        id: `r${String(sequence + 1).padStart(4, '0')}-${crypto.randomUUID().slice(0, 4)}`,
+        previous: set.currentRevision,
+        label: TAG_TYPES_LABEL,
+        by: IMPORT_WRITER,
+        at: new Date().toISOString(),
+    };
+    const revisionDir = `${designDir(set.id)}/revisions/${revision.id}`;
+    const copied = files.map((path) => path.slice(base.length + 1))
+        .filter((relative) => relative !== 'revision.json' && relative !== DECOMPOSITION_FILE && !relative.startsWith('evidence/'));
+    const blobs = await Promise.all(copied.map((relative) => fetchTemplateFile(`${base}/${relative}`)));
+    const directories = new Map<string, File[]>();
+
+    copied.forEach((relative, index) => {
+        const slash = relative.lastIndexOf('/');
+        const directory = slash < 0 ? revisionDir : `${revisionDir}/${relative.slice(0, slash)}`;
+        const blob = blobs[index]!;
+
+        directories.set(directory, [...directories.get(directory) ?? [], new File([blob], relative.slice(slash + 1), { type: blob.type })]);
+    });
+
+    for (const [directory, directoryFiles] of directories) {
+        await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, directory, directoryFiles);
+    }
+
+    await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [
+        new File([JSON.stringify(revision, null, 2)], 'revision.json', { type: 'application/json' }),
+        new File([JSON.stringify({ ...decomposition, revision_id: revision.id, tag_types: tagTypes }, null, 2)], DECOMPOSITION_FILE, { type: 'application/json' }),
+    ]);
+
+    const current = JSON.parse(await loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, designFile(set.id))) as DesignFile;
+
+    if (current.current_revision !== set.currentRevision) {
+        throw new TemplateSetChangedError(set.id);
+    }
+
+    const next: DesignFile = { ...current, status: 'decomposed', current_revision: revision.id, revisions: [...current.revisions, revision] };
+
+    await uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, designDir(set.id), [new File([JSON.stringify(next, null, 2)], 'design.json', { type: 'application/json' })]);
+
+    return revision.id;
+}

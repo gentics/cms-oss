@@ -4,8 +4,12 @@ import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
 import { buildTemplateDocument } from '@/helper/designPage/designPage';
+import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
-import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
+import {
+    deleteTemplateSet, fetchDecomposition, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type OpenTemplateSet,
+    saveTagTypes, type TemplateSet, TemplateSetChangedError, TemplateSetNameTakenError,
+} from '@/services/templateSetService/templateSetService';
 
 /** Query keys of the template sets. */
 export const templateSetKeys = {
@@ -19,6 +23,8 @@ export const templateSetKeys = {
     document: (id: string, path: string) => ['template-sets', 'set', id, 'document', path] as const,
     /** Any file of a set, e.g. a page's stylesheet or image. */
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
+    /** The `decomposition.json` of a revision of a set. */
+    decomposition: (id: string, revisionId: string) => ['template-sets', 'set', id, 'decomposition', revisionId] as const,
 };
 
 /** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
@@ -112,6 +118,44 @@ export function useImportTemplateSet() {
             if (!(error instanceof TemplateSetNameTakenError)) {
                 useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.importFailed', detailKey: errorMessageKey(error) });
             }
+        },
+    });
+}
+
+/**
+ * The decomposition of the revision `revisionId` of the set `id` (`fetchDecomposition`); none, without a request,
+ * unless `isEnabled` (a set without a variant has none). A revision never changes, so it is not read again while
+ * cached. A notification once loading it has failed for good.
+ */
+export function useDecomposition(id: string, revisionId: string, isEnabled = true) {
+    return useQuery({
+        queryKey: templateSetKeys.decomposition(id, revisionId),
+        queryFn: ({ signal }) => fetchDecomposition(id, revisionId, signal),
+        enabled: isEnabled,
+        staleTime: Infinity,
+        meta: { errorMessageKey: 'studio.tagTypes.loadFailed' },
+    });
+}
+
+/**
+ * Saves tag types as a new revision of a set (`saveTagTypes`, variables: the set as opened and the tag types),
+ * resolving its id. Then the set and the list are read again, so the set opens on its new revision. A notification if
+ * it fails; another revision made current meanwhile (`TemplateSetChangedError`) has its own message.
+ */
+export function useSaveTagTypes() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ set, tagTypes }: { set: OpenTemplateSet; tagTypes: TagType[] }) => saveTagTypes(set, tagTypes),
+        onSuccess: (_revisionId, { set }) => {
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+        },
+        onError: (error) => {
+            useErrorNotificationStore.getState().addError({
+                messageKey: 'studio.tagTypes.saveFailed',
+                detailKey: error instanceof TemplateSetChangedError ? 'studio.tagTypes.changedMeanwhile' : errorMessageKey(error),
+            });
         },
     });
 }

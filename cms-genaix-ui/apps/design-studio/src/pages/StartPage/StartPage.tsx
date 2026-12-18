@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import { BoxIcon, ChevronDownIcon, PlusIcon, SearchIcon, TrashIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +30,7 @@ import styles from './StartPage.module.css';
  * deletes it (`useDeleteTemplateSet`); a toast says when it is deleted.
  * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set for the picked node
  * (`useImportTemplateSet`: a CMS branch and its `design.json`), which goes to the top; the dialog closes only then,
- * with a toast, and stays open when it fails. "From a briefing" is disabled until a later ticket.
+ * with a toast, and the new set opens in its editor (`/sets/$setId`); the dialog stays open when it fails. "From a briefing" is disabled until a later ticket.
  */
 export function StartPage() {
     const { t } = useTranslation();
@@ -48,6 +49,7 @@ export function StartPage() {
     const importSet = useImportTemplateSet();
     const [isNewOpen, setIsNewOpen] = useState(false);
     const toast = useToast();
+    const navigate = useNavigate();
     // The upload limit GenAIx names for this user, read with the access check (`DesignAccessGate`).
     const maxBytes = useMe().data?.capabilities.upload_max_bytes ?? TEMPLATE_IMPORT_MAX_BYTES;
     // The set the delete dialog asks about; none while it is closed.
@@ -185,9 +187,11 @@ export function StartPage() {
                         return;
                     }
 
-                    await importSet.mutateAsync({ name, nodeId, templateImport });
+                    const set = await importSet.mutateAsync({ name, nodeId, templateImport });
+
                     setIsNewOpen(false);
                     toast.add({ title: t('studio.newSet.imported'), type: 'success' });
+                    void navigate({ to: '/sets/$setId', params: { setId: set.id } });
                 }}
             />
         </main>

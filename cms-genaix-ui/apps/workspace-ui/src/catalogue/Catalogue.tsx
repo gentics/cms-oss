@@ -228,6 +228,18 @@ export function Catalogue() {
                                 {t('catalogue.buttons.section')}
                             </Button>
                         </State>
+                        <State label={t('catalogue.buttons.row')}>
+                            <div className={styles.panelList}>
+                                <Button variant="row" size="row" aria-expanded>
+                                    <ChevronDownIcon size={16} />
+                                    {t('catalogue.buttons.rowText')}
+                                </Button>
+                                <Button variant="row" size="row" aria-expanded={false}>
+                                    <ChevronRightIcon size={16} />
+                                    {t('catalogue.buttons.rowText')}
+                                </Button>
+                            </div>
+                        </State>
                         <State label={t('catalogue.buttons.tile')}>
                             <Button variant="tile">
                                 <PlusIcon />

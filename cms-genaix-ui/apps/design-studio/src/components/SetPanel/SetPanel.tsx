@@ -1,24 +1,25 @@
-import { BadgeCheckIcon, ChevronLeftIcon, ChevronRightIcon, ComponentIcon, ListChecksIcon, type LucideIcon, PanelLeftCloseIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, PanelLeftCloseIcon } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Splitter } from '@shared/components/Splitter/Splitter';
 import { Button } from '@shared/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
 
 import { LayerTree } from '@/components/LayerTree/LayerTree';
 import { useIsPhone } from '@/hooks/useIsPhone';
+import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './SetPanel.module.css';
 
-type PanelTab = 'tagTypes' | 'checks' | 'publishing';
-
-const TABS: { id: PanelTab; Icon: LucideIcon }[] = [
-    { id: 'tagTypes', Icon: ComponentIcon },
-    { id: 'checks', Icon: ListChecksIcon },
-    { id: 'publishing', Icon: BadgeCheckIcon },
-];
+interface SetPanelProps {
+    /** The set, its current revision and variant, whose templates the canvas shows: their number is the overview's title. */
+    setId: string;
+    revisionId: string;
+    variant: string | null;
+    /** On a phone: hides the panel again. */
+    onHide?: () => void;
+}
 
 // The mockup's limits (`clampWIn`): at least 260 px wide, and at least 320 px of the canvas stay beside it. The default
 // width is the CSS's (SetPanel.module.css): 380 px.
@@ -30,21 +31,25 @@ function clamp(value: number, min: number, max: number) {
 }
 
 /**
- * The panel of a set's working area (mockup `#bsheet`), on the left of the canvas: tabs Tag types, Checks and
- * Publishing. A click on the active tab collapses it to a column of the tabs' icons; any tab or the chevron opens it
- * again. It is resized at its right edge with the Workspace's splitter (`@shared/components/Splitter`): drag, ← →,
+ * The panel of a set's working area (mockup `#bsheet`), on the left of the canvas. Its head has no tabs while there is
+ * nothing to switch to (mockup: "'Tagtypen' only as a tab when there is something to switch to (checks, approval)"),
+ * as long as there are no checks and nothing to publish, only a title as the mockup's `applyFoot`: "Templates" with
+ * their number in the overview, the open template's name in a template. The chevron collapses it to a 48 px column
+ * with only the chevron, which opens it again. It is resized at its right edge with the Workspace's splitter (`@shared/components/Splitter`): drag, ← →,
  * Home or double-click to reset; its width holds until the page is left and is clamped to the element it is laid out
  * in (`SetPage`'s body). Until it is resized its width is the CSS's. On a phone (≤ 640 px) it takes the canvas's place
  * at full width when `SetPage` shows it, as the Workspace's left column: no splitter, and no collapsing; the button
  * at its far left hides it (`onHide`).
  *
- * While a template is open in editing mode, the Tag types tab shows its layers (`LayerTree`, `useEditingStore`).
+ * While a template is open in editing mode, it shows its layers (`LayerTree`, `useEditingStore`), else that there are no
+ * tag types yet.
  */
-export function SetPanel({ onHide }: { onHide?: () => void }) {
+export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) {
     const { t } = useTranslation();
     const isPhone = useIsPhone();
     const ref = useRef<HTMLElement>(null);
-    const [tab, setTab] = useState<PanelTab>('tagTypes');
+    const { data: templates = [] } = useSetTemplates(setId, revisionId, variant);
+    const templateKey = useEditingStore((state) => state.templateKey);
     const layersKey = useEditingStore((state) => (state.isEditing ? state.templateKey : null));
     const [isOpen, setIsOpen] = useState(true);
     // On a phone it does not collapse, also when it was collapsed in a wider window.
@@ -93,11 +98,6 @@ export function SetPanel({ onHide }: { onHide?: () => void }) {
         }
     }
 
-    function openTab(next: PanelTab) {
-        setTab(next);
-        setIsOpen(true);
-    }
-
     const ToggleIcon = isOpen ? ChevronLeftIcon : ChevronRightIcon;
 
     const toggle = !isPhone && (
@@ -132,17 +132,8 @@ export function SetPanel({ onHide }: { onHide?: () => void }) {
             )}
 
             {!isOpen && !isPhone
-                ? (
-                    // Collapsed beside the canvas: the tabs' icons in a column; each opens the panel on its tab.
-                    <div className={styles.rail}>
-                        {TABS.map(({ id, Icon }) => (
-                            <Button key={id} variant="ghost" size="icon" aria-label={t(`studio.panel.tabs.${id}`)} title={t(`studio.panel.tabs.${id}`)} onClick={() => openTab(id)}>
-                                <Icon size={16} />
-                            </Button>
-                        ))}
-                        {toggle}
-                    </div>
-                )
+                // Collapsed beside the canvas: only the chevron, which opens it again.
+                ? <div className={styles.rail}>{toggle}</div>
                 : (
                     <>
                         <div className={styles.head}>
@@ -151,46 +142,24 @@ export function SetPanel({ onHide }: { onHide?: () => void }) {
                                     <PanelLeftCloseIcon size={20} />
                                 </Button>
                             )}
-                            <Tabs
-                                value={tab}
-                                onValueChange={(value) => {
-                                    const picked = TABS.find((item) => item.id === value);
-
-                                    if (picked) {
-                                        openTab(picked.id);
-                                    }
-                                }}
-                            >
-                                <TabsList aria-label={t('studio.panel.label')}>
-                                    {TABS.map(({ id, Icon }) => (
-                                        <TabsTrigger
-                                            key={id}
-                                            value={id}
-                                            aria-label={t(`studio.panel.tabs.${id}`)}
-                                            title={t(`studio.panel.tabs.${id}`)}
-                                            // The active tab collapses the panel, or opens it again; not on a phone.
-                                            onClick={() => {
-                                                if (id === tab && !isPhone) {
-                                                    setIsOpen((open) => !open);
-                                                }
-                                            }}
-                                        >
-                                            <Icon size={16} />
-                                            <span className={styles.tabLabel} data-active={id === tab}>{t(`studio.panel.tabs.${id}`)}</span>
-                                        </TabsTrigger>
-                                    ))}
-                                </TabsList>
-                            </Tabs>
+                            <h2 className={styles.title}>
+                                {templateKey ?? (
+                                    <>
+                                        {t('studio.panel.templates')}
+                                        <span className={styles.count}>{templates.length}</span>
+                                    </>
+                                )}
+                            </h2>
                             <span className={styles.spacer} />
                             {toggle}
                         </div>
 
                         {isShownOpen && (
-                            <section className={styles.body} aria-label={t(`studio.panel.tabs.${tab}`)}>
-                                {tab === 'tagTypes' && layersKey !== null
+                            <div className={styles.body}>
+                                {layersKey !== null
                                     ? <LayerTree key={layersKey} />
-                                    : <p className={styles.empty}>{t(`studio.panel.empty.${tab}`)}</p>}
-                            </section>
+                                    : <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>}
+                            </div>
                         )}
                     </>
                 )}

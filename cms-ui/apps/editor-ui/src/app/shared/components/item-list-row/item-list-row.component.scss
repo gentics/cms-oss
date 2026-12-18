@@ -161,6 +161,12 @@ gtx-contents-list-item {
         flex: 1 1 100%;
         padding-top: 0px;
         padding-bottom: 0px;
+
+        // If there are no details to display, then it shouldn't take up any space,
+        // as otherwise the primary content (name, breadcrumbs) would only get half of the width.
+        &:not(:has(detail-chip)) {
+            display: none;
+        }
     }
 
     @media screen and (-ms-high-contrast: active), (-ms-high-contrast: none) {

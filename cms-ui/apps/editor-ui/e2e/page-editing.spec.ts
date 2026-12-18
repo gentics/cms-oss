@@ -1108,7 +1108,7 @@ test.describe('Page Editing', () => {
             }
 
             // eslint-disable-next-line playwright/expect-expect
-            test.fixme('should be possible to copy an internal link', {
+            test('should be possible to copy an internal link', {
                 annotation: [{
                     type: 'ticket',
                     description: 'SUP-18537',
@@ -1125,7 +1125,7 @@ test.describe('Page Editing', () => {
             });
 
             // eslint-disable-next-line playwright/expect-expect
-            test.fixme('should be possible to copy an external link', {
+            test('should be possible to copy an external link', {
                 annotation: [{
                     type: 'ticket',
                     description: 'SUP-18537',

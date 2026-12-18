@@ -21,14 +21,14 @@ Changelog Folder: changelog
 - `helper/queryClient/queryClient.ts` the apps' TanStack Query client (`createQueryClient`, error notifications after the last retry) · `helper/errorMapper/errorMapper.ts` error to i18n key (`errorMessageKey`) · `helper/keycloak/keycloak.ts` Keycloak login
 - `components/ui/` the component layer (shadcn/ui on Base UI + Tailwind; wrap the app in `UiProvider`) · `components/LoginGate`, `LoginForm`, `ErrorNotifications` · `hooks/useCmsAuth.ts` · `store/useThemeStore.ts`, `useErrorNotificationStore.ts`
 - `i18n/` the i18next instance with the shared keys (`login`, `errors`, `ui`, `topbar.brand`) in `locales/{en,de}/common.json`
-- `index.css` design tokens and base styles · `assets/` brand assets · `test/setup.ts` shared Vitest setup, `test/designTokens.ts` the token rules · `../public/` the favicon (`publicDir` of both apps) · `../vite/devCmsStub.ts` the dev server's CMS stand-in
+- `index.css` design tokens and base styles · `assets/` brand assets · `test/setup.ts` shared Vitest setup, `test/designTokens.ts` the token rules · `../public/` the favicon (`publicDir` of both apps) · `../vite/devCmsStub.ts` the dev server's CMS stand-in, `../vite/genaixDevProxy.ts` its GenAIx proxy
 
 `apps/workspace-ui/src/`:
 - `helper/<name>/` app helpers, test next to them (e.g. `composerParts/composerParts.ts` a composer's field to message parts, verbatim passages) · `pages/<Name>/` one folder per page shown by a route (e.g. `DashboardPage`, `SessionPage`); the routes are declared in `src/router.tsx` · `hooks/` React hooks (e.g. `useComposer`) · `store/` Zustand stores · `i18n/` adds the Workspace keys (`locales/{en,de}/common.json`) to the shared instance · `catalogue/` component catalogue (`index.html`, served by `npm run catalogue`) · `test/setup.ts` Vitest setup (imports the shared one).
 
 `apps/design-studio/src/`: same structure; `pages/StartPage` is its only route so far.
 
-- Unit/component tests sit next to the code as `src/**/*.test.{ts,tsx}` in each package. E2E tests live in `apps/workspace-ui/e2e/` (for example `e2e/App.spec.ts`).
+- Unit/component tests sit next to the code as `src/**/*.test.{ts,tsx}` in each package. E2E tests live in `apps/<app>/e2e/` of each app (for example `apps/workspace-ui/e2e/App.spec.ts`).
 - Import an app's own `src/` with the `@/` alias (for example `@/hooks/useComposer`) and the library with `@shared/` (for example `@shared/services/apiService/apiService`). Inside `libs/shared`, use `@shared/` too, never `@/`.
 
 At the root (`cms-genaix-ui/`):
@@ -45,7 +45,7 @@ In a package folder (`apps/workspace-ui`, `apps/design-studio`, `libs/shared`):
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Vite dev server (Workspace `:5173`, Studio `:5175`); `/rest` to `CMS_PROXY_TARGET` when set (`.env.example`). The Workspace also proxies `/rest/proxy/genaix` and adds the GenAIx headers (README, "Local GenAIx API") |
+| `npm run dev` | Vite dev server (Workspace `:5173`, Studio `:5175`); `/rest` to `CMS_PROXY_TARGET` when set (`.env.example`). Both also proxy `/rest/proxy/genaix` and add the GenAIx headers (`libs/shared/vite/genaixDevProxy.ts`; Workspace README, "Local GenAIx API") |
 | `npm run dev:debug` | Workspace only: `npm run dev` in Vite mode `debug`: the session page shows the stream's events beside the chat (`EventLog`, `useEventLogStore`) |
 | `npm run catalogue` | Workspace only: component catalogue on its own Vite dev server, `:5174` (`vite.catalogue.config.ts`); not part of `npm run dev` or `npm run build` |
 | `npm run typecheck` | `tsc -b` |
@@ -53,7 +53,7 @@ In a package folder (`apps/workspace-ui`, `apps/design-studio`, `libs/shared`):
 | `npm run lint` | ESLint on the package; warnings fail |
 | `npm test` / `npm run test:run` | Vitest in watch mode / once |
 | `npm run test:coverage` | Vitest with coverage |
-| `npm run test:e2e` / `npm run test:e2e:ui` | Workspace only: Playwright (starts Vite itself). Browsers must be installed first: `npx playwright install` |
+| `npm run test:e2e` / `npm run test:e2e:ui` | Apps only: Playwright (starts Vite itself). Browsers must be installed first: `npx playwright install` |
 | `npm run check` | typecheck, lint, `test:run`, build (no build in `libs/shared`) |
 
 ## Core Principles

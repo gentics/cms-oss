@@ -22,11 +22,13 @@ export default defineConfig({
     test: {
         globals: true,
 
+        // Only Vitest tests belong under src.
         include: ['src/**/*.test.{ts,tsx}'],
 
         // React components need a browser-like environment.
         environment: 'jsdom',
 
+        // Runs before every test file.
         setupFiles: ['./src/test/setup.ts'],
 
         // Let Vitest understand imported CSS.

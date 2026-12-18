@@ -1,0 +1,1 @@
+Editor User Interface: Deleting a container (e.g. a conditional container) in the form editor now also removes its contained fields from the form schema. Previously these fields remained invisible in the form and, if mandatory, prevented the form from being submitted. Deleting a field inside an aggregate now correctly removes it from the aggregate.

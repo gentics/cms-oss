@@ -866,6 +866,40 @@ test.describe('Form Editing', () => {
                 expect(ids).toEqual(['input1', 'agg1', 'agg2']);
             });
         });
+
+        test('should remove the schema of the nested controls from the aggregate when deleting a container in it', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20583',
+            }],
+        }, async ({ page }) => {
+            await setupWithPermissions(page, FULL_PERMISSIONS());
+            const grid = await openFormEditor(page);
+
+            await test.step('Delete group1 (with the nested input1) from agg1', async () => {
+                const group = fgFindElement(grid, 'group1', 'agg1');
+                const groupEl = group.locator('> .element-container');
+                await groupEl.hover();
+                await groupEl.locator('.delete-button').click();
+                await clickModalAction(page.locator('gtx-modal-dialog'), 'confirm');
+
+                await expect(fgFindElement(grid, 'group1', 'agg1')).toHaveCount(0);
+                await expect(fgFindElement(grid, 'input1')).toHaveCount(1);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const req = await saveForm(page);
+                const rootProps = req.data.schema?.properties || {};
+
+                // The nested input1 has to be removed from the aggregate schema
+                expect(Object.keys(rootProps.agg1?.properties || {})).toEqual([]);
+                // The root input1 (same ID) must not be touched
+                expect(Object.keys(rootProps).sort()).toEqual(['agg1', 'agg2', 'input1']);
+
+                const aggEl = req.data['ui-schema']?.pages?.[0]?.elements?.find((el) => el.id === 'agg1');
+                expect(aggEl?.elements || []).toEqual([]);
+            });
+        });
     });
 
     test.describe('Non-Aggregate Containers', () => {
@@ -1035,6 +1069,129 @@ test.describe('Form Editing', () => {
                 await expect(fgFindDropContainer(grid, newId).locator('> .form-item')).toHaveCount(1);
                 await expect(fgFindElement(grid, 'name', newId)).toBeVisible();
                 await expect(fgFindElement(grid, 'name')).toHaveCount(0);
+            });
+        });
+
+        test('should remove the schema of all nested controls when deleting a conditional container', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20583',
+            }],
+        }, async ({ page }) => {
+            const FORM_CONDITIONAL: FormImportData = {
+                [IMPORT_TYPE]: ITEM_TYPE_FORM,
+                [IMPORT_ID]: `form_${NAMESPACE}_conditional`,
+
+                nodeId: NODE_MINIMAL[IMPORT_ID],
+                folderId: NODE_MINIMAL[IMPORT_ID],
+
+                languages: [LANGUAGE_EN],
+
+                name: 'Form Conditional',
+                description: 'Form with a conditional container, which has a mandatory and a nested control',
+                formType: FORM_TYPE_GENERIC,
+                data: {
+                    'schema': {
+                        key: '',
+                        version: '',
+                        properties: {
+                            name: { type: 'string' },
+                            email: { type: 'string', mandatory: true },
+                            phone: { type: 'string' },
+                        },
+                    },
+                    'ui-schema': {
+                        key: '',
+                        version: '',
+                        pages: [{
+                            pagename: { en: 'Example' },
+                            elements: [
+                                {
+                                    id: 'name',
+                                    label: { en: 'Name' },
+                                    type: 'property',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'string' },
+                                },
+                                {
+                                    id: 'cond1',
+                                    label: { en: 'Conditional 1' },
+                                    type: 'container',
+                                    uiSchemaPage: 0,
+                                    formGridOptions: { type: 'conditionalcontainer' },
+                                    elements: [
+                                        {
+                                            id: 'email',
+                                            label: { en: 'Email' },
+                                            type: 'property',
+                                            uiSchemaPage: 0,
+                                            formGridOptions: { type: 'string' },
+                                        },
+                                        {
+                                            id: 'group2',
+                                            label: { en: 'Group 2' },
+                                            type: 'container',
+                                            uiSchemaPage: 0,
+                                            formGridOptions: { type: 'group' },
+                                            elements: [{
+                                                id: 'phone',
+                                                label: { en: 'Phone' },
+                                                type: 'property',
+                                                uiSchemaPage: 0,
+                                                formGridOptions: { type: 'string' },
+                                            }],
+                                        },
+                                    ],
+                                },
+                            ],
+                        }],
+                    },
+                },
+            };
+
+            await IMPORTER.importData([FORM_CONDITIONAL]);
+            await setupWithPermissions(page, [
+                {
+                    type: AccessControlledType.NODE,
+                    instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                    subObjects: true,
+                    perms: [
+                        { type: GcmsPermission.READ, value: true },
+                        { type: GcmsPermission.VIEW_FORM, value: true },
+                        { type: GcmsPermission.UPDATE_FORM, value: true },
+                    ],
+                },
+            ]);
+
+            await test.step('Open Editor', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                const item = findItem(list, IMPORTER.get(FORM_CONDITIONAL).id);
+                await itemAction(item, 'edit');
+            });
+
+            const grid = page.locator('content-frame gtx-form-grid');
+
+            await test.step('Delete the conditional container with its children', async () => {
+                const cond = fgFindElement(grid, 'cond1');
+                await expect(cond).toBeVisible();
+                const condEl = cond.locator('> .element-container');
+                await condEl.hover();
+                await condEl.locator('.delete-button').click();
+                await clickModalAction(page.locator('gtx-modal-dialog'), 'confirm');
+
+                await expect(fgFindElement(grid, 'cond1')).toHaveCount(0);
+                await expect(fgFindDropContainer(grid).locator('> .form-item')).toHaveCount(1);
+            });
+
+            await test.step('Save and Validate', async () => {
+                const req = await saveForm(page);
+
+                // Only the remaining control may be left in the schema
+                const rootProps = req.data.schema?.properties || {};
+                expect(Object.keys(rootProps)).toEqual(['name']);
+
+                const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+                expect(elements.map((el) => el.id)).toEqual(['name']);
             });
         });
     });

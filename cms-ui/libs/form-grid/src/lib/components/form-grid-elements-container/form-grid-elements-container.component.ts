@@ -413,9 +413,21 @@ export class FormGridElementsContainerComponent {
                 const newElements = this.elements().slice();
                 newElements.splice(index, 1);
                 this.elements.set(newElements);
-                if (element.id) {
+                // Children of (non-aggregate) containers have their schema in the same properties as the container,
+                // so they have to be removed together with it.
+                const idsToRemove = [element.id, ...this.collectChildIds(element)].filter((id) => !!id);
+                if (idsToRemove.length > 0) {
                     this.schema.update((data) => {
-                        delete data.properties[element.id];
+                        const context = this.selfContext();
+                        const properties = context === this.rootId()
+                            ? data.properties
+                            : data.properties[context]?.properties;
+
+                        if (properties) {
+                            for (const id of idsToRemove) {
+                                delete properties[id];
+                            }
+                        }
                         return data;
                     });
                 }
@@ -579,6 +591,18 @@ export class FormGridElementsContainerComponent {
 
         const idx = elements.findIndex((el) => el.id === items[displayIndex].element.id);
         return idx < 0 ? elements.length : idx;
+    }
+
+    /**
+     * Collects the IDs of all (nested) children of the element, which have their schema in the same properties as the element.
+     * Children of aggregates are skipped, as these are part of the aggregates schema (`properties`).
+     */
+    private collectChildIds(element: FormElement): string[] {
+        if (!Array.isArray(element.elements) || element.type === 'aggregate') {
+            return [];
+        }
+
+        return element.elements.flatMap((child) => [child.id, ...this.collectChildIds(child)]);
     }
 
     private addNewElement(type: string, index: number, isControl: boolean, containerType: 'aggregate' | 'container' | null): void {

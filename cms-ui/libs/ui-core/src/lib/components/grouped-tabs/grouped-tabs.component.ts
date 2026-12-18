@@ -154,19 +154,24 @@ export class GroupedTabsComponent
         }
 
         const tabChanges = combineLatest([
+            // Only re-collect the tabs when the IDs of the tabs/groups actually changed.
+            //
+            // Important: `QueryList.changes` always emits the *same* QueryList instance,
+            // which Angular updates in place. If the QueryList itself were remembered as the
+            // "previous" value (e.g. by mapping the IDs inside a comparator function), it
+            // would already contain the new tabs at comparison time, i.e. the list would be
+            // compared with itself and changes would never be detected.
+            //
+            // The key selector (second argument) therefore copies the IDs into a new array
+            // as soon as a value arrives. `distinctUntilChanged` stores that copy and
+            // compares the next copy against it, so the old state is preserved.
             this.tabPanes.changes.pipe(
                 startWith(this.tabPanes),
-                distinctUntilChanged((a: TabPaneComponent[], b: TabPaneComponent[]) => isEqual(
-                    a.map((pane) => pane.id),
-                    b.map((pane) => pane.id),
-                )),
+                distinctUntilChanged(isEqual, (panes: QueryList<TabPaneComponent>) => panes.map((pane) => pane.id)),
             ),
             this.tabGroups.changes.pipe(
                 startWith(this.tabGroups),
-                distinctUntilChanged((a: TabGroupComponent[], b: TabGroupComponent[]) => isEqual(
-                    a.map((group) => group.id),
-                    b.map((group) => group.id),
-                )),
+                distinctUntilChanged(isEqual, (groups: QueryList<TabGroupComponent>) => groups.map((group) => group.id)),
             ),
         ]).pipe(
             debounceTime(5),

@@ -1,0 +1,31 @@
+---
+title: "Channel Synchronization"
+description: "This Feature activates the advanced UI for channel synchronization."
+weight: 70
+---
+
+:icons: font
+
+This Feature activates the advanced UI for channel synchronization.
+
+
+[[configuration]]
+== Configuration
+
+To activate Channel Synchronization add the following setting to your node.conf and restart the CMS.
+
+.conf/features.yml
+[source,javascript]
+----
+feature:
+  channelsync: true
+----
+
+NOTE: Channel Synchronization requires the Feature Multichannelling to be activated.
+After changing the configuration file, the .Node System must be restarted for the changes to fully take effect.
+
+
+[[description]]
+== Description
+
+Details are found in the link:{{< relref "/cms/multichannelling/mc_channelsync.adoc" >}}[Channel Synchronization documentation].

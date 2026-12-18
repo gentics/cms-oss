@@ -1,0 +1,12 @@
+---
+title: "Third party licenses"
+description: "List of used licenses"
+weight: 80
+---
+
+:icons: font
+
+Third party licenses used in the CMS.
+
+
+* <a href="files/licenses/TwelveMonkeys-ImageIO.txt" target="_blank">TwelveMonkeys ImageIO</a>

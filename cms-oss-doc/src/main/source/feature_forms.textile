@@ -292,7 +292,7 @@ forms:
   types:
     example:
       controls:
-        number:
+        datetime:
           labelI18n:
             de: Nummer Beispiel
             en: Number example
@@ -309,6 +309,7 @@ forms:
                 de: Nur datum
                 en: Date only
               backend: true
+              propertyPath: dateOnly
 </shell>
 
 h6. +time+ control

@@ -169,6 +169,7 @@ The publish process creates (or checks and repairs) the schema @[prefix]_impleme
 | keyword       | string   | Keyword of the Portal Implementation |
 | name          | string   | Name of the Portal Implementation (display field) |
 | description   | string   | Description of the Portal Implementation |
+| branch        | string   | Global ID of the branch for the version of the Portal Implementation in a "branch":admin_branches.html, empty otherwise |
 | package       | binary   | All files of the Portal Implementation as ZIP file (@[keyword].zip@), with the paths of the files |
 
 The schema is not a container and is excluded from indexing.
@@ -179,6 +180,8 @@ h4. Nodes in Mesh
   (in the branch, the node publishes into).
 * The uuid of the Mesh node is derived from the uuid of the project and the global ID of the Portal Implementation,
   so the same Portal Implementation can be published into several projects.
+* When a "branch":admin_branches.html modifies a Portal Implementation, its version in the branch is published as an additional node with the global ID of the
+  branch in the field @branch@ (see "Portal implementations of a branch in Mesh":admin_branches.html#portal-implementations-of-a-branch-in-mesh).
 * The Mesh nodes are published in the language @en@.
 * A Portal Implementation is only written to Mesh, if it changed: the publish process compares the keyword, name, description and the SHA-512 checksum
   of the ZIP file with the data stored in Mesh. Unchanged Portal Implementations keep their version in Mesh.
@@ -208,8 +211,8 @@ When @portalImplementation@ is not set, the portal only uses its local files.
 
 h4. Loading the Portal Implementation
 
-* When the portal is started, it loads the published node with the configured keyword, which is a direct child of the root node in the default branch of the project,
-  and downloads the ZIP file of the @package@ field.
+* When the portal is started, it loads the published node with the configured keyword and an empty field @branch@, which is a direct child of the root node
+  in the default branch of the project, and downloads the ZIP file of the @package@ field.
 * The top level folders of the ZIP file are extracted into the configured folders, replacing their contents:
 
 |_. Folder in the Portal Implementation |_. Extracted into                       |_. Default |

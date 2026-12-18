@@ -1992,7 +1992,13 @@ test.describe('Page Editing', () => {
                 // The list is longer than the viewport, so the option is initially scrolled out of view
                 await expect(optionU).not.toBeInViewport();
 
+                // The keyboard navigation of the opened dropdown is handled by the select itself (its focusable box),
+                // so it has to have the focus. Otherwise the typed letter would never reach it.
+                const selectBox = page.locator('gtx-tag-editor-modal select-tag-property-editor gtx-select gtx-form-element-container .box-wrapper');
+                await expect(selectBox, 'The select of the opened dropdown should have the focus').toBeFocused();
+
                 await page.keyboard.press('u');
+                await expect(optionU).toContainClass('active');
                 await expect(optionU).toBeInViewport();
             });
 

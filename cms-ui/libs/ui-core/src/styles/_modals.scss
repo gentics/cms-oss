@@ -27,6 +27,11 @@ $easeOutCubic: cubic-bezier(0.215, 0.610, 0.355, 1.000);
         transform 0s 0.5s,
         max-height 0s 0.5s;
 
+    // The dialog container itself receives the focus when opened, which should not be highlighted.
+    &:focus {
+        outline: none;
+    }
+
     &.visible {
         transition:
             top 250ms $easeOutCubic,

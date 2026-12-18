@@ -57,7 +57,7 @@ import {
 } from './helpers';
 
 test.describe('Form Editing', () => {
-    test.skip(() => !isVariant(Variant.ENTERPRISE), 'Requires Enterpise features');
+    test.skip(() => !isVariant(Variant.ENTERPRISE), 'Requires Enterprise features');
 
     const IMPORTER = new EntityImporter();
     const NAMESPACE = 'formedit';
@@ -1131,6 +1131,91 @@ test.describe('Form Editing', () => {
 
             const props = req.data.schema?.properties || {};
             expect(Object.keys(props).sort()).toEqual(['inputA', 'inputB']);
+        });
+    });
+
+    test('should delete an element via keyboard actions', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20540',
+        }],
+    }, async ({ page }) => {
+        await test.step('Import form with elements', async () => {
+            await IMPORTER.importData([FORM_FOUR]);
+        });
+
+        const EDITING_FORM = IMPORTER.get(FORM_FOUR);
+
+        await setupWithPermissions(page, [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.UPDATE_FORM, value: true },
+                ],
+            },
+        ]);
+
+        await test.step('Open Editor', async () => {
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, EDITING_FORM.id);
+            await itemAction(item, 'edit');
+        });
+
+        const grid = page.locator('content-frame gtx-form-grid');
+        const root = fgFindDropContainer(grid);
+        const elB = fgFindElement(grid, 'inputB');
+        const deleteButton = elB.locator('> .element-container .delete-button button');
+        const modal = page.locator('gtx-dynamic-modal').filter({ has: page.locator('gtx-modal-dialog') });
+        const dialog = modal.locator('> .gtx-modal-dialog');
+
+        await test.step('Should move the focus into the modal and restore it when cancelled', async () => {
+            await expect(root.locator('> .form-item')).toHaveCount(4);
+
+            await deleteButton.focus();
+            await expect(deleteButton).toBeFocused();
+            await page.keyboard.press('Enter');
+
+            await expect(dialog).toContainClass('visible');
+            await expect(dialog).toBeFocused();
+
+            await page.keyboard.press('Escape');
+
+            await expect(modal).toHaveCount(0);
+            await expect(elB).toHaveCount(1);
+            await expect(deleteButton).toBeFocused();
+        });
+
+        await test.step('Should delete the element when confirming via keyboard', async () => {
+            // Focus is still on the delete button from the previous step
+            await page.keyboard.press('Enter');
+
+            await expect(dialog).toContainClass('visible');
+            await expect(dialog).toBeFocused();
+
+            const confirmButton = dialog.locator('.modal-footer [data-action="confirm"] button');
+            await page.keyboard.press('Tab');
+            await expect(confirmButton).toBeFocused();
+            await page.keyboard.press('Enter');
+
+            await expect(modal).toHaveCount(0);
+            await expect(root.locator('> .form-item')).toHaveCount(3);
+            await expect(fgFindElement(grid, 'inputB')).toHaveCount(0);
+            await expect(fgFindElement(grid, 'inputA')).toHaveCount(1);
+            await expect(fgFindElement(grid, 'inputC')).toHaveCount(1);
+        });
+
+        await test.step('Save and Validate', async () => {
+            const req = await saveForm(page);
+
+            const elements = req.data['ui-schema']?.pages?.[0]?.elements || [];
+            expect(elements.map((el) => el.id)).toEqual(['inputA', undefined, 'inputC']);
+
+            const props = req.data.schema?.properties || {};
+            expect(Object.keys(props).sort()).toEqual(['inputA', 'inputC']);
         });
     });
 

@@ -5,7 +5,11 @@
 ></div>
 
 <div
+    #dialog
     class="gtx-modal-dialog"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
     [class.visible]="visible"
     [class.nopad]="options.padding === false"
     [style.width]="options.width"

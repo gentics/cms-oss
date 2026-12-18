@@ -10,7 +10,7 @@
   "instantPublishing" : false,
   "permissionProperty" : "",
   "defaultPermission" : "",
-  "projectPerNode" : false,
+  "projectPerNode" : true,
   "version" : "",
   "noFoldersIndex" : false,
   "noFilesIndex" : false,

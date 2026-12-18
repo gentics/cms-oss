@@ -15,7 +15,7 @@ import {
 import { randomId } from '@gentics/common';
 import { isEqual } from 'lodash-es';
 import { BehaviorSubject, combineLatest } from 'rxjs';
-import { debounceTime, distinctUntilChanged, startWith } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, map, startWith } from 'rxjs/operators';
 import { BaseComponent } from '../base-component/base.component';
 import { TabGroupComponent } from '../tab-group/tab-group.component';
 import { TabPaneComponent } from '../tab-pane/tab-pane.component';
@@ -153,25 +153,19 @@ export class GroupedTabsComponent
             return;
         }
 
+        // The `QueryList` emits itself (the same, mutated instance) on every change.
+        // Therefore the IDs have to be mapped first, as the comparison would otherwise always be
+        // done against the already updated list, and changes (i.E. added/removed tabs) would never be emitted.
         const tabChanges = combineLatest([
-            // Only re-collect the tabs when the IDs of the tabs/groups actually changed.
-            //
-            // Important: `QueryList.changes` always emits the *same* QueryList instance,
-            // which Angular updates in place. If the QueryList itself were remembered as the
-            // "previous" value (e.g. by mapping the IDs inside a comparator function), it
-            // would already contain the new tabs at comparison time, i.e. the list would be
-            // compared with itself and changes would never be detected.
-            //
-            // The key selector (second argument) therefore copies the IDs into a new array
-            // as soon as a value arrives. `distinctUntilChanged` stores that copy and
-            // compares the next copy against it, so the old state is preserved.
             this.tabPanes.changes.pipe(
                 startWith(this.tabPanes),
-                distinctUntilChanged(isEqual, (panes: QueryList<TabPaneComponent>) => panes.map((pane) => pane.id)),
+                map((panes: QueryList<TabPaneComponent>) => panes.map((pane) => pane.id)),
+                distinctUntilChanged(isEqual),
             ),
             this.tabGroups.changes.pipe(
                 startWith(this.tabGroups),
-                distinctUntilChanged(isEqual, (groups: QueryList<TabGroupComponent>) => groups.map((group) => group.id)),
+                map((groups: QueryList<TabGroupComponent>) => groups.map((group) => group.id)),
+                distinctUntilChanged(isEqual),
             ),
         ]).pipe(
             debounceTime(5),

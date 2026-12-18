@@ -1066,7 +1066,7 @@ test.describe('Form Management', () => {
 
             await itemAction(item, 'time-management');
             const modal = page.locator('gtx-time-management-modal');
-            await modal.locator(`[data-control="${control}"] .clear-button button`).click();
+            await modal.locator(`[data-control="${control}"] [data-action="clear"]`).click();
 
             const clearReq = page.waitForResponse(matchRequest('DELETE', expectedPath));
             await clickModalAction(modal, 'confirm');

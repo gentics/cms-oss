@@ -10,7 +10,9 @@ import { ColorThemes, INotificationOptions } from '@gentics/ui-core';
 export function responseMessageToNotification(msg: ResponseMessage, options?: INotificationOptions): INotificationOptions {
     return {
         ...options,
-        message: msg.message,
+        // Messages from the backend may contain `<br>` elements, but notifications/toasts only render plain text
+        // and only support line-breaks via `\n`.
+        message: typeof msg.message === 'string' ? msg.message.replace(/<br\s*\/?>/gi, '\n') : msg.message,
         type: msgTypeToNotifiactionOptionsType(msg.type),
     };
 }

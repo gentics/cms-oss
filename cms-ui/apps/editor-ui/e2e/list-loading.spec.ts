@@ -60,7 +60,7 @@ test.describe('List Loading', () => {
 
             await navigateToApp(page);
             await loginWithForm(page, AUTH.admin);
-            await selectNode(page, IMPORTER.get(NODE_FULL)!.id);
+            await selectNode(page, IMPORTER.get(NODE_FULL).id);
         });
 
         async function waitForListItems(page: Page, list: Locator, actor?: () => Promise<any>): Promise<Locator> {
@@ -112,7 +112,7 @@ test.describe('List Loading', () => {
                 description: 'SUP-18792',
             }],
         }, async ({ page }) => {
-            const PAGE_TO_COPY = IMPORTER.get(PAGE_TWENTYFOUR)!;
+            const PAGE_TO_COPY = IMPORTER.get(PAGE_TWENTYFOUR);
             const list = findList(page, 'page');
 
             await waitForListItems(page, list);
@@ -324,9 +324,14 @@ test.describe('List Loading', () => {
             // This will simply return empty data for the user
             await setupUserDataRerouting(page);
 
+            // Enable content-staging
+            await IMPORTER.setupFeatures({
+                [Feature.CONTENT_STAGING]: true,
+            });
+
             await navigateToApp(page);
             await loginWithForm(page, AUTH.admin);
-            await selectNode(page, IMPORTER.get(NODE_FULL)!.id);
+            await selectNode(page, IMPORTER.get(NODE_FULL).id);
         });
 
         test.afterEach(async () => {

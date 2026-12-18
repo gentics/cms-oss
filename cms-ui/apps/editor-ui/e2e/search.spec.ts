@@ -465,7 +465,9 @@ test.describe('Search', () => {
             await IMPORTER.setupFeatures({
                 [Feature.ELASTICSEARCH]: true,
             });
-            await IMPORTER.rebuildSearchIndices(NODE_MINIMAL.languages);
+            // Without the language specific indices, as these only exist if the feature
+            // has been active when the languages were assigned to the node.
+            await IMPORTER.rebuildSearchIndices();
 
             await navigateToApp(page);
             await loginWithForm(page, AUTH.admin);

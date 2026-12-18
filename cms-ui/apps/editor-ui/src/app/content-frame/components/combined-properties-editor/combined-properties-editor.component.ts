@@ -347,6 +347,15 @@ export class CombinedPropertiesEditorComponent implements OnInit, AfterViewInit,
             }),
         ).subscribe((perms) => {
             this.itemPermissions = perms;
+
+            // The permissions may be loaded after the tab has been opened already.
+            // Object-properties are excluded, as these define it on their own via `readOnly`.
+            if (!this.activeTabId?.startsWith('object.')) {
+                this.hasUpdatePermission = perms?.edit;
+                // The enabled state of the actions is only re-evaluated when the actions change
+                this.rebuildContentTagActions();
+            }
+
             this.changeDetector.markForCheck();
         }));
 

@@ -293,6 +293,8 @@ export class EntityImporter {
         // So we enable it here temporarily to solve this.
         if (isVariant(Variant.ENTERPRISE)) {
             await this.setFeatureEnabled(Feature.MULTICHANNELLING, true);
+            // Deleting channels while the indexer is active can lock up the entire CMS.
+            await this.setFeatureEnabled(Feature.ELASTICSEARCH, false);
         }
 
         const nodes = (await this.client.node.list().send()).items || [];
@@ -337,12 +339,22 @@ export class EntityImporter {
         }
 
         // Reset to initial config
-        await this.client.admin.reloadConfiguration().send();
+        await this.resetConfiguration();
 
         // Templates have to be cleaned up after all nodes have been deleted,
         // as are usually referenced in pages from the node before, and we would
         // not be able to delete them (as they are still in use).
         await this.cleanupTemplates();
+    }
+
+    private async resetConfiguration(): Promise<void> {
+        await this.client.admin.reloadConfiguration().send();
+
+        // Only active in the config to set up the search indices on server start.
+        // Tests which need it, have to explicitly enable it.
+        if (isVariant(Variant.ENTERPRISE)) {
+            await this.setFeatureEnabled(Feature.ELASTICSEARCH, false);
+        }
     }
 
     private async setFeatureEnabled(feature: Feature, enabled: boolean): Promise<void> {
@@ -400,7 +412,7 @@ export class EntityImporter {
         }
 
         // Reset to initial config
-        await this.client.admin.reloadConfiguration().send();
+        await this.resetConfiguration();
 
         // Get all the required node-ids from the package, if present
         if (size) {

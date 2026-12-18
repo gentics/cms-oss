@@ -7,6 +7,11 @@ feature:
   # Some features have to be turned off on default
   multichannelling: false
 
+  # The search indices are only set up when the feature is active while the server starts,
+  # dynamically enabling it later on is not enough. EE only, same as keycloak below.
+  # The importer of the tests turns it off again, and only the search tests enable it.
+  elasticsearch: ${env:ELASTICSEARCH_ACTIVE}
+
   # Keycloak is a bit of a special feature - It needs to be active when the server
   # starts to properly work. Since it's only available in EE, we control the initial
   # value with a ENV value. In the tests we dynamically turn keycloak off.

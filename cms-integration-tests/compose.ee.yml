@@ -19,14 +19,12 @@ services:
 
     environment:
       ELASTICSEARCH_URL: "http://elasticsearch:9200"
+      ELASTICSEARCH_ACTIVE: true
       LICENSEKEY: "${CI_LICENSEKEY:-}"
       KEYCLOAK_ACTIVE: true
 
     volumes:
       - ./cms/ui-conf:/cms/ui-conf
-
-    extra_hosts:
-      - "keycloak.localhost.gentics.com:host-gateway"
 
     depends_on:
       mariadb:

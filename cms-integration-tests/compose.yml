@@ -64,6 +64,7 @@ services:
       # Misc settings
       NODE_USER_PASSWORD: cms_integrationTest#node
       ELASTICSEARCH_URL:
+      ELASTICSEARCH_ACTIVE: false
       CONF_FILES: cms
       KEYCLOAK_ACTIVE: false
 

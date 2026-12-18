@@ -1692,12 +1692,14 @@ Gate execution runs code and talks to the CMS, so its boundaries are stated expl
 
 ## 11. Extensibility: Design Studio modules
 
-Since `1.0.0-rc.7` the Design Studio pilot has two modules, `design_create` and `design_promote`
-(`10-design-studio.md` to `14-design-studio-promotion.md`). Their render check is a blocking script
-gate as sketched below (`13-design-studio-verification.md`). `design_promote` adds one capability a
-module did not have: a **script step**, a script shipped in the module that the harness runs in the
-run sandbox as a step of the plan, not as a gate, with read-only CMS access, for the git merge of
-`14-design-studio-promotion.md` §3. The sketch below predates them and is kept for its reasoning.
+Since `1.0.0-rc.7` the Design Studio pilot has one module, `design_create`
+(`10-design-studio.md` to `14-design-studio-publishing.md`): variants from a briefing, decomposition
+proposals, building on save in the design target's branch (after one `confirm` until
+`1.0.0-rc.7`; since `1.0.0-rc.8` a `design_action` `save` is the acceptance itself), and conflict
+resolutions in a revision. Its five checks are blocking script gates at `before_release`, and the
+gate `branch_unchanged` runs at `before_publish`, directly before the harness merges the branch
+(`13-design-studio-verification.md`, `14-design-studio-publishing.md`). The sketch below predates it
+and is kept for its reasoning.
 
 The module shape was chosen so the Design Studio's workflows are new directories rather than a new
 mechanism (`04-mcp-scope.md` §8.1).

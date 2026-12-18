@@ -1,0 +1,15 @@
+/* The viewport, never scrolled as a whole: the topbar, then the page (design.md §11, like the Workspace's AppShell). */
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+/* The page of the route, scrolled on its own below the topbar. */
+.page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}

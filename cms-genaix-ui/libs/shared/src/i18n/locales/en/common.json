@@ -1,6 +1,21 @@
 {
     "topbar": {
-        "brand": "Gentics Workspace"
+        "brand": "Gentics Workspace",
+        "home": "Back to the dashboard",
+        "switchLanguage": "Switch to {{language}}",
+        "languages": {
+            "en": "English",
+            "de": "Deutsch"
+        },
+        "darkMode": "Dark mode",
+        "lightMode": "Light mode",
+        "logout": "Log out",
+        "profile": {
+            "label": "Profile",
+            "labelWithName": "Profile of {{name}}",
+            "groups_one": "Group",
+            "groups_other": "Groups"
+        }
     },
     "login": {
         "username": "User name",
@@ -67,7 +82,10 @@
             "revise_plan_missing": "There is no plan to revise.",
             "design_target_required": "A design needs a design target.",
             "design_target_immutable": "The design target of a session cannot be changed.",
-            "design_revision_conflict": "This design revision is outdated: a newer one exists."
+            "design_revision_conflict": "This design revision is outdated: a newer one exists.",
+            "design_merge_conflict": "The design could not be published: it conflicts with changes made in the CMS in the meantime.",
+            "design_branch_changed": "The design has changed since the checks. Please run the checks again.",
+            "design_action_invalid": "This design action is not possible here."
         },
         "cms": {
             "AUTHREQUIRED": "Please log in to the CMS.",
@@ -91,5 +109,14 @@
         "noCmsConnection": "There is no CMS connection to work with.",
         "invalidResponse": "The server sent a response that could not be read.",
         "unknown": "An unexpected error occurred."
+    },
+    "workspace": {
+        "hideLeftColumn": "Hide the left column",
+        "showLeftColumn": "Show the left column",
+        "hideRightColumn": "Hide the right column",
+        "showRightColumn": "Show the right column"
+    },
+    "splitter": {
+        "resizeHint": "Drag · double-click resets"
     }
 }

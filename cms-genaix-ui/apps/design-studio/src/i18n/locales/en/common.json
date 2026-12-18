@@ -1,11 +1,149 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Back to the overview"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "The Design Studio is being built here."
+        "templateSets": {
+            "title": "Template sets",
+            "new": "New template set",
+            "newHint": "From a briefing or by import",
+            "delete": "Delete set “{{name}}”",
+            "find": "Find a set",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
+            "noMatch": "No sets match “{{query}}”",
+            "empty": "No template sets yet.",
+            "pages_one": "{{count}} page",
+            "pages_other": "{{count}} pages",
+            "loadFailed": "The template sets could not be loaded.",
+            "deleteFailed": "The template set could not be deleted.",
+            "importFailed": "The template set could not be created.",
+            "deleteDialog": {
+                "title": "Delete template set",
+                "body_zero": "Delete “{{name}}”?",
+                "body_one": "Delete “{{name}}” with its version?",
+                "body_other": "Delete “{{name}}” with all {{count}} versions?",
+                "irreversible": "This deletes all its files and cannot be undone.",
+                "cancel": "Cancel",
+                "confirm": "Delete"
+            },
+            "deleted": "Set “{{name}}” deleted"
+        },
+        "status": {
+            "draft": "Draft",
+            "in_review": "In review",
+            "reviewed": "Reviewed",
+            "decomposed": "Decomposed",
+            "published": "Live"
+        },
+        "newSet": {
+            "title": "New template set",
+            "cancel": "Cancel",
+            "back": "Back",
+            "intent": "From a briefing",
+            "intentHint": "Describe look & feel – get variants of the whole set",
+            "import": "Import templates",
+            "importHint": "HTML files or a repository ZIP, locked on import",
+            "name": "Name",
+            "namePlaceholder": "e.g. Agency relaunch",
+            "nameTaken": "A template set with this name exists already.",
+            "drop": "Drop HTML files or a ZIP",
+            "dropHint": "or click to choose",
+            "file": "Template file",
+            "local": "The file is stored as the set's first version.",
+            "analysing": "{{file}} · analysing",
+            "overview": "Import overview · {{file}}",
+            "templates": "Templates found",
+            "template": "Template",
+            "notShown": "Stored, not shown as a template",
+            "shared": "Shared resources",
+            "unassignable": "Not assignable",
+            "unsupported_one": "{{count}} file in the ZIP is password-protected or uses an unsupported compression and was left out",
+            "unsupported_other": "{{count}} files in the ZIP are password-protected or use an unsupported compression and were left out",
+            "notAdded": "{{name}} was not attached",
+            "type": "Only .zip, .html or .htm",
+            "tooLarge": "It is {{size}} MB; files can be up to {{max}} MB.",
+            "unreadable": "The file cannot be read",
+            "noHtml": "No HTML file found – a template set needs at least one",
+            "names_one": "{{count}} file name is not allowed. Use only A–Z, a–z, 0–9, dots, hyphens and underscores, in folder names too. Rename it, adjust the references to it and import again.",
+            "names_other": "{{count}} file names are not allowed. Use only A–Z, a–z, 0–9, dots, hyphens and underscores, in folder names too. Rename them, adjust the references to them and import again.",
+            "moreNames": "and {{count}} more",
+            "submit": "Import & lock",
+            "imported": "Imported · design lock active"
+        },
+        "access": {
+            "title": "You can’t use the Design Studio",
+            "body": "The Design Studio is only for users with template rights. Ask your administrator if you need access.",
+            "checkFailed": "Your access to the Design Studio could not be checked."
+        },
+        "nodes": {
+            "loadFailed": "The CMS nodes could not be loaded."
+        },
+        "set": {
+            "back": "Back to all template sets",
+            "loadFailed": "The template set could not be loaded.",
+            "notFound": "This template set does not exist.",
+            "showPanel": "Show the panel",
+            "hidePanel": "Hide the panel"
+        },
+        "canvas": {
+            "templates": "Templates",
+            "allTemplates": "All templates",
+            "allTemplatesTitle": "All templates (Esc)",
+            "previous": "Previous template (←)",
+            "next": "Next template (→)",
+            "open": "Open {{name}}",
+            "openShort": "Open",
+            "desktop": "Desktop",
+            "mobile": "Mobile",
+            "frameTitle": "Template {{name}}",
+            "empty": "This version has no templates yet.",
+            "loadFailed": "The templates could not be loaded.",
+            "editOn": "Edit",
+            "editOff": "Stop editing"
+        },
+        "panel": {
+            "label": "Panel",
+            "tabs": {
+                "tagTypes": "Tag types",
+                "checks": "Checks",
+                "publishing": "Publishing"
+            },
+            "empty": {
+                "tagTypes": "No tag types yet.",
+                "checks": "No checks yet.",
+                "publishing": "Nothing to publish yet."
+            },
+            "toggle": "Expand / collapse panel",
+            "resize": "Resize the panel (drag or arrow keys)"
+        },
+        "selection": {
+            "count": "{{count}} selected",
+            "parent": "Select parent",
+            "clear": "Clear selection"
+        },
+        "layers": {
+            "views": "Tag types or elements",
+            "tagTypes": "Tag types",
+            "elements": "Elements",
+            "tree": "Elements of the template",
+            "shiftPick": "Click opens or closes it, Shift+click selects it",
+            "empty": "No elements."
+        },
+        "element": {
+            "heading": "Heading",
+            "image": "Image",
+            "link": "Link",
+            "text": "Text",
+            "section": "Section",
+            "navigation": "Navigation",
+            "header": "Header bar",
+            "footer": "Footer bar",
+            "box": "Box",
+            "background": "Background",
+            "quoteOpen": "“",
+            "quoteClose": "”"
         }
     }
 }

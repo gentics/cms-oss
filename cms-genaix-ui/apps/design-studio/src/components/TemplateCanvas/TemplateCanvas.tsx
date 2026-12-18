@@ -1,0 +1,445 @@
+import { ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SmartphoneIcon, XIcon } from 'lucide-react';
+import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { Button } from '@shared/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
+
+import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
+import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/helper/frameEditing/frameEditing';
+import { useIsPhone } from '@/hooks/useIsPhone';
+import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
+import { linkedTemplate, templateFile } from '@/services/templateSetService/templateSetService';
+import { useEditingStore } from '@/store/useEditingStore';
+
+import styles from './TemplateCanvas.module.css';
+
+/** The width a desktop page is laid out at on a phone, zoomed to the stage (mockup `PV_W`). */
+const DESKTOP_WIDTH = 1100;
+
+/** The selection bar's height (`.selection`: 36 px, with its padding and border 44 px) and its distance from the selection and the frame's edges, in px. */
+const BAR_HEIGHT = 44;
+const BAR_GAP = 8;
+
+/** How far the mouse moves before a press on the stage becomes a drag frame, in px (as in the frame). */
+const DRAG_START = 5;
+
+interface TemplateCanvasProps {
+    /** The set, the id of its CMS branch. */
+    setId: string;
+    /** The revision whose templates are shown: the set's current one. */
+    revisionId: string;
+    /** The variant whose templates are shown; `null` for a set without one, which has none. */
+    variant: string | null;
+    /** On a phone: shows the set's panel instead of the canvas; without it there is no panel button. */
+    onShowPanel?: () => void;
+}
+
+/**
+ * The canvas of a set (mockup `renderPreview`, `renderOverview`): a tab per template above it, and on it the overview
+ * of all templates, where the set opens, or one template. In a template, floating on the canvas: "All templates" (also
+ * Esc), its name with its position, and the previous and next template (also ← →, wrapping around). Desktop/Mobile
+ * floats top right; in the overview it opens the first template, as a width is shown on a template. Each template
+ * shows its page file in the UI language, else its first language (`templateFile`). On a phone (≤ 640 px) it starts
+ * at Mobile, which fills the stage, and Desktop lays the page out 1100 px wide, zoomed to the stage (mockup
+ * `fitPreview`); "All templates" is only its icon, and the navigation sits in one row on top. A link in a template
+ * opens the template it leads to (`linkedTemplate`), at the place its `#fragment` names; any other link does nothing.
+ *
+ * Editing mode (mockup "Decompose by hand", `hRenderSeg`, `hRenderSelBar`): on when a template opens, as every set is
+ * imported; the pencil beside Desktop/Mobile turns it off, which clears the selection, and on again. While editing,
+ * the page's elements are selected instead of used (`startFrameEditing`), and a bar floats over the selection: how
+ * many are selected, "Select parent" (when there is one) and "Clear". `A` selects all, Esc clears the selection
+ * before it goes to the overview, and a click on the stage beside the page clears it too. Esc and ← → also work with
+ * the focus in the page. A drag that starts on the stage beside the page (mockup: the marquee on `#stage`) draws a
+ * frame over the stage and adds every element of the page lying completely inside it (`area`); one that starts in the
+ * page is the frame's own. On a phone, where a desktop page is zoomed to the stage, the bar keeps its size. The editing state is shared with the set's panel, whose layers tree shows the page's elements
+ * (`useEditingStore`); it is reset when the canvas goes.
+ */
+export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: TemplateCanvasProps) {
+    const { t, i18n } = useTranslation();
+    const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId, variant);
+    // The open template's key; `null`: the overview.
+    const [openKey, setKey] = useState<string | null>(null);
+    // The place in the open template the link that led to it names; none when it was opened another way.
+    const [anchor, setAnchor] = useState<PageAnchor | null>(null);
+    const isEditing = useEditingStore((state) => state.isEditing);
+    // As the open template's frame reports it.
+    const selection = useEditingStore((state) => state.selection);
+    const command = useEditingStore((state) => state.command);
+    const setEditing = useEditingStore((state) => state.setEditing);
+    const openTemplate = useEditingStore((state) => state.openTemplate);
+    const setElements = useEditingStore((state) => state.setElements);
+    const setSelection = useEditingStore((state) => state.setSelection);
+    const setHovered = useEditingStore((state) => state.setHovered);
+    const setCommand = useEditingStore((state) => state.send);
+    const reset = useEditingStore((state) => state.reset);
+    const hasSelection = isEditing && (selection?.count ?? 0) > 0;
+    const setOpenKey = useCallback((key: string | null, hash = '') => {
+        setKey(key);
+        setAnchor(hash ? { hash } : null);
+    }, []);
+    const isPhone = useIsPhone();
+    const [isMobile, setIsMobile] = useState(isPhone);
+    // On a phone: the zoom that fits a desktop page into the stage, measured whenever the stage changes size.
+    const stageRef = useRef<HTMLDivElement>(null);
+    const [pageZoom, setPageZoom] = useState(1);
+    const index = templates.findIndex((template) => template.key === openKey);
+    const open = templates[index];
+    const shownKey = open?.key ?? null;
+
+    // Another template, or the overview: what the frame reported is gone with its page. Before the new one is painted,
+    // so the old selection's bar does not show on it.
+    useLayoutEffect(() => {
+        openTemplate(shownKey);
+    }, [shownKey, openTemplate]);
+
+    useEffect(() => reset, [reset]);
+
+    function step(by: number) {
+        const next = templates[(index + by + templates.length) % templates.length];
+
+        if (next) {
+            setOpenKey(next.key);
+        }
+    }
+
+    function followLink(href: string) {
+        const linked = open && linkedTemplate(templates, templateFile(open, i18n.language), href);
+
+        if (linked) {
+            setOpenKey(linked.key, /#.+$/s.exec(href.trim())?.[0]);
+        }
+    }
+
+    function send(name: FrameCommandName) {
+        setCommand({ name });
+    }
+
+    function toggleEditing() {
+        setEditing(!isEditing);
+    }
+
+    // A key the page passed on, as its frame has the focus.
+    function handleFrameKey(key: FrameKey) {
+        if (key === 'Escape') {
+            setOpenKey(null);
+        } else if (templates.length > 1) {
+            step(key === 'ArrowLeft' ? -1 : 1);
+        }
+    }
+
+    function showWidth(mobile: boolean) {
+        setIsMobile(mobile);
+        setKey((key) => key ?? templates[0]?.key ?? null);
+    }
+
+    useEffect(() => {
+        const stage = stageRef.current;
+
+        if (!isPhone || !stage) {
+            return;
+        }
+
+        const observer = new ResizeObserver(() => {
+            const style = getComputedStyle(stage);
+            const width = stage.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+
+            setPageZoom(Math.min(1, width / DESKTOP_WIDTH));
+        });
+
+        observer.observe(stage);
+
+        return () => observer.disconnect();
+    }, [isPhone]);
+
+    const stageStyle: CSSProperties & Record<'--page-zoom', number> = { '--page-zoom': pageZoom };
+    // The page's zoom on the stage: a desktop page on a phone (TemplateFrame.module.css); else none.
+    const shownZoom = isPhone && !isMobile ? pageZoom : 1;
+
+    // A drag frame begun on the stage beside the page: where it started, and where it is, in the window's coordinates.
+    const dragRef = useRef<{ x: number; y: number; rect: FrameRect | null } | null>(null);
+    // The frame drawn over the stage, in the stage's coordinates.
+    const [marquee, setMarquee] = useState<FrameRect | null>(null);
+    // The click that ends a drag, which would clear the selection otherwise.
+    const isDragClickRef = useRef(false);
+
+    function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+        const target = event.target instanceof Element ? event.target : null;
+
+        if (!open || !isEditing || event.button !== 0 || event.pointerType !== 'mouse'
+            || target?.closest('button, a, input, [role="toolbar"], [role="tablist"]')) {
+            return;
+        }
+
+        // No text selection on the stage.
+        event.preventDefault();
+        dragRef.current = { x: event.clientX, y: event.clientY, rect: null };
+        // So that the drag keeps coming here over the page's frame, as the splitter's does.
+        event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+        const drag = dragRef.current;
+        const stage = stageRef.current;
+
+        if (!drag || !stage || (!drag.rect && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_START)) {
+            return;
+        }
+
+        // Within the stage, as the mockup keeps it within the preview.
+        const box = stage.getBoundingClientRect();
+        const clampX = (value: number) => Math.max(box.left, Math.min(box.right, value));
+        const clampY = (value: number) => Math.max(box.top, Math.min(box.bottom, value));
+        const left = clampX(Math.min(drag.x, event.clientX));
+        const top = clampY(Math.min(drag.y, event.clientY));
+
+        drag.rect = { left, top, width: clampX(Math.max(drag.x, event.clientX)) - left, height: clampY(Math.max(drag.y, event.clientY)) - top };
+        setMarquee({ left: left - box.left + stage.scrollLeft, top: top - box.top + stage.scrollTop, width: drag.rect.width, height: drag.rect.height });
+    }
+
+    // The frame, as fractions of the page's frame (whatever its zoom), clamped to it; nothing when it misses the page.
+    function handlePointerUp() {
+        const rect = dragRef.current?.rect;
+        const box = stageRef.current?.querySelector('iframe')?.getBoundingClientRect();
+
+        dragRef.current = null;
+        setMarquee(null);
+
+        if (!rect) {
+            return;
+        }
+
+        isDragClickRef.current = true;
+        setTimeout(() => {
+            isDragClickRef.current = false;
+        });
+
+        if (!box || box.width <= 0 || box.height <= 0) {
+            return;
+        }
+
+        const fraction = (value: number) => Math.max(0, Math.min(1, value));
+        const left = fraction((rect.left - box.left) / box.width);
+        const top = fraction((rect.top - box.top) / box.height);
+        const right = fraction((rect.left + rect.width - box.left) / box.width);
+        const bottom = fraction((rect.top + rect.height - box.top) / box.height);
+
+        if (right > left && bottom > top) {
+            setCommand({ name: 'area', area: { left, top, width: right - left, height: bottom - top } });
+        }
+    }
+
+    function cancelDrag() {
+        dragRef.current = null;
+        setMarquee(null);
+    }
+
+    // Esc → the overview, ← → the previous or next template, while one is open. Not while typing, with a modifier or
+    // while a dialog or menu is open, nor in the set's panel (`aside`) or on a splitter, whose arrows resize; the arrows
+    // not in the tabs either, which move the focus with them. A layout effect, so the listener knows a cleared selection
+    // as soon as the bar is gone: Esc right after it goes to the overview.
+    useLayoutEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        function handleKeyDown(event: KeyboardEvent) {
+            const target = event.target instanceof Element ? event.target : null;
+
+            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
+                || target?.closest('input, textarea, select, [contenteditable="true"], aside, [role="separator"]')
+                || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
+                return;
+            }
+
+            if (event.key === 'Escape' && hasSelection) {
+                setCommand({ name: 'clear' });
+            } else if (event.key === 'Escape') {
+                setOpenKey(null);
+            } else if (isEditing && (event.key === 'a' || event.key === 'A')) {
+                event.preventDefault();
+                setCommand({ name: 'all' });
+            } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && templates.length > 1 && !target?.closest('[role="tablist"]')) {
+                event.preventDefault();
+                const next = templates[(index + (event.key === 'ArrowLeft' ? -1 : 1) + templates.length) % templates.length];
+
+                setOpenKey(next?.key ?? null);
+            }
+        }
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand]);
+
+    return (
+        <div className={styles.canvas}>
+            <div className={styles.bar}>
+                {isPhone && onShowPanel && (
+                    <Button variant="ghost" size="icon" aria-label={t('studio.set.showPanel')} title={t('studio.set.showPanel')} onClick={onShowPanel}>
+                        <PanelLeftOpenIcon size={20} />
+                    </Button>
+                )}
+                <Tabs value={open?.key ?? null} onValueChange={(key) => setOpenKey(String(key))}>
+                    <TabsList aria-label={t('studio.canvas.templates')}>
+                        {templates.map((template) => (
+                            <TabsTrigger key={template.key} value={template.key}>{template.key}</TabsTrigger>
+                        ))}
+                    </TabsList>
+                </Tabs>
+            </div>
+
+            {/* A click beside the page clears the selection (mockup: a click in the preview on no element). */}
+            <div
+                ref={stageRef}
+                className={styles.stage}
+                data-view={open ? 'template' : 'overview'}
+                style={stageStyle}
+                onClick={(event) => {
+                    if (isDragClickRef.current) {
+                        isDragClickRef.current = false;
+                    } else if (event.target === event.currentTarget && hasSelection) {
+                        send('clear');
+                    }
+                }}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={cancelDrag}
+            >
+                {isSuccess && templates.length === 0 && <p className={styles.empty}>{t('studio.canvas.empty')}</p>}
+
+                {!open && templates.length > 0 && (
+                    <div className={styles.grid}>
+                        {templates.map((template) => {
+                            const path = templateFile(template, i18n.language);
+
+                            return (
+                                // A click anywhere on the card opens the template; keyboard and screen readers use its button.
+                                <div key={template.key} className={styles.card} onClick={() => setOpenKey(template.key)}>
+                                    <div className={styles.label}>
+                                        <span className={styles.cardName}>{template.key}</span>
+                                        <span className={styles.file}>{path.split('/').pop()}</span>
+                                        <span className={styles.spacer} />
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            aria-label={t('studio.canvas.open', { name: template.key })}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                setOpenKey(template.key);
+                                            }}
+                                        >
+                                            <Maximize2Icon size={14} />
+                                            {t('studio.canvas.openShort')}
+                                        </Button>
+                                    </div>
+                                    <div className={styles.thumb}>
+                                        <TemplateFrame setId={setId} name={template.key} path={path} variant="thumbnail" />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {open && (
+                    <>
+                        <span className={styles.back}>
+                            <Button variant="secondary" size="sm" aria-label={t('studio.canvas.allTemplates')} title={t('studio.canvas.allTemplatesTitle')} onClick={() => setOpenKey(null)}>
+                                <LayoutGridIcon size={14} />
+                                <span className={styles.backLabel}>{t('studio.canvas.allTemplates')}</span>
+                            </Button>
+                        </span>
+                        <div className={styles.current}>
+                            <FileTextIcon size={16} className={styles.currentIcon} aria-hidden="true" />
+                            {open.key}
+                            <span className={styles.position}>{index + 1}/{templates.length}</span>
+                        </div>
+                        {templates.length > 1 && (
+                            <>
+                                <span className={`${styles.arrow} ${styles.previous}`}>
+                                    <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.previous')} title={t('studio.canvas.previous')} onClick={() => step(-1)}>
+                                        <ChevronLeftIcon size={16} />
+                                    </Button>
+                                </span>
+                                <span className={`${styles.arrow} ${styles.next}`}>
+                                    <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.next')} title={t('studio.canvas.next')} onClick={() => step(1)}>
+                                        <ChevronRightIcon size={16} />
+                                    </Button>
+                                </span>
+                            </>
+                        )}
+                        <TemplateFrame
+                            key={open.key}
+                            setId={setId}
+                            name={open.key}
+                            path={templateFile(open, i18n.language)}
+                            isMobile={isMobile}
+                            onLink={followLink}
+                            anchor={anchor}
+                            isEditing={isEditing}
+                            onSelection={setSelection}
+                            onKey={handleFrameKey}
+                            onElements={setElements}
+                            onHover={setHovered}
+                            command={command}
+                        >
+                            {hasSelection && selection?.rect && (
+                                <div role="toolbar" aria-label={t('studio.selection.count', { count: selection.count })} className={styles.selection} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom)}>
+                                    <span className={styles.selectionCount} aria-hidden="true">{selection.count}</span>
+                                    {selection.canSelectParent && (
+                                        <Button variant="ghost" size="icon" aria-label={t('studio.selection.parent')} title={t('studio.selection.parent')} onClick={() => send('parent')}>
+                                            <ArrowUpIcon size={16} />
+                                        </Button>
+                                    )}
+                                    <Button variant="ghost" size="icon" aria-label={t('studio.selection.clear')} title={t('studio.selection.clear')} onClick={() => send('clear')}>
+                                        <XIcon size={16} />
+                                    </Button>
+                                </div>
+                            )}
+                        </TemplateFrame>
+                    </>
+                )}
+
+                {marquee && <div className={styles.marquee} style={marquee} />}
+
+                {templates.length > 0 && (
+                    <div className={styles.widths}>
+                        {open && (
+                            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.editOn')} title={t(isEditing ? 'studio.canvas.editOff' : 'studio.canvas.editOn')} aria-pressed={isEditing} onClick={toggleEditing}>
+                                <PencilIcon size={16} />
+                            </Button>
+                        )}
+                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.desktop')} title={t('studio.canvas.desktop')} aria-pressed={!isMobile} onClick={() => showWidth(false)}>
+                            <MonitorIcon size={16} />
+                        </Button>
+                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.mobile')} title={t('studio.canvas.mobile')} aria-pressed={isMobile} onClick={() => showWidth(true)}>
+                            <SmartphoneIcon size={16} />
+                        </Button>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// Where the selection bar floats in the frame (mockup `hPlaceSelBar`): above the selection, below it when there is no
+// room above, inside the frame's edges; at the selection's left edge, or at its right edge when it lies in the right
+// half. The bar sits on the page (`TemplateFrame`'s children), in the frame's coordinates. When the page is zoomed
+// (`zoom`, a desktop page on a phone), the bar undoes the zoom to keep its size; its place then counts in the
+// screen's pixels, so the selection and the frame are measured in them too.
+function selectionBarPlace(frameRect: FrameSelection['rect'] & object, frameViewport: FrameSelection['viewport'], zoom: number): CSSProperties {
+    const rect = { top: frameRect.top * zoom, left: frameRect.left * zoom, width: frameRect.width * zoom, height: frameRect.height * zoom };
+    const viewport = { width: frameViewport.width * zoom, height: frameViewport.height * zoom };
+    const keepInside = (value: number) => Math.max(BAR_GAP, Math.min(viewport.height - BAR_HEIGHT - BAR_GAP, value));
+    const isAbove = rect.top >= BAR_HEIGHT + 2 * BAR_GAP;
+    const vertical = isAbove
+        ? { top: keepInside(rect.top - BAR_GAP - BAR_HEIGHT) }
+        : { top: keepInside(rect.top + rect.height + BAR_GAP) };
+    const horizontal = rect.left + rect.width / 2 <= viewport.width / 2
+        ? { left: Math.max(BAR_GAP, rect.left) }
+        : { right: Math.max(BAR_GAP, viewport.width - rect.left - rect.width) };
+
+    return zoom === 1 ? { ...vertical, ...horizontal } : { ...vertical, ...horizontal, zoom: 1 / zoom };
+}

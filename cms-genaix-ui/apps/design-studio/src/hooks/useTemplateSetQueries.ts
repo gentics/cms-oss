@@ -1,0 +1,117 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
+import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
+
+import { buildTemplateDocument } from '@/helper/designPage/designPage';
+import type { TemplateImport } from '@/helper/templateImport/templateImport';
+import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
+
+/** Query keys of the template sets. */
+export const templateSetKeys = {
+    all: ['template-sets'] as const,
+    list: () => ['template-sets', 'list'] as const,
+    /** One set, by its id (the id of its CMS branch). */
+    set: (id: string) => ['template-sets', 'set', id] as const,
+    /** The templates of a variant in a revision of a set; `null`: a set without a variant. */
+    templates: (id: string, revisionId: string, variant: string | null) => ['template-sets', 'set', id, 'templates', revisionId, variant] as const,
+    /** A page file of a set, ready for the frame with its files (`buildTemplateDocument`). */
+    document: (id: string, path: string) => ['template-sets', 'set', id, 'document', path] as const,
+    /** Any file of a set, e.g. a page's stylesheet or image. */
+    file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
+};
+
+/** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
+export function useTemplateSets() {
+    return useQuery({
+        queryKey: templateSetKeys.list(),
+        queryFn: ({ signal }) => fetchTemplateSets(signal),
+        meta: { errorMessageKey: 'studio.templateSets.loadFailed' },
+    });
+}
+
+/**
+ * The template set `id` (`fetchTemplateSet`): `null` if there is no such set. A notification once loading it has
+ * failed for good.
+ */
+export function useTemplateSet(id: string) {
+    return useQuery({
+        queryKey: templateSetKeys.set(id),
+        queryFn: ({ signal }) => fetchTemplateSet(id, signal),
+        meta: { errorMessageKey: 'studio.set.loadFailed' },
+    });
+}
+
+/**
+ * The templates of the variant `variant` in the revision `revisionId` of the set `id` (`fetchSetTemplates`); none,
+ * without a request, for a set without a variant (`null`). A notification once loading them has failed for good.
+ */
+export function useSetTemplates(id: string, revisionId: string, variant: string | null) {
+    return useQuery({
+        queryKey: templateSetKeys.templates(id, revisionId, variant),
+        queryFn: ({ signal }) => (variant === null ? [] : fetchSetTemplates(id, revisionId, variant, signal)),
+        meta: { errorMessageKey: 'studio.canvas.loadFailed' },
+    });
+}
+
+/**
+ * The page file `path` of the set `id` with the files it refers to, ready for `TemplateFrame` (`fetchTemplatePage`,
+ * `buildTemplateDocument`). Each file is a query of its own (`fetchTemplateFile`), so pages that share a stylesheet
+ * load it once. A revision's files never change, so nothing is read again while cached. A notification once loading
+ * the page has failed for good; a file that fails is left out (`buildTemplateDocument`).
+ */
+export function useTemplateDocument(id: string, path: string) {
+    const queryClient = useQueryClient();
+
+    return useQuery({
+        queryKey: templateSetKeys.document(id, path),
+        queryFn: async ({ signal }) => buildTemplateDocument(await fetchTemplatePage(path, signal), path, (file) => queryClient.fetchQuery({
+            queryKey: templateSetKeys.file(id, file),
+            queryFn: ({ signal: fileSignal }) => fetchTemplateFile(file, fileSignal),
+            staleTime: Infinity,
+        })),
+        staleTime: Infinity,
+        meta: { errorMessageKey: 'studio.canvas.loadFailed' },
+    });
+}
+
+/**
+ * Deletes a template set (`deleteTemplateSet`, the set's id as the variable). Once deleted, the set leaves the cached
+ * list at once and the list is read again; a notification if deleting fails.
+ */
+export function useDeleteTemplateSet() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (id: string) => deleteTemplateSet(id),
+        onSuccess: (_result, id) => {
+            queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => sets?.filter((set) => set.id !== id));
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+        },
+        onError: (error) => {
+            useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.deleteFailed', detailKey: errorMessageKey(error) });
+        },
+    });
+}
+
+/**
+ * Creates a template set from an import (`importTemplateSet`, variables: the set's name, its CMS node and what the
+ * file holds). The new set goes to the top of the cached list at once, and the list is read again. A notification if
+ * it fails, unless the name is taken (`TemplateSetNameTakenError`), which the dialog shows at the name.
+ */
+export function useImportTemplateSet() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ name, nodeId, templateImport }: { name: string; nodeId: number; templateImport: TemplateImport }) => importTemplateSet(name, nodeId, templateImport),
+        onSuccess: (set) => {
+            queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => [set, ...sets ?? []]);
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+        },
+        onError: (error) => {
+            if (!(error instanceof TemplateSetNameTakenError)) {
+                useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.importFailed', detailKey: errorMessageKey(error) });
+            }
+        },
+    });
+}

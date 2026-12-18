@@ -1,11 +1,149 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Zurück zur Übersicht"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "Hier entsteht das Design Studio."
+        "templateSets": {
+            "title": "Template-Sets",
+            "new": "Neues Template-Set",
+            "newHint": "Aus einem Briefing oder per Import",
+            "delete": "Set „{{name}}“ löschen",
+            "find": "Set suchen",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
+            "noMatch": "Keine Sets zu „{{query}}“",
+            "empty": "Noch keine Template-Sets.",
+            "pages_one": "{{count}} Seite",
+            "pages_other": "{{count}} Seiten",
+            "loadFailed": "Die Template-Sets konnten nicht geladen werden.",
+            "deleteFailed": "Das Template-Set konnte nicht gelöscht werden.",
+            "importFailed": "Das Template-Set konnte nicht angelegt werden.",
+            "deleteDialog": {
+                "title": "Template-Set löschen",
+                "body_zero": "„{{name}}“ löschen?",
+                "body_one": "„{{name}}“ mit seiner Version löschen?",
+                "body_other": "„{{name}}“ mit allen {{count}} Versionen löschen?",
+                "irreversible": "Dabei werden alle seine Dateien gelöscht; das lässt sich nicht rückgängig machen.",
+                "cancel": "Abbrechen",
+                "confirm": "Löschen"
+            },
+            "deleted": "Set „{{name}}“ gelöscht"
+        },
+        "status": {
+            "draft": "Entwurf",
+            "in_review": "In Review",
+            "reviewed": "Geprüft",
+            "decomposed": "Zerlegt",
+            "published": "Live"
+        },
+        "newSet": {
+            "title": "Neues Template-Set",
+            "cancel": "Abbrechen",
+            "back": "Zurück",
+            "intent": "Aus einem Briefing",
+            "intentHint": "Look & Feel beschreiben – Varianten des ganzen Sets erhalten",
+            "import": "Templates importieren",
+            "importHint": "HTML-Dateien oder ein Repository-ZIP, beim Import gesperrt",
+            "name": "Name",
+            "namePlaceholder": "z. B. Agentur-Relaunch",
+            "nameTaken": "Ein Template-Set mit diesem Namen gibt es schon.",
+            "drop": "HTML-Dateien oder ein ZIP ablegen",
+            "dropHint": "oder klicken zum Auswählen",
+            "file": "Template-Datei",
+            "local": "Die Datei wird als erste Version des Sets gespeichert.",
+            "analysing": "{{file}} · wird analysiert",
+            "overview": "Import-Übersicht · {{file}}",
+            "templates": "Gefundene Templates",
+            "template": "Template",
+            "notShown": "Gespeichert, nicht als Template gezeigt",
+            "shared": "Geteilte Ressourcen",
+            "unassignable": "Nicht zuordenbar",
+            "unsupported_one": "{{count}} Datei im ZIP ist passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlt",
+            "unsupported_other": "{{count}} Dateien im ZIP sind passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlen",
+            "notAdded": "{{name}} wurde nicht angehängt",
+            "type": "Nur .zip, .html oder .htm",
+            "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
+            "unreadable": "Die Datei lässt sich nicht lesen",
+            "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
+            "names_one": "{{count}} Dateiname ist nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "names_other": "{{count}} Dateinamen sind nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "moreNames": "und {{count}} weitere",
+            "submit": "Importieren & sperren",
+            "imported": "Importiert · Design-Lock aktiv"
+        },
+        "access": {
+            "title": "Sie können das Design Studio nicht nutzen",
+            "body": "Das Design Studio ist nur für Benutzer mit Template-Rechten. Wenden Sie sich an Ihre Administration, wenn Sie Zugriff brauchen.",
+            "checkFailed": "Ihr Zugriff auf das Design Studio konnte nicht geprüft werden."
+        },
+        "nodes": {
+            "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
+        },
+        "set": {
+            "back": "Zurück zu allen Template-Sets",
+            "loadFailed": "Das Template-Set konnte nicht geladen werden.",
+            "notFound": "Dieses Template-Set gibt es nicht.",
+            "showPanel": "Bereich einblenden",
+            "hidePanel": "Bereich ausblenden"
+        },
+        "canvas": {
+            "templates": "Templates",
+            "allTemplates": "Alle Templates",
+            "allTemplatesTitle": "Alle Templates (Esc)",
+            "previous": "Vorheriges Template (←)",
+            "next": "Nächstes Template (→)",
+            "open": "{{name}} öffnen",
+            "openShort": "Öffnen",
+            "desktop": "Desktop",
+            "mobile": "Mobil",
+            "frameTitle": "Template {{name}}",
+            "empty": "Diese Version hat noch keine Templates.",
+            "loadFailed": "Die Templates konnten nicht geladen werden.",
+            "editOn": "Bearbeiten",
+            "editOff": "Bearbeiten beenden"
+        },
+        "panel": {
+            "label": "Bereich",
+            "tabs": {
+                "tagTypes": "Tagtypen",
+                "checks": "Prüfungen",
+                "publishing": "Publizieren"
+            },
+            "empty": {
+                "tagTypes": "Noch keine Tagtypen.",
+                "checks": "Noch keine Prüfungen.",
+                "publishing": "Noch nichts zu publizieren."
+            },
+            "toggle": "Bereich auf- / zuklappen",
+            "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
+        },
+        "selection": {
+            "count": "{{count}} ausgewählt",
+            "parent": "Übergeordnetes Element auswählen",
+            "clear": "Auswahl aufheben"
+        },
+        "layers": {
+            "views": "Tagtypen oder Elemente",
+            "tagTypes": "Tagtypen",
+            "elements": "Elemente",
+            "tree": "Elemente des Templates",
+            "shiftPick": "Klick klappt auf oder zu, Umschalt+Klick wählt aus",
+            "empty": "Keine Elemente."
+        },
+        "element": {
+            "heading": "Überschrift",
+            "image": "Bild",
+            "link": "Link",
+            "text": "Text",
+            "section": "Abschnitt",
+            "navigation": "Navigation",
+            "header": "Kopfleiste",
+            "footer": "Fußleiste",
+            "box": "Box",
+            "background": "Hintergrund",
+            "quoteOpen": "„",
+            "quoteClose": "“"
         }
     }
 }

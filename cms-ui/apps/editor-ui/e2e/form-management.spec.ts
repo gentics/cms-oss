@@ -57,6 +57,7 @@ import {
     findRepoBrowserItem,
     findRepoBrowserList,
     itemAction,
+    openToolOrAction,
     selectItem,
     selectNode,
     toggleDisplayAllCheckbox,
@@ -1117,6 +1118,158 @@ test.describe('Form Management', () => {
             expect(item.online).toEqual(true);
             expect(item.timeManagement.at).toEqual(publishAt);
             expect(item.timeManagement.offlineAt).toEqual(0);
+        });
+    });
+
+    test.describe('Wastebin', () => {
+        const WASTEBIN_PERMISSIONS = (): ImportPermissions[] => [
+            {
+                type: AccessControlledType.NODE,
+                instanceId: `${IMPORTER.get(NODE_MINIMAL).folderId}`,
+                subObjects: true,
+                perms: [
+                    { type: GcmsPermission.READ, value: true },
+                    { type: GcmsPermission.VIEW_FORM, value: true },
+                    { type: GcmsPermission.DELETE_FORM, value: true },
+                    { type: GcmsPermission.WASTE_BIN, value: true },
+                ],
+            },
+        ];
+
+        async function getWastebinFormIds(): Promise<number[]> {
+            const res = await IMPORTER.client.form.list({
+                folderId: IMPORTER.get(NODE_MINIMAL).folderId,
+                wastebin: 'only',
+            }).send();
+            return res.items.map((form) => form.id);
+        }
+
+        /** Logs in and moves the forms into the wastebin. */
+        async function moveFormsToWastebin(page: Page, forms: FormImportData[]): Promise<void> {
+            const formIds = forms.map((form) => IMPORTER.get(form).id);
+
+            await setupWithPermissions(page, WASTEBIN_PERMISSIONS());
+
+            // Deleting a form locks it for the deleting user, therefore the same user has to delete and remove/restore it
+            await test.step('Move forms to wastebin', async () => {
+                const list = findList(page, ITEM_TYPE_FORM);
+                for (const id of formIds) {
+                    await itemAction(findItem(list, id), 'delete');
+                    const deleteReq = waitForResponseFrom(page, 'DELETE', `/rest/form/${id}`);
+                    await clickModalAction(page.locator('multi-delete-modal-modal'), 'confirm');
+                    await deleteReq;
+                    await expect(findItem(list, id)).toBeHidden();
+                }
+                expect(await getWastebinFormIds()).toEqual(expect.arrayContaining(formIds));
+            });
+        }
+
+        /** Opens the wastebin modal and selects the forms in it. Returns the modal and the items of the forms. */
+        async function selectFormsInWastebin(page: Page, forms: FormImportData[]): Promise<{ modal: Locator; items: Locator[] }> {
+            await openToolOrAction(page, 'wastebin');
+            const modal = page.locator('wastebin-modal');
+            const items = forms.map((form) => modal
+                .locator('wastebin-list[type="form"] gtx-contents-list-item')
+                .filter({ hasText: form.name }));
+            const remove = modal.locator('.selected-actions gtx-button[type="alert"] button');
+
+            await test.step('Select the forms', async () => {
+                await expect(remove).toBeDisabled();
+                for (const item of items) {
+                    await item.locator('gtx-checkbox.type-icon label').click();
+                    await expect(item.locator('gtx-checkbox.type-icon input[type="checkbox"]')).toHaveAttribute('data-state', 'true');
+                }
+                await expect(remove).toBeEnabled();
+            });
+
+            return { modal, items };
+        }
+
+        /**
+         * Selects the forms in the wastebin modal, and validates that they are permanently removed with a single request.
+         */
+        async function removeFormsFromWastebin(page: Page, forms: FormImportData[]): Promise<void> {
+            const formIds = forms.map((form) => IMPORTER.get(form).id);
+            const { modal, items } = await selectFormsInWastebin(page, forms);
+            const remove = modal.locator('.selected-actions gtx-button[type="alert"] button');
+
+            await test.step('Remove the forms', async () => {
+                await remove.click();
+                const deleteReq = waitForResponseFrom(page, 'POST', '/rest/form/wastebin/delete');
+                // Confirm the "are you sure" dialog, the confirm button is the last one
+                await page.locator('gtx-modal-dialog .modal-footer gtx-button').last().locator('button').click();
+                const deleteRes = await deleteReq;
+                expect(deleteRes.ok()).toBe(true);
+                expect([...deleteRes.request().postDataJSON().ids].sort()).toEqual([...formIds].sort());
+            });
+
+            for (const item of items) {
+                await expect(item).toBeHidden();
+            }
+
+            const remaining = await getWastebinFormIds();
+            for (const id of formIds) {
+                expect(remaining).not.toContain(id);
+            }
+        }
+
+        test('should be possible to permanently remove a selected form', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
+            await removeFormsFromWastebin(page, [FORM_ONE]);
+        });
+
+        test('should be possible to permanently remove multiple selected forms at once', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await IMPORTER.importData([FORM_TWO]);
+            await moveFormsToWastebin(page, [FORM_ONE, FORM_TWO]);
+            await removeFormsFromWastebin(page, [FORM_ONE, FORM_TWO]);
+        });
+
+        test('should reload the form list after permanently removing a form', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
+
+            const list = findList(page, ITEM_TYPE_FORM);
+            const item = findItem(list, IMPORTER.get(FORM_ONE).id);
+            await toggleDisplayAllCheckbox(page, list, 'toggle-wastebin', false);
+            await expect(item).toBeVisible();
+
+            await removeFormsFromWastebin(page, [FORM_ONE]);
+            // The list body is also hidden while loading, therefore check that the item is really gone
+            await expect(item).not.toBeAttached();
+        });
+
+        test('should reload the form list after restoring a form', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20567',
+            }],
+        }, async ({ page }) => {
+            await moveFormsToWastebin(page, [FORM_ONE]);
+
+            const formId = IMPORTER.get(FORM_ONE).id;
+            const { modal, items } = await selectFormsInWastebin(page, [FORM_ONE]);
+
+            const restoreReq = waitForResponseFrom(page, 'POST', `/rest/form/wastebin/${formId}/restore`);
+            await modal.locator('.selected-actions gtx-button').filter({ hasText: 'restore_from_trash' }).locator('button').click();
+            await restoreReq;
+
+            await expect(items[0]).toBeHidden();
+            expect(await getWastebinFormIds()).not.toContain(formId);
+            await expect(findItem(findList(page, ITEM_TYPE_FORM), formId)).toBeVisible();
         });
     });
 });

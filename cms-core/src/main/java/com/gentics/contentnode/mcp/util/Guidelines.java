@@ -226,6 +226,6 @@ public final class Guidelines {
 	 */
 	public static void delete(PackageResource resource, Guideline guideline) throws Exception {
 		resource.deleteFile(guideline.packageName(), PackageSynchronizer.FILES_INTERNAL_DIR,
-				DIR + "/" + guideline.fileName());
+				DIR + "/" + guideline.fileName(), false);
 	}
 }

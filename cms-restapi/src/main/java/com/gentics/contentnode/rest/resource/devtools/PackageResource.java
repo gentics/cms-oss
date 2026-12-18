@@ -256,23 +256,28 @@ public interface PackageResource {
 	Response saveFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path, MultiPart multiPart) throws Exception;
 
 	/**
-	 * Delete the file at the given path in the package's given files storage.
-	 * Deleting a file of "files-private" requires the permission "updateprivatefiles".
+	 * Delete the file or directory at the given path in the package's given files storage.
+	 * Empty directories are always deleted, non-empty directories only (together with all their contents), if recursive is true.
+	 * The root directory of the files storage cannot be deleted.
+	 * Deleting a file or directory of "files-private" requires the permission "updateprivatefiles".
 	 * @param name Package name
 	 * @param mode files storage, either "files", "files-internal" or "files-private" (which is not served statically)
-	 * @param path file path, relative to the files storage root
+	 * @param path file or directory path, relative to the files storage root
+	 * @param recursive true to delete a non-empty directory together with all its contents
 	 * @return response
 	 * @throws Exception
 	 */
 	@DELETE
 	@Path("/packages/{name}/{mode}/{path: .*}")
 	@StatusCodes({
-		@ResponseCode(code = 204, condition = "The file was deleted."),
-		@ResponseCode(code = 400, condition = "The given path is invalid."),
+		@ResponseCode(code = 204, condition = "The file or directory was deleted."),
+		@ResponseCode(code = 400, condition = "The given path is invalid or is the root directory of the files storage, "
+				+ "or it is a non-empty directory and recursive is not true."),
 		@ResponseCode(code = 403, condition = "The files storage {mode} is \"files-private\" and the permission \"updateprivatefiles\" is missing."),
-		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist, or the file at the given path does not exist or is a directory.")
+		@ResponseCode(code = 404, condition = "Package {name} or files storage {mode} does not exist, or the file or directory at the given path does not exist.")
 	})
-	Response deleteFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path) throws Exception;
+	Response deleteFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path,
+			@QueryParam("recursive") @DefaultValue("false") boolean recursive) throws Exception;
 
 	/**
 	 * Get the list of constructs assigned to the package.<br>

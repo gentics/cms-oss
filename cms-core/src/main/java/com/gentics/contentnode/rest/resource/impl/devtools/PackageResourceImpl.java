@@ -39,6 +39,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.glassfish.jersey.media.multipart.BodyPart;
@@ -497,7 +498,8 @@ public class PackageResourceImpl implements PackageResource {
 	@Override
 	@DELETE
 	@Path("/packages/{name}/{mode}/{path: .*}")
-	public Response deleteFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path) throws NodeException {
+	public Response deleteFile(@PathParam("name") String name, @PathParam("mode") String mode, @PathParam("path") String path,
+			@QueryParam("recursive") @DefaultValue("false") boolean recursive) throws NodeException {
 		try (Trx trx = ContentNodeHelper.trx()) {
 			MainPackageSynchronizer packageSynchronizer = getPackage(name);
 			java.nio.file.Path base = getFilesRoot(packageSynchronizer, mode);
@@ -507,18 +509,42 @@ public class PackageResourceImpl implements PackageResource {
 			if (!Files.exists(target)) {
 				throw new EntityNotFoundException(I18NHelper.get("package.files.notfound", path, name));
 			}
-			if (Files.isDirectory(target)) {
-				throw new InvalidRequestException(I18NHelper.get("package.files.not_a_file", path));
+
+			if (target.equals(base)) {
+				throw new InvalidRequestException(I18NHelper.get("package.files.root_not_deletable"));
 			}
 
 			try {
-				Files.delete(target);
+				if (isNonEmptyDirectory(target)) {
+					if (!recursive) {
+						throw new InvalidRequestException(I18NHelper.get("package.files.directory_not_empty", path));
+					}
+
+					FileUtils.deleteDirectory(target.toFile());
+				} else {
+					Files.delete(target);
+				}
 			} catch (IOException e) {
 				throw new NodeException(e);
 			}
 
 			trx.success();
 			return Response.noContent().build();
+		}
+	}
+
+	/**
+	 * Check whether the given directory is not empty.
+	 * @param dir The directory to check.
+	 * @return {@code true} if the path is a directory and the directory is not empty, {@code false} otherwise.
+	 */
+	private boolean isNonEmptyDirectory(java.nio.file.Path dir) throws IOException {
+		if (!Files.isDirectory(dir)) {
+			return false;
+		}
+
+		try (Stream<java.nio.file.Path> entries = Files.list(dir)) {
+			return entries.findAny().isPresent();
 		}
 	}
 

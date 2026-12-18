@@ -7,6 +7,7 @@ package com.gentics.contentnode.rest;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,6 +16,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
 import com.gentics.api.lib.etc.ObjectTransformer;
+import com.gentics.contentnode.devtools.PackageSynchronizer;
 
 /**
  * ServletFilter to modify the accept headers requests that should be handled by
@@ -22,6 +24,13 @@ import com.gentics.api.lib.etc.ObjectTransformer;
  * @author johannes2
  */
 public class AcceptResponseServletFilter implements Filter {
+
+	/**
+	 * Pattern for the request URIs of the endpoints managing the files storages of devtool packages. These request URIs end
+	 * with file paths, so their extensions must not be removed (and must not change the accept header)
+	 */
+	private final static Pattern PACKAGE_FILES_URI = Pattern.compile(String.format("^.*/devtools/packages/[^/]+/(%s|%s|%s)/.*$",
+			PackageSynchronizer.FILES_DIR, PackageSynchronizer.FILES_INTERNAL_DIR, PackageSynchronizer.FILES_PRIVATE_DIR));
 
 	private HashMap<String, String> map = new HashMap<String, String>();
 
@@ -57,12 +66,16 @@ public class AcceptResponseServletFilter implements Filter {
 
 		String contentTypeParameter = request.getParameter("filter-contenttype");
 
+		HttpServletRequest httpRequest = (HttpServletRequest) request;
+		ServletRequest filteredRequest = PACKAGE_FILES_URI.matcher(httpRequest.getRequestURI()).matches() ? httpRequest
+				: new RequestWrapper(httpRequest);
+
 		// Only filter the response if a filter-contenttype parameter was
 		// specified
 		if (ObjectTransformer.isEmpty(contentTypeParameter)) {
-			chain.doFilter(new RequestWrapper((HttpServletRequest) request), response);
+			chain.doFilter(filteredRequest, response);
 		} else {
-			chain.doFilter(new RequestWrapper((HttpServletRequest) request), new ResponseWrapper((HttpServletResponse) response, contentTypeParameter));
+			chain.doFilter(filteredRequest, new ResponseWrapper((HttpServletResponse) response, contentTypeParameter));
 		}
 
 	}

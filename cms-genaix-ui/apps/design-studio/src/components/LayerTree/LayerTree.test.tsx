@@ -1,18 +1,21 @@
+import { QueryClient } from '@tanstack/react-query';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UiProvider } from '@shared/components/ui/provider';
+import { createWrapper } from '@shared/test/renderWithProviders';
 
 import type { FrameElement } from '@/helper/frameEditing/frameEditing';
 import { useEditingStore } from '@/store/useEditingStore';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 import { LayerTree } from './LayerTree';
 
 import '@/i18n';
 
 function element(id: number, parentId: number | null, tag: string, kind: FrameElement['kind'], text = '', hasBackground = false): FrameElement {
-    return { id, parentId, tag, kind, text, hasBackground };
+    return { id, parentId, tag, kind, text, hasBackground, selector: `#e${id}`, className: '' };
 }
 
 // As the frame lists them, in page order.
@@ -43,7 +46,11 @@ const command = () => useEditingStore.getState().command;
 
 describe('LayerTree', () => {
     beforeEach(() => useEditingStore.getState().reset());
-    afterEach(() => useEditingStore.getState().reset());
+    afterEach(() => {
+        useEditingStore.getState().reset();
+        useTagTypeStore.getState().reset();
+        vi.unstubAllGlobals();
+    });
 
     it('shows Elements first, at the top level, each row with its text or name and its kind; Tag types has none yet', async () => {
         const user = userEvent.setup();
@@ -157,6 +164,29 @@ describe('LayerTree', () => {
 
         await user.keyboard('{Home}{ArrowUp}');
         expect(row('Header bar')).toHaveFocus();
+    });
+
+    it('opens on Tag types, with the count of those on the open template, once it has some', () => {
+        // Loading the set for "Save" is not answered here.
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise(() => {})));
+        useTagTypeStore.getState().load('12', 'r0002-7f3a', [{
+            id: 'tt-1', name: 'Header', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: '#e1' }],
+            parts: [{ id: 'p1', name: 'heading', element: 'h1', field_types: ['heading'], editors: 'editable' }],
+        }, {
+            id: 'tt-2', name: 'Events', kind: 'integration', reusable: false, confirmed: true, source: 'ai',
+            spots: [{ region_id: 'rg-2', page_type: 'news', selector: 'body > section' }],
+            parts: [],
+        }]);
+        act(() => {
+            useEditingStore.getState().openTemplate('home');
+            useEditingStore.getState().setElements(elements);
+        });
+        render(<LayerTree />, { wrapper: createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } })) });
+
+        expect(within(screen.getByRole('tablist', { name: 'Tag types or elements' })).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Tag types1', 'Elements8']);
+        expect(screen.getByRole('tab', { name: 'Tag types' })).toHaveAttribute('aria-selected', 'true');
+        expect(within(screen.getByRole('list', { name: 'Tag types of the set' })).getAllByRole('button').filter((button) => button.hasAttribute('aria-expanded')).map((button) => button.getAttribute('aria-label'))).toEqual(['Header · 1 place · Content · Confirmed']);
     });
 
     it('says when the template has no elements yet', () => {

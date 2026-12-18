@@ -791,6 +791,8 @@
             "sources": "Sources",
             "disclosure": "Disclosure heading",
             "section": "Waiting for your approval",
+            "row": "List row",
+            "rowText": "Tag type 1",
             "tile": "New tile",
             "tileText": "New template set"
         },

@@ -25,6 +25,10 @@ export interface FrameEditingColors {
     bgSurface: string;
     fgSecondaryRgb: string;
     font: string;
+    /** The tag types' frames by kind (mockup `--c-tag`, `--c-static`, `--c-int`). */
+    tagContent: string;
+    tagStatic: string;
+    tagIntegration: string;
 }
 
 /** What the Studio tells the frame: sent with the page (`editing`) and again on each change (`gx-frame-editing`). */
@@ -71,6 +75,28 @@ export interface FrameElement {
     text: string;
     /** A container with a background image: content, selected alone, not with what lies in it. */
     hasBackground: boolean;
+    /**
+     * A CSS path from `<body>` to it, one step per element: `tag` when it is the only one of its tag among its siblings,
+     * else `tag.class` when its first class tells it apart, else `tag:nth-of-type(n)`. The same while the page is
+     * unchanged; what tag types name their areas and parts by.
+     */
+    selector: string;
+    /** Its first class; empty without one. */
+    className: string;
+}
+
+/**
+ * A tag type's area on the page, or a look-alike area that could be linked to it (`isGhost`), as the frame draws it
+ * (`gx-frame-groups`; mockup `hElBoxes`): a frame around the area with its label, the members' outlines in its colour.
+ */
+export interface FrameGroup {
+    areaId: number;
+    memberIds: number[];
+    label: string;
+    kind: 'content' | 'static' | 'integration';
+    isGhost: boolean;
+    /** Hovered in the panel's Tag types list: the frame glows (mockup `.grp.hov`). */
+    isHovered: boolean;
 }
 
 /** What the Studio asks the frame to do with its selection (`gx-frame-command`). */
@@ -79,12 +105,17 @@ export type FrameCommandName = 'parent' | 'all' | 'clear';
 /**
  * A command for the frame. A new object for each, so that the same command is sent again. `toggle`: as a click on
  * the element; `hover`: outline the element as hovered, `null` for none; `area`: add every element lying completely
- * inside the area, given as fractions (0 to 1) of the frame's width and height, as a drag frame in the page does.
+ * inside the area, given as fractions (0 to 1) of the frame's width and height, as a drag frame in the page does;
+ * `select`: select exactly these elements.
  */
-export type FrameCommand = { name: FrameCommandName } | { name: 'toggle'; id: number } | { name: 'hover'; id: number | null } | { name: 'area'; area: FrameRect };
+export type FrameCommand = { name: FrameCommandName } | { name: 'toggle'; id: number } | { name: 'hover'; id: number | null } | { name: 'area'; area: FrameRect }
+    | { name: 'select'; ids: number[] };
 
-/** The keys the frame passes on to the Studio while editing (`gx-frame-key`), as the focus may be in the page. */
-export type FrameKey = 'Escape' | 'ArrowLeft' | 'ArrowRight';
+/**
+ * The keys the frame passes on to the Studio while editing (`gx-frame-key`), as the focus may be in the page: the
+ * tag types' keys too (mockup: G group, Shift+G dissolve, Del take out, L link). Backspace comes as `Delete`.
+ */
+export type FrameKey = 'Escape' | 'ArrowLeft' | 'ArrowRight' | 'g' | 'G' | 'l' | 'Delete';
 
 /**
  * Editing mode inside the template's frame (mockup "Decompose by hand": `hSetHover`, `hTogglePick`, `hBlockIds`,
@@ -106,7 +137,11 @@ export type FrameKey = 'Escape' | 'ArrowLeft' | 'ArrowRight';
  *   that ends the drag is ignored;
  * - `A` selects all, `Esc` clears the selection; without a selection, `Esc` and ← → go to the Studio (`gx-frame-key`).
  *
- * For the layers tree it lists the selectable elements (`gx-frame-tree`, `FrameElement`), each with an id, reports
+ * The tag types are the Studio's: it sends their areas (`gx-frame-groups`, `FrameGroup`), which the frame draws, and
+ * selects their elements with `select`. A look-alike's label takes clicks, which go to the Studio with its area's id
+ * (`gx-frame-look-alike`). G, Shift+G, Del (Backspace) and L go to the Studio.
+ *
+ * For the layers tree it lists the selectable elements (`gx-frame-tree`, `FrameElement`), each with an id and a CSS path, reports
  * the hovered element's id (`gx-frame-hover`) and the selected ones' (`FrameSelection.ids`), and takes the commands
  * `toggle` and `hover` by id. Each is posted only when it changes. The tree is built again only when the selectable
  * elements or the page changed; a change of the page also redraws the outlines.
@@ -123,6 +158,8 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
     const KEY = 'gx-frame-key';
     const TREE = 'gx-frame-tree';
     const HOVER = 'gx-frame-hover';
+    const GROUPS = 'gx-frame-groups';
+    const LOOK_ALIKE = 'gx-frame-look-alike';
     const SKIPPED = new Set(['head', 'title', 'base', 'script', 'style', 'link', 'meta', 'template', 'noscript', 'br', 'wbr']);
     // Selected as a whole: nothing inside them is selected on its own (mockup `H_LEAF`).
     const WHOLE = new Set([
@@ -150,6 +187,8 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
     // The look-alike siblings of the hovered element (`alikeSiblings`), kept until the hover or the page changes.
     let alikeOf: Element | null = null;
     let alike: { element: Element; same: Element[] } | null = null;
+    // The tag types' areas the Studio sent (`gx-frame-groups`).
+    let groups: FrameGroup[] = [];
     // Ids for the elements, given once each; the elements by id, for the Studio's commands.
     const ids = new Map<Element, number>();
     const elementsById = new Map<number, Element>();
@@ -362,8 +401,10 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         }
     }
 
-    function run(command: unknown, id?: unknown, area?: unknown) {
-        if (command === 'clear') {
+    function run(command: unknown, id?: unknown, area?: unknown, idList?: unknown) {
+        if (command === 'select' && Array.isArray(idList)) {
+            selected = new Set(idList.map((item) => elementsById.get(item)).filter((element): element is Element => Boolean(element && element.isConnected && isSelectable(element))));
+        } else if (command === 'clear') {
             selected = new Set();
         } else if (command === 'all') {
             selected = new Set(selectableElements());
@@ -404,9 +445,10 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function outline(kind: string, rect: DOMRect | FrameRect, label: string) {
+    function outline(kind: string, rect: DOMRect | FrameRect, label: string, areaId?: number) {
         const place = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
-        const text = label ? `<span class="label${rect.top < 18 ? ' inside' : ''}">${escapeText(label)}</span>` : '';
+        const area = areaId === undefined ? '' : ` data-area="${areaId}"`;
+        const text = label ? `<span class="label${rect.top < 18 ? ' inside' : ''}"${area}>${escapeText(label)}</span>` : '';
 
         return `<div class="${kind}" style="${place}">${text}</div>`;
     }
@@ -417,10 +459,21 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 .hover{z-index:2;border:2px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.12);box-shadow:0 0 0 3px rgba(${colors.interactiveRgb},.2)}
 .on{z-index:1;border:2px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.16);box-shadow:0 0 0 3px rgba(${colors.interactiveRgb},.18)}
 .sib{border:1.5px dashed ${colors.interactive};background:rgba(${colors.interactiveRgb},.05)}
+.grp{border:1.5px solid var(--tag)}
+.grp.static{border-style:dashed}
+.grp.ghost{border-style:dashed;opacity:.7}
+.grp.ghost .label{pointer-events:auto;cursor:pointer}
+.grp.hov{box-shadow:0 0 0 4px color-mix(in srgb,var(--tag) 22%,transparent)}
+.mem{border:1px solid var(--tag)}
+.grp .label{background:var(--tag);color:${colors.bgSurface}}
+.content{--tag:${colors.tagContent}}
+.static{--tag:${colors.tagStatic}}
+.integration{--tag:${colors.tagIntegration}}
 .marquee{z-index:3;border:1px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.1)}
 .label{position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:3px 5px;border-radius:3px;background:${colors.interactiveFill};color:${colors.onFill};font:500 10px/1 ${colors.font};white-space:nowrap}
 .hover .label{background:${colors.fgPrimary};color:${colors.bgSurface}}
-.label.inside{top:2px;bottom:auto;left:2px;margin:0}`;
+.label.inside{top:2px;bottom:auto;left:2px;margin:0}
+.grp>.label{top:-1.5px;right:-1.5px;bottom:auto;left:auto;margin:0;padding:4px 6px;border-radius:0 2px 0 3px;max-width:180px;overflow:hidden;text-overflow:ellipsis}`;
     }
 
     // The outlines' layer, made at first use and put back when the page removed it.
@@ -493,6 +546,7 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
         const parents = parentsWithin(list, listed);
         const containers = new Set<Element | null>(parents);
+        const paths = new Map<Element, string>();
         const elements: FrameElement[] = list.map((element, index) => {
             const parent = parents[index];
             const name = element.localName;
@@ -506,6 +560,8 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
                 kind,
                 text: text.length > TEXT_LENGTH ? `${text.slice(0, TEXT_LENGTH)}…` : text,
                 hasBackground: kind === 'container' && hasBackground(element),
+                selector: selectorOf(element, paths),
+                className: element.classList[0] ?? '',
             };
         });
         const text = JSON.stringify(elements);
@@ -514,6 +570,31 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             lastTree = text;
             win.parent.postMessage({ type: TREE, elements }, '*');
         }
+    }
+
+    // The element's CSS path from `<body>` (`FrameElement.selector`); `paths` keeps the ancestors' paths of one tree.
+    function selectorOf(element: Element, paths: Map<Element, string>): string {
+        if (element === doc.body || !element.parentElement) {
+            return 'body';
+        }
+
+        const known = paths.get(element);
+
+        if (known) {
+            return known;
+        }
+
+        const name = element.localName;
+        const same = Array.from(element.parentElement.children).filter((child) => child.localName === name);
+        const first = element.classList[0];
+        const step = same.length === 1 ? name
+            : first && /^-?[_a-zA-Z][\w-]*$/.test(first) && same.filter((child) => child.classList.contains(first)).length === 1 ? `${name}.${first}`
+                : `${name}:nth-of-type(${same.indexOf(element) + 1})`;
+        const path = `${selectorOf(element.parentElement, paths)} > ${step}`;
+
+        paths.set(element, path);
+
+        return path;
     }
 
     function postHover() {
@@ -546,6 +627,26 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         const showLabels = selected.size <= 3;
         const list = selectableElements();
         let html = list.map((element) => outline('all', element.getBoundingClientRect(), '')).join('');
+
+        for (const group of groups) {
+            const area = elementsById.get(group.areaId);
+
+            if (!area || !area.isConnected || !isVisible(area)) {
+                continue;
+            }
+
+            for (const memberId of group.isGhost ? [] : group.memberIds) {
+                const member = elementsById.get(memberId);
+
+                if (member && member !== area && member.isConnected && isVisible(member)) {
+                    html += outline(`mem ${group.kind}`, member.getBoundingClientRect(), '');
+                }
+            }
+
+            const bounds = area.getBoundingClientRect();
+
+            html += outline(`grp ${group.kind}${group.isGhost ? ' ghost' : ''}${group.isHovered ? ' hov' : ''}`, { left: bounds.left - 3, top: bounds.top - 3, width: bounds.width + 6, height: bounds.height + 6 }, group.label, group.isGhost ? group.areaId : undefined);
+        }
 
         for (const element of selected) {
             if (isVisible(element)) {
@@ -706,6 +807,21 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             return;
         }
 
+        // A look-alike's label, the only part of the outlines that takes clicks: the click comes from their host.
+        if (event.target === host && layer) {
+            const label = Array.from(layer.querySelectorAll('[data-area]')).find((item) => {
+                const box = item.getBoundingClientRect();
+
+                return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+            });
+
+            if (label) {
+                win.parent.postMessage({ type: LOOK_ALIKE, id: Number(label.getAttribute('data-area')) }, '*');
+            }
+
+            return;
+        }
+
         const element = closestSelectable(event.target as Node | null);
 
         if (element) {
@@ -739,8 +855,12 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             run('all');
         } else if (event.key === 'Escape' && selected.size > 0) {
             run('clear');
-        } else if (event.key === 'Escape' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        } else if (event.key === 'Escape' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'g' || event.key === 'G') {
             win.parent.postMessage({ type: KEY, key: event.key }, '*');
+        } else if (event.key === 'l' || event.key === 'L') {
+            win.parent.postMessage({ type: KEY, key: 'l' }, '*');
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            win.parent.postMessage({ type: KEY, key: 'Delete' }, '*');
         } else {
             return;
         }
@@ -768,7 +888,10 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
             draw();
         } else if (data.type === COMMAND && 'command' in data && isEditing()) {
-            run(data.command, 'id' in data ? data.id : undefined, 'area' in data ? data.area : undefined);
+            run(data.command, 'id' in data ? data.id : undefined, 'area' in data ? data.area : undefined, 'ids' in data ? data.ids : undefined);
+            draw();
+        } else if (data.type === GROUPS && 'groups' in data && Array.isArray(data.groups)) {
+            groups = data.groups as FrameGroup[];
             draw();
         }
     });

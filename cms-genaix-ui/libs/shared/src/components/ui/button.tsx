@@ -23,6 +23,9 @@ const buttonVariants = cva(
                 // A tile that starts something new in a grid of cards (design.md §12 "Bildraster", upload tile): dashed
                 // `--border-strong` on `--bg-subtle`, content stacked and centred; it fills its grid cell.
                 tile: 'flex-col gap-8 rounded-2xl border-dashed border-line2 bg-tint font-normal whitespace-normal text-ink not-data-disabled:hover:border-azure',
+                // A row of a list in a panel that opens or selects what it names (the Design Studio's tag types, its
+                // mockup's `.tree .lrow`): full width, its content from the left, no fill until hovered (`--bg-subtle`).
+                row: 'w-full justify-start font-normal text-ink not-data-disabled:hover:bg-tint',
             },
             size: {
                 default: 'px-12 py-8',
@@ -34,6 +37,8 @@ const buttonVariants = cva(
                 brand: 'gap-9 py-4 pr-8 pl-4',
                 // Inline with text, no padding of its own (meta text, `--font-size-xs`).
                 text: 'gap-4 rounded-xs p-0 text-xs',
+                // The mockup's list row: at least 36 px high.
+                row: 'min-h-36 rounded-md py-8 pr-8 pl-6',
             },
         },
         defaultVariants: {

@@ -90,7 +90,8 @@ describe('SetPage', () => {
 
         const panel = await within(await screen.findByRole('main')).findByRole('complementary', { name: 'Panel' });
 
-        expect(within(panel).getByRole('tab', { name: 'Tag types' })).toHaveAttribute('aria-selected', 'true');
+        // Its title: the templates the canvas shows, with their number.
+        expect(await within(panel).findByRole('heading', { level: 2, name: /^Templates/ })).toHaveTextContent(/^Templates\d+$/);
         expect(within(panel).getByRole('separator', { name: 'Resize the panel (drag or arrow keys)' })).toBeInTheDocument();
     });
 

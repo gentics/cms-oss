@@ -101,19 +101,16 @@
             "empty": "Diese Version hat noch keine Templates.",
             "loadFailed": "Die Templates konnten nicht geladen werden.",
             "editOn": "Bearbeiten",
-            "editOff": "Bearbeiten beenden"
+            "editOff": "Bearbeiten beenden",
+            "tagTypeCount_one": "1 Tagtyp",
+            "tagTypeCount_other": "{{count}} Tagtypen",
+            "review": "Prüfen"
         },
         "panel": {
             "label": "Bereich",
-            "tabs": {
-                "tagTypes": "Tagtypen",
-                "checks": "Prüfungen",
-                "publishing": "Publizieren"
-            },
+            "templates": "Templates",
             "empty": {
-                "tagTypes": "Noch keine Tagtypen.",
-                "checks": "Noch keine Prüfungen.",
-                "publishing": "Noch nichts zu publizieren."
+                "tagTypes": "Noch keine Tagtypen."
             },
             "toggle": "Bereich auf- / zuklappen",
             "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
@@ -144,6 +141,69 @@
             "background": "Hintergrund",
             "quoteOpen": "„",
             "quoteClose": "“"
+        },
+        "tagTypes": {
+            "part": {
+                "heading": "Überschrift",
+                "text": "Text",
+                "image": "Bild",
+                "link": "Link",
+                "background": "Hintergrund"
+            },
+            "newName": "Tagtyp {{n}}",
+            "listName": "{{name}}-Liste",
+            "group": "Tagtyp anlegen (G)",
+            "splitOff": "Aus „{{name}}“ als eigenen Tagtyp herauslösen (G)",
+            "combine": "Zusammenfassen",
+            "combineTitle_one": "{{count}} Tagtyp zu einem zusammenfassen",
+            "combineTitle_other": "{{count}} Tagtypen zu einem zusammenfassen",
+            "addTo": "Zu „{{name}}“ hinzufügen",
+            "sameAs": "Wie {{name}} (L)",
+            "sameAsLink": "Wie {{name}} · klicken zum Verknüpfen",
+            "takeOut": "Aus dem Tagtyp nehmen (Entf)",
+            "dissolve": "Tagtyp auflösen (Umschalt+G)",
+            "blocked": {
+                "integration": "Integrationsblock: Sein Datenmodell kann nicht geändert werden",
+                "static": "Statisches Markup – zuerst als Tagtyp markieren",
+                "outside": "Liegt außerhalb von „{{name}}“, das auch an anderen Stellen verwendet wird"
+            },
+            "repeatTitle": "Wiederholung erkannt",
+            "repeatPlain": "Statisch gruppieren",
+            "repeatList": "Als Wiederholung speichern",
+            "repeatListDescription": "Ein Tagtyp für alle {{count}} Einträge – als Liste erweiterbar.",
+            "alsoAloneOn": "{{name}} kommt auf {{pages}} auch allein vor – dort bleibt es ein eigener Tagtyp",
+            "cancel": "Abbrechen",
+            "undo": "Rückgängig",
+            "toast": {
+                "created": "„{{name}}“ angelegt",
+                "splitOff": "„{{name}}“ aus „{{from}}“ herausgelöst",
+                "combined_one": "{{count}} Tagtyp zu „{{name}}“ zusammengefasst",
+                "combined_other": "{{count}} Tagtypen zu „{{name}}“ zusammengefasst",
+                "added": "Zu „{{name}}“ hinzugefügt",
+                "linked": "Mit „{{name}}“ verknüpft",
+                "takenOut_one": "{{count}} Element herausgenommen",
+                "takenOut_other": "{{count}} Elemente herausgenommen",
+                "dissolved": "„{{name}}“ aufgelöst",
+                "saved": "Tagtypen gespeichert"
+            },
+            "kind": {
+                "content": "Inhalt",
+                "layout_only": "Nur Layout",
+                "integration": "Externe Daten",
+                "list": "Wiederholt sich"
+            },
+            "list": "Tagtypen des Sets",
+            "confirmed": "Bestätigt",
+            "review": "Prüfen",
+            "placeName": "{{name}} {{n}}",
+            "spots_one": "{{count}} Stelle",
+            "spots_other": "{{count}} Stellen",
+            "save": "Speichern",
+            "saveTitle": "Die Tagtypen als neue Version speichern",
+            "unsaved": "Nicht gespeichert",
+            "loadFailed": "Die Tagtypen konnten nicht geladen werden.",
+            "saveFailed": "Die Tagtypen konnten nicht gespeichert werden.",
+            "changedMeanwhile": "Jemand hat das Set inzwischen gespeichert. Laden Sie es neu, um diese Version zu sehen."
         }
     }
 }

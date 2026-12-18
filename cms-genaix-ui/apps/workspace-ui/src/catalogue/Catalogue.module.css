@@ -108,6 +108,14 @@
   gap: 6px;
 }
 
+/* The row buttons' list at a panel's width, as the Design Studio's tag types have it. */
+.panelList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 280px;
+}
+
 /* A fixed height for the textarea variant `fill` to fill, as a panel would give it. */
 .fillField {
   height: 160px;

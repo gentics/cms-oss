@@ -309,6 +309,22 @@ describe('StartPage', () => {
         expect(importTemplateSet).toHaveBeenCalledWith('Startseite', 41, expect.objectContaining({ fileName: 'Startseite.html' }));
     });
 
+    it('opens the imported set in its editor', async () => {
+        const user = userEvent.setup();
+        const { router } = renderWithRouter(<StartPage />, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) });
+
+        await screen.findAllByRole('article');
+        await user.click(screen.getByRole('button', { name: 'New template set' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Import templates' }));
+        await user.upload(screen.getByLabelText('Template file'), new File(['<html></html>'], 'Startseite.html', { type: 'text/html' }));
+        await screen.findByRole('region', { name: 'Import overview · Startseite.html' });
+        expect(router.state.location.pathname).toBe('/');
+        await user.click(screen.getByRole('button', { name: 'Import & lock' }));
+
+        // The branch the import created (`/rest/branch` answers id 21).
+        await vi.waitFor(() => expect(router.state.location.pathname).toBe('/sets/21'));
+    });
+
     it('takes the upload limit from GenAIx\'s GET /me', async () => {
         const user = userEvent.setup();
 

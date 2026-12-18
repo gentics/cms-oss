@@ -1,0 +1,7 @@
+---
+title: "REST API"
+layout: "section-overview"
+weight: 80
+---
+
+The REST API endpoints are documented in the link:{{< relref "/api-docs/_index.adoc" >}}[OpenAPI specifications]. Authentication is described in link:{{< relref "/cms/authentication/rest_auth.adoc" >}}[Authentication via REST API].

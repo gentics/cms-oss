@@ -1,0 +1,48 @@
+---
+title: "Administration of Multichannelling"
+description: "Administrative Information about this Feature"
+weight: 10
+---
+
+:icons: font
+
+This Section describes necessary administrative tasks for multichannelling.
+
+
+[[activating-multichannelling]]
+== Activating Multichannelling
+
+The Feature `+Multichannelling+` can be activated by adding the line
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  multichannelling: true
+----
+
+to the configuration file `+/cms/conf/features.yml+`.
+
+NOTE: After changing the configuration file, the CMS must be restarted or the configuration must be reloaded via the admin UI for the changes to fully take effect.
+
+WARNING: Before deactivating the feature, be sure to remove _ALL_ channels. If channels and local or localized objects remain in the system when the feature is deactivated, this will result in undesired results!
+
+[[activating-channel-synchronization]]
+== Activating Channel Synchronization
+
+The Feature `+Channel Synchronization+` can be activated by adding the line
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  channelsync: true
+----
+
+to the configuration file `+/cms/conf/features.yml+`.
+
+NOTE: `+Channel Synchronization+` requires the Feature `+Multichannelling+` to be activated.
+
+NOTE: After changing the configuration file, the .Node System must be restarted for the changes to fully take effect.
+
+This feature only adds additional UI to synchronize channels and master nodes and safely be activated/deactivated any time.

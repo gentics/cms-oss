@@ -500,7 +500,7 @@ needs that session ID plus a credential: `Authorization: Bearer <api token>` or
 * **Contract tools in phase `future`** are not implemented (§6).
 * **Contract vs. implementation model**: `tools.json` describes annotation-based registration (§5.6).
 * **Config property naming** is inconsistent (§3).
-* **Documentation** in `cms-oss-doc` (Textile) for the endpoint, configuration and tools.
+* **Documentation** in `cms-oss-doc` (AsciiDoc, `content/cms`) for the endpoint, configuration and tools.
 * **`docs/mcp-tests.md`** does not cover the GenAIx tools.
 
 ---

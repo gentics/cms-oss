@@ -15,7 +15,7 @@ This file provides guidance to all AI agents and LLM-assisted tools when working
 
 ## Layout (`src/`)
 - `screens/`: `FormgenScreen` loads features (AN only) and i18n, then renders. `RendererScreen` does almost everything else (load, flows, validation, submit, overlays).
-- `custom/`: the extension points. Maps from `reactClass` to flow screens and flow buttons, overlay types, element maps, and `pre*`/`post*` hooks (mostly empty; the captcha runs in `preSubmitForm`). How each one works is described in `../../../../../cms-oss-doc/src/main/source/formgen.textile`; read it before changing them.
+- `custom/`: the extension points. Maps from `reactClass` to flow screens and flow buttons, overlay types, element maps, and `pre*`/`post*` hooks (mostly empty; the captcha runs in `preSubmitForm`). How each one works is described in `../../../../../cms-oss-doc/content/cms/features/formgen.adoc`; read it before changing them.
 - `components/elements/`: element types. `an/` is AN-only, `cms/` is CMS-forms-only, `shared/` serves both, `helper/` holds wrappers and bridges.
 - `components/overlays/`: overlay content, opened through `src/utils/OverlayUtils.tsx`.
 - `services/RestService.ts`: all backend calls. AN and CMS requests differ (headers, compression, query params); see the file. Methods marked `@ANOnly` are AN-only.

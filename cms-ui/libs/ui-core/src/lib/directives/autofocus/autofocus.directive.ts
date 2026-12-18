@@ -57,8 +57,14 @@ export class AutofocusDirective implements AfterViewInit, OnChanges, OnDestroy {
     private focusNativeInput(): void {
         this.cleanupTimer();
         this.timeout = setTimeout(() => {
+            const active = document.activeElement;
             // There's already an element which has focus - do not steal the focus!
-            if (document.activeElement != null && document.activeElement !== document.body) {
+            // Exception: The focus is on the (modal) dialog container which contains this element.
+            if (
+                active != null
+                && active !== document.body
+                && !(active.classList.contains('gtx-modal-dialog') && active.contains(this.inputElement))
+            ) {
                 return;
             }
 

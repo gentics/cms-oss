@@ -611,6 +611,192 @@ describe('ModalService', () => {
             });
         }));
     });
+
+    describe('focus handling', () => {
+
+        @Component({
+            selector: 'focus-modal-cmp',
+            template: `<button class="first-button">First</button>
+                <input class="text-input" [attr.autofocus]="withAutofocus ? '' : null">
+                <button class="last-button">Last</button>`,
+            standalone: false,
+        })
+        class FocusModalCmp implements IModalDialog {
+            closeFn: (val: any) => void;
+            cancelFn: (val?: any, reason?: ModalClosingReason) => void;
+
+            withAutofocus = false;
+
+            registerCloseFn(close: (val: any) => void): void {
+                this.closeFn = close;
+            }
+
+            registerCancelFn(cancel: (val?: any, reason?: ModalClosingReason) => void): void {
+                this.cancelFn = cancel;
+            }
+        }
+
+        let trigger: HTMLButtonElement;
+
+        beforeEach(() => {
+            TestBed.overrideModule(BrowserTestingModule, {
+                add: {
+                    declarations: [FocusModalCmp],
+                },
+            });
+
+            modalService = TestBed.inject(ModalService);
+
+            trigger = document.createElement('button');
+            trigger.textContent = 'Open modal';
+            document.body.appendChild(trigger);
+            trigger.focus();
+        });
+
+        afterEach(() => {
+            trigger.remove();
+        });
+
+        function pressKey(key: string, shiftKey: boolean = false): KeyboardEvent {
+            const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+            (document.activeElement || document.body).dispatchEvent(event);
+            return event;
+        }
+
+        function getDialogs(): HTMLElement[] {
+            return Array.from(document.querySelectorAll<HTMLElement>('.gtx-modal-dialog.visible'));
+        }
+
+        it('moves the focus into the modal when opened and restores it when closed',
+            componentTest(() => TestComponent, (fixture) => {
+                fixture.detectChanges();
+                expect(document.activeElement).toBe(trigger);
+
+                return modalService.fromComponent(FocusModalCmp).then((modal) => {
+                    modal.open().catch(() => {});
+                    tick(50);
+
+                    const dialog = getDialogs().pop();
+                    expect(dialog.getAttribute('role')).toBe('dialog');
+                    expect(dialog.getAttribute('aria-modal')).toBe('true');
+                    expect(document.activeElement).toBe(dialog);
+
+                    modal.instance.closeFn(null);
+                    tick();
+                    expect(document.activeElement).toBe(trigger);
+                });
+            }),
+        );
+
+        it('focuses the element marked with autofocus',
+            componentTest(() => TestComponent, (fixture) => {
+                fixture.detectChanges();
+
+                return modalService.fromComponent(FocusModalCmp, {}, { withAutofocus: true }).then((modal) => {
+                    modal.open().catch(() => {});
+                    tick(50);
+
+                    expect(document.activeElement).toBe(modal.element.querySelector('.text-input'));
+
+                    modal.instance.closeFn(null);
+                    tick();
+                    expect(document.activeElement).toBe(trigger);
+                });
+            }),
+        );
+
+        it('keeps the focus inside of the modal when tabbing',
+            componentTest(() => TestComponent, (fixture) => {
+                fixture.detectChanges();
+
+                return modalService.fromComponent(FocusModalCmp).then((modal) => {
+                    modal.open().catch(() => {});
+                    tick(50);
+
+                    const first = modal.element.querySelector<HTMLElement>('.first-button');
+                    const last = modal.element.querySelector<HTMLElement>('.last-button');
+
+                    // Shift+Tab from the dialog container wraps to the last element
+                    let event = pressKey('Tab', true);
+                    expect(event.defaultPrevented).toBe(true);
+                    expect(document.activeElement).toBe(last);
+
+                    // Tab from the last element wraps to the first one
+                    event = pressKey('Tab');
+                    expect(event.defaultPrevented).toBe(true);
+                    expect(document.activeElement).toBe(first);
+
+                    // Shift+Tab from the first element wraps to the last one
+                    event = pressKey('Tab', true);
+                    expect(event.defaultPrevented).toBe(true);
+                    expect(document.activeElement).toBe(last);
+
+                    // Focus which escaped behind the modal is pulled back in
+                    trigger.focus();
+                    event = pressKey('Tab');
+                    expect(event.defaultPrevented).toBe(true);
+                    expect(modal.element.closest('.gtx-modal-dialog').contains(document.activeElement)).toBe(true);
+
+                    modal.instance.closeFn(null);
+                    tick();
+                });
+            }),
+        );
+
+        it('handles stacked modals and restores the focus step by step',
+            componentTest(() => TestComponent, (fixture) => {
+                fixture.detectChanges();
+
+                return modalService.fromComponent(FocusModalCmp).then((modal1) => {
+                    modal1.open().catch(() => {});
+                    tick(50);
+
+                    const innerTrigger = modal1.element.querySelector<HTMLElement>('.last-button');
+                    innerTrigger.focus();
+
+                    return modalService.fromComponent(FocusModalCmp).then((modal2) => {
+                        modal2.open().catch(() => {});
+                        tick(50);
+
+                        const dialog2 = modal2.element.closest('.gtx-modal-dialog');
+                        expect(document.activeElement).toBe(dialog2);
+
+                        // Escape only closes the top-most modal
+                        pressKey('Escape');
+                        tick();
+                        expect(modalService.openModals.length).toBe(1);
+                        expect(document.activeElement).toBe(innerTrigger);
+
+                        pressKey('Escape');
+                        tick();
+                        expect(modalService.openModals.length).toBe(0);
+                        expect(document.activeElement).toBe(trigger);
+                    });
+                });
+            }),
+        );
+
+        it('does not restore the focus if it was moved elsewhere while the modal was open',
+            componentTest(() => TestComponent, (fixture) => {
+                fixture.detectChanges();
+
+                const other = document.createElement('input');
+                document.body.appendChild(other);
+
+                return modalService.fromComponent(FocusModalCmp).then((modal) => {
+                    modal.open().catch(() => {});
+                    tick(50);
+
+                    other.focus();
+                    modal.instance.closeFn(null);
+                    tick();
+
+                    expect(document.activeElement).toBe(other);
+                    other.remove();
+                });
+            }),
+        );
+    });
 });
 
 /**

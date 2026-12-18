@@ -1,0 +1,1 @@
+User Interfaces: Modals will now correctly take keyboard focus when opened, and return the focus to the previous element when closed.

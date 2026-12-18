@@ -426,6 +426,14 @@ export default defineConfig([
             '@typescript-eslint/no-non-null-assertion': 'off',
             '@typescript-eslint/member-ordering': 'off',
             '@typescript-eslint/no-extraneous-class': 'off',
+
+            "playwright/no-skipped-test": [
+                "error",
+                {
+                    "allowConditional": true,
+                    "disallowFixme": false
+                }
+            ],
         },
     },
 ]);

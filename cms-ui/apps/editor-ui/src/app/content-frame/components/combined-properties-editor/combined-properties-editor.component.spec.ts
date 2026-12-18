@@ -418,7 +418,7 @@ describe('CombinedPropertiesEditorComponent', () => {
             componentTest(() => TestComponent, (fixture, testComponent) => {
                 fixture.detectChanges();
                 const permissionService: MockPermissionService = TestBed.inject(PermissionService) as any;
-                permissionService.forItem.and.returnValue(observableOf({ edit: false }));
+                permissionService.forItemInLanguage.and.returnValue(observableOf({ edit: false }));
                 const expectedObjProp = mockObjPropsSorted[mockObjPropsSorted.length - 1];
                 const expectedTagEditorContext = mockTagEditorContext({
                     readOnly: true,
@@ -520,7 +520,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                 const onTagChangeFn: TagChangedFn = tagEditorHost.editTagLive.calls.argsFor(0)[2];
                 expect(state.now.editor).toEqual(jasmine.objectContaining({
                     objectPropertiesModified: false,
-                    modifiedObjectPropertiesValid: false,
+                    modifiedObjectPropertiesValid: true,
                 }));
 
                 // Report a valid modification.
@@ -607,7 +607,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                 expect(tagEditorHost.editTagLive.calls.argsFor(0)[0]).toEqual(editedObjProp);
                 expect(state.now.editor).toEqual(jasmine.objectContaining({
                     objectPropertiesModified: false,
-                    modifiedObjectPropertiesValid: false,
+                    modifiedObjectPropertiesValid: true,
                 }));
             }),
         );
@@ -632,7 +632,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                 const onTagChangeFn: TagChangedFn = tagEditorHost.editTagLive.calls.argsFor(0)[2];
                 expect(state.now.editor).toEqual(jasmine.objectContaining({
                     objectPropertiesModified: false,
-                    modifiedObjectPropertiesValid: false,
+                    modifiedObjectPropertiesValid: true,
                 }));
 
                 // Report a valid modification.
@@ -721,7 +721,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                 const onTagChangeFn: TagChangedFn = tagEditorHost.editTagLive.calls.argsFor(0)[2];
                 expect(state.now.editor).toEqual(jasmine.objectContaining({
                     objectPropertiesModified: false,
-                    modifiedObjectPropertiesValid: false,
+                    modifiedObjectPropertiesValid: true,
                 }));
 
                 // Report a valid modification.
@@ -796,7 +796,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                 const onTagChangeFn: TagChangedFn = tagEditorHost.editTagLive.calls.argsFor(0)[2];
                 expect(state.now.editor).toEqual(jasmine.objectContaining({
                     objectPropertiesModified: false,
-                    modifiedObjectPropertiesValid: false,
+                    modifiedObjectPropertiesValid: true,
                 }));
 
                 // Report a valid modification.
@@ -1489,7 +1489,7 @@ describe('CombinedPropertiesEditorComponent', () => {
                         openPropertiesTab: ITEM_TAG_LIST_TAB,
                     },
                 });
-                testComponent.item = mockPage;
+                testComponent.item.set(mockPage);
                 multiDetectChanges(fixture, 2);
                 tick(1000);
                 fixture.detectChanges();

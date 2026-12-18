@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { buttonStyles } from '../../styles/common/common-style';
 import { buttonStyles as customButtonStyles } from '../../styles/custom/custom-style';
-import { FormState, UIState } from '../../types/interfaces';
+import { FormState, IReportResult, UIState } from '../../types/interfaces';
 import AndpText from '@andp/core/src/components/AndpText';
 import { mergeStyles, useBreakpoints } from '@andp/core/src/AndpUtils';
 import theme from '@andp/core/src/styles/theme';
@@ -17,6 +17,7 @@ import theme from '@andp/core/src/styles/theme';
 interface IExpertSearchMultipleButtonsProps {
     uiState: UIState;
     formState: FormState;
+    reportResult?: IReportResult;
     t: (key: string) => string;
     onPress: (buttonID: string) => void;
     disabled?: boolean;
@@ -112,6 +113,7 @@ const MultiSelectButton: React.FC<IMultiButtonProps> = ({
 const ExpertSearchMultipleButtons: React.FC<IExpertSearchMultipleButtonsProps> = ({
     uiState,
     formState,
+    reportResult,
     t,
     onPress,
     disabled,
@@ -120,7 +122,7 @@ const ExpertSearchMultipleButtons: React.FC<IExpertSearchMultipleButtonsProps> =
     const [buttons, setButtons] = useState<Array<{ id: string; name: string }>>([]);
     const styles = useMemo(() => mergeStyles(buttonStyles, customButtonStyles), [])
     useEffect(() => {
-        const cols = formState?.data?.reportResult?.headerColumns;
+        const cols = reportResult?.headerColumns;
         if (Array.isArray(cols)) {
             const multi = cols
                 .filter((c: any) => c.type === 'button' && c.isMultiSelect)
@@ -130,7 +132,7 @@ const ExpertSearchMultipleButtons: React.FC<IExpertSearchMultipleButtonsProps> =
                 }));
             setButtons(multi);
         }
-    }, [formState.data?.reportResult]);
+    }, [reportResult]);
 
     if (buttons.length === 0) {
         return null;

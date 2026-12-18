@@ -50,7 +50,7 @@ const StickyLayerScreenPart: React.FC<IStickyLayerProps> = (props) => {
       formState.expertSearchCheckMarkCount &&
       formState.expertSearchCheckMarkCount > 0 ? (
         <View style={styles.stickylayerContainer}>
-          {formState.data.reportResult?.headerColumns.some(
+          {props.reportResult?.headerColumns.some(
             (c) => c.isMultiSelect == true,
           ) && (
             <ExpertSearchMultipleButtons
@@ -63,6 +63,7 @@ const StickyLayerScreenPart: React.FC<IStickyLayerProps> = (props) => {
               disabled={props.uiState.loading}
               uiState={props.uiState}
               formState={props.formState}
+              reportResult={props.reportResult}
               isMobile={true}
             />
           )}

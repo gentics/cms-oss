@@ -438,6 +438,9 @@ export async function findDynamicFormModal(page: Page, ref?: string): Promise<Lo
 export async function getAlohaIFrame(page: Page): Promise<Frame> {
     const iframeSelector = '[name="master-frame"][loaded="true"]';
     await page.locator('iframe' + iframeSelector).waitFor({ timeout: 60_000 });
+    // The loading overlay is still fading out when the iframe is loaded, and would swallow the
+    // first click into the iframe. Playwright doesn't detect this, as it's outside of the iframe.
+    await page.locator('content-frame .content-frame-container gtx-loading-spinner .gtx-loading-overlay').waitFor({ state: 'hidden' });
     return page.frame({ name: 'master-frame' });
 }
 

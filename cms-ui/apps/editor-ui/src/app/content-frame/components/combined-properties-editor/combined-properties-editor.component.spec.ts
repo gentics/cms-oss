@@ -39,10 +39,10 @@ import { GenticsUICoreModule } from '@gentics/ui-core';
 import { mockPipes } from '@gentics/ui-core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { cloneDeep } from 'lodash-es';
-import { BehaviorSubject, of as observableOf, of } from 'rxjs';
+import { BehaviorSubject, of as observableOf, of, Subject } from 'rxjs';
 import { componentTest, configureComponentTest } from '../../../../testing';
 import { getExampleEditableTag, mockEditableObjectTag } from '../../../../testing/test-tag-editor-data.mock';
-import { ITEM_PROPERTIES_TAB } from '../../../common/models';
+import { ITEM_PROPERTIES_TAB, ITEM_TAG_LIST_TAB } from '../../../common/models';
 import { EntityResolver } from '../../../core/providers/entity-resolver/entity-resolver';
 import { ErrorHandler } from '../../../core/providers/error-handler/error-handler.service';
 import { NavigationService } from '../../../core/providers/navigation/navigation.service';
@@ -1474,6 +1474,34 @@ describe('CombinedPropertiesEditorComponent', () => {
                 expect(contentTags).toEqual([mockContentTags]);
                 expect(testComponent.combinedPropertiesEditor.contentTagRows.length).toEqual(contentTags.length);
                 expect(testComponent.combinedPropertiesEditor.contentTagRows.map((row) => row.item)).toEqual(contentTags);
+            }),
+        );
+
+        it('enables the actions when the permissions are loaded after the tag list has been opened',
+            componentTest(() => TestComponent, (fixture, testComponent) => {
+                const permissions$ = new Subject<any>();
+                const permissionService: MockPermissionService = TestBed.inject(PermissionService) as any;
+                permissionService.forItemInLanguage.and.returnValue(permissions$);
+
+                state.mockState({
+                    editor: {
+                        ...state.now.editor,
+                        openPropertiesTab: ITEM_TAG_LIST_TAB,
+                    },
+                });
+                testComponent.item = mockPage;
+                multiDetectChanges(fixture, 2);
+                tick(1000);
+                fixture.detectChanges();
+
+                const getDeleteButton = () => fixture.debugElement
+                    .query(By.css('.data-row .action-button[data-id="delete"] button')).nativeElement as HTMLButtonElement;
+                expect(getDeleteButton().disabled).toBe(true);
+
+                permissions$.next({ edit: true });
+                multiDetectChanges(fixture, 2);
+
+                expect(getDeleteButton().disabled).toBe(false);
             }),
         );
 

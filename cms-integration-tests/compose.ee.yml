@@ -26,9 +26,6 @@ services:
     volumes:
       - ./cms/ui-conf:/cms/ui-conf
 
-    extra_hosts:
-      - "keycloak.localhost.gentics.com:host-gateway"
-
     depends_on:
       mariadb:
         condition: service_healthy

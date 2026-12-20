@@ -9,6 +9,17 @@
                 formControlName="name"
             ></gtx-input>
 
+            @if (item?.externalId) {
+                <gtx-form-element-container
+                    class="columns small-12"
+                    data-id="external-id"
+                    [disabled]="true"
+                >
+                    <label>{{ 'editor.form_external_id_label' | gtxI18n }}</label>
+                    <span>{{ item.externalId }}</span>
+                </gtx-form-element-container>
+            }
+
             @if (formTypeConfigurations) {
                 <div class="flex-row columns small-12">
                     @let colSize = activeConfiguration?.flows?.length > 0 && activeConfiguration?.captchaOptions?.length > 0

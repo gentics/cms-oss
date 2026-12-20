@@ -100,6 +100,23 @@ describe('DisplayFieldSelectorModal', () => {
         }),
     );
 
+    it('should display correct initial fields for form type',
+        componentTest(() => DisplayFieldSelectorModal, (fixture) => {
+            expect(initialFieldNamesForType('form', fixture)).toEqual([
+                'cdate',
+                'creator',
+                'edate',
+                'editor',
+                'id',
+                'globalId',
+                'externalId',
+                'pdate',
+                'unpublishedDate',
+                'usage',
+            ]);
+        }),
+    );
+
     it('should check the fields passed in',
         componentTest(() => DisplayFieldSelectorModal, (fixture, instance) => {
             instance.type = 'folder';

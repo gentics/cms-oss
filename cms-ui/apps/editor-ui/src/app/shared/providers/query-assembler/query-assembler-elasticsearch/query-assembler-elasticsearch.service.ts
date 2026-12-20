@@ -409,12 +409,27 @@ export class QueryAssemblerElasticSearchService {
             const wildcardFilterValue = '*' + filterValue.toLowerCase() + '*';
             switch (type) {
                 case 'folder':
+                    queryPart.bool.should.push({
+                        wildcard: {
+                            'name.raw': {
+                                value: wildcardFilterValue,
+                                boost: 2.0,
+                            },
+                        },
+                    });
+                    break;
                 case 'form':
                     queryPart.bool.should.push({
                         wildcard: {
                             'name.raw': {
                                 value: wildcardFilterValue,
                                 boost: 2.0,
+                            },
+                        },
+                    }, {
+                        wildcard: {
+                            externalId: {
+                                value: wildcardFilterValue,
                             },
                         },
                     });

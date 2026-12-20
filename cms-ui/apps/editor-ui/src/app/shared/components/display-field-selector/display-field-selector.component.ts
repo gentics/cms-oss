@@ -45,6 +45,7 @@ const FOLDER_FIELDS = [
 ];
 
 const FORM_FIELDS = [
+    { name: 'externalId', label: 'editor.form_external_id_label' },
     { name: 'pdate', label: 'common.date_published_label' },
     { name: 'unpublishedDate', label: 'editor.unpublished_field_label' },
     { name: 'usage', label: 'common.usage_label' },

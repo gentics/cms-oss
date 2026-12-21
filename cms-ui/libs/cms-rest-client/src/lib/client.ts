@@ -563,7 +563,7 @@ export class GCMSRestClient implements GCMSRootAPI {
         delete: (id) => this.executeMappedJsonRequest(DELETE, `/group/${id}`),
 
         tree: (options) => this.executeMappedJsonRequest(GET, '/group/load', null, options),
-        move: (id, target) => this.executeMappedJsonRequest(PUT, `/group/${id}/groups/${target}`),
+        move: (id, target) => this.executeMappedJsonRequest(PUT, `/group/${target}/groups/${id}`),
         subGroups: (id, options) => this.executeMappedJsonRequest(GET, `/group/${id}/groups`, null, options),
 
         listUsers: (id, options) => this.executeMappedJsonRequest(GET, `/group/${id}/users`, null, options),

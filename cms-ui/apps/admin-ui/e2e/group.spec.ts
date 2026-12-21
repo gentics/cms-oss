@@ -5,6 +5,7 @@ import {
     dismissNotifications,
     EntityImporter,
     expandTrableRow,
+    findTableAction,
     findTableRowById,
     findTrableRowById,
     findTrableRowByText,
@@ -16,6 +17,7 @@ import {
     navigateToApp,
     NODE_MINIMAL,
     selectTab,
+    selectTableRow,
     TestSize,
     waitForResponseFrom,
 } from '@gentics/e2e-utils';
@@ -132,6 +134,112 @@ test.describe('Group Module', () => {
 
                 await expect(usersTable.locator('.entity-table-actions-bar [data-action="create"]')).toBeVisible();
                 await expect(usersTable.locator('.entity-table-actions-bar [data-action="assign-users"]')).toBeVisible();
+            });
+        });
+    });
+
+    test.describe('Move', () => {
+        const MOVE_GROUP_ONE: GroupImportData = {
+            [IMPORT_TYPE]: IMPORT_TYPE_GROUP,
+            [IMPORT_ID]: 'group_move_one',
+
+            name: 'group_move_one',
+            description: 'Groups: Move Source One',
+            permissions: [],
+        };
+
+        const MOVE_GROUP_TWO: GroupImportData = {
+            [IMPORT_TYPE]: IMPORT_TYPE_GROUP,
+            [IMPORT_ID]: 'group_move_two',
+
+            name: 'group_move_two',
+            description: 'Groups: Move Source Two',
+            permissions: [],
+        };
+
+        const MOVE_TARGET_GROUP: GroupImportData = {
+            [IMPORT_TYPE]: IMPORT_TYPE_GROUP,
+            [IMPORT_ID]: 'group_move_target',
+
+            name: 'group_move_target',
+            description: 'Groups: Move Target',
+            permissions: [],
+        };
+
+        let groupOneId: number;
+        let groupTwoId: number;
+        let targetGroupId: number;
+
+        test.beforeEach(async () => {
+            await IMPORTER.importData([MOVE_GROUP_ONE, MOVE_GROUP_TWO, MOVE_TARGET_GROUP]);
+            groupOneId = IMPORTER.get(MOVE_GROUP_ONE).id;
+            groupTwoId = IMPORTER.get(MOVE_GROUP_TWO).id;
+            targetGroupId = IMPORTER.get(MOVE_TARGET_GROUP).id;
+        });
+
+        async function getSubGroupIds(groupId: number): Promise<number[]> {
+            const res = await IMPORTER.client.group.subGroups(groupId).send();
+            return (res.items || []).map((group) => group.id);
+        }
+
+        async function pickTargetAndMove(page: Page, movedIds: number[]): Promise<void> {
+            const modal = page.locator('gtx-move-groups-modal');
+            await expect(modal).toBeVisible();
+
+            const targetRow = await findTableRowById(modal.locator('gtx-group-table'), targetGroupId);
+            await clickTableRow(targetRow);
+
+            // The moved group has to be the subgroup in the request, the target the (new) parent
+            const moveRequests = movedIds.map((id) => waitForResponseFrom(page, 'PUT', `/rest/group/${targetGroupId}/groups/${id}`));
+            await modal.locator('.modal-footer gtx-button[type="primary"] button').click();
+            await Promise.all(moveRequests);
+
+            await expect(modal).toBeHidden();
+        }
+
+        test('should move a single group into the selected target group', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20588',
+            }],
+        }, async ({ page }) => {
+            const master = await navigateToModule(page, 'groups');
+            const masterTable = master.locator('gtx-group-table');
+
+            await test.step('Move the group via the row action', async () => {
+                const row = await findTableRowById(masterTable, groupOneId);
+                await findTableAction(row, 'move').click();
+                await pickTargetAndMove(page, [groupOneId]);
+            });
+
+            await test.step('The moved group is a subgroup of the target, not vice versa', async () => {
+                expect(await getSubGroupIds(targetGroupId)).toContain(groupOneId);
+                expect(await getSubGroupIds(groupOneId)).not.toContain(targetGroupId);
+            });
+        });
+
+        test('should move multiple selected groups into the selected target group', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20588',
+            }],
+        }, async ({ page }) => {
+            const master = await navigateToModule(page, 'groups');
+            const masterTable = master.locator('gtx-group-table');
+
+            await test.step('Move the groups via the bulk action', async () => {
+                await selectTableRow(await findTableRowById(masterTable, groupOneId));
+                await selectTableRow(await findTableRowById(masterTable, groupTwoId));
+                await findTableAction(masterTable.locator('.header-row'), 'moveGroups').click();
+                await pickTargetAndMove(page, [groupOneId, groupTwoId]);
+            });
+
+            await test.step('The moved groups are subgroups of the target, not vice versa', async () => {
+                const targetSubGroups = await getSubGroupIds(targetGroupId);
+                expect(targetSubGroups).toContain(groupOneId);
+                expect(targetSubGroups).toContain(groupTwoId);
+                expect(await getSubGroupIds(groupOneId)).not.toContain(targetGroupId);
+                expect(await getSubGroupIds(groupTwoId)).not.toContain(targetGroupId);
             });
         });
     });

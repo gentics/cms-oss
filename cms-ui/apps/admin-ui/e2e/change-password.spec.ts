@@ -17,6 +17,7 @@ import {
 import { cloneWithSymbols } from '@gentics/common';
 import { GCMSRestClientRequestError } from '@gentics/cms-rest-client';
 import { expect, Locator, Page, PlaywrightWorkerArgs, test } from '@playwright/test';
+import { expectHintsBelowInput } from './helpers';
 
 test.describe('Change password', {
     annotation: [{
@@ -216,5 +217,23 @@ test.describe('Change password', {
 
         await modal.locator('gtx-input[formcontrolname="oldPassword"] input').fill(OLD_PASSWORD);
         await expect(submitButton(modal)).toBeEnabled();
+    });
+
+    test('validation messages do not overlap the inputs', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20566',
+        }],
+    }, async ({ page }) => {
+        await loginAs(page, OLD_PASSWORD);
+        const modal = await openChangePasswordModal(page);
+
+        await fillForm(modal, OLD_PASSWORD, 'a');
+        await modal.locator('gtx-input[formcontrolname="password2"] input').fill('b');
+
+        for (const controlName of ['password1', 'password2']) {
+            const input = modal.locator(`gtx-input[formcontrolname="${controlName}"]`);
+            await expectHintsBelowInput(input, input.locator('+ .gtx-validation-hints > div'));
+        }
     });
 });

@@ -163,7 +163,9 @@ export function handleDateChange(
 
   let finalValue: string | Moment = '';
   if (moment.isMoment(date) && date.isValid()) {
-    finalValue = isTimeField ? date.format('HH:mm') : date.toISOString();
+    // Keep the local time with its offset (2026-12-01T00:00:00+01:00). Converting to
+    // UTC would move the selected date to the previous day.
+    finalValue = isTimeField ? date.format('HH:mm') : date.format();
   } else {
     const m = moment(inputValue, moment.ISO_8601, false);
     finalValue = m;

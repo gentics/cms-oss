@@ -493,8 +493,61 @@ export function evaluateVisibleCondition(
     return false;
   }
 
-  // A missing visible flag means visible (same default as `getVisible`)
-  return condition.visible === (data.visible !== false);
+  // ActaNova: the backend sends the visible flag of each control in the data, so it decides
+  if (typeof data.visible === 'boolean') {
+    return condition.visible === data.visible;
+  }
+
+  // CMS forms: the state carries no visible flag (`applyCmsVisibility` sets it only on the request copy),
+  // so the source's visibility is computed here from its own uiSchema element, the way the renderer does.
+  // A missing flag must not count as visible, or a text "if field X is visible" shows while X is hidden.
+  if (visibilityInProgress.has(source.control)) {
+    // Two controls depending on each other's visibility: stop the recursion, keep the old default
+    logWarning(`[Formgen Condition] "visible" condition on element "${element?.id}" is part of a cycle through control "${source.control}". The control counts as visible.`);
+    return condition.visible === true;
+  }
+  visibilityInProgress.add(source.control);
+  try {
+    for (const page of formState.form?.pages ?? []) {
+      const visible = isUiElementVisible(formState, page.elements, source.control);
+      if (visible != null) {
+        return condition.visible === visible;
+      }
+    }
+  } finally {
+    visibilityInProgress.delete(source.control);
+  }
+  // Control not in the uiSchema: keep the old default (visible, same as `getVisible`)
+  return condition.visible === true;
+}
+
+/** Controls whose visibility `evaluateVisibleCondition` is computing right now, to detect cyclic "visible" conditions. */
+const visibilityInProgress = new Set<string>();
+
+/**
+ * Searches `elements` recursively for the uiSchema element `id` and returns whether it is visible:
+ * neither the element nor any element around it (container, aggregate) is `hidden` or has an unmet condition,
+ * the same rule by which ElementRenderer hides an element.
+ * Only used for CMS forms, which have no aggregates in FormGen: every control is on the root level of
+ * `data.properties`, so the conditions are evaluated without context and row index.
+ *
+ * @returns `true`/`false`, or `null` if `id` is not among `elements`
+ */
+function isUiElementVisible(
+  formState: FormState,
+  elements: IFormElement[] | undefined,
+  id: string,
+): boolean | null {
+  for (const obj of elements ?? []) {
+    const visibleInside = obj.id === id ? true : isUiElementVisible(formState, obj.elements, id);
+    if (visibleInside != null) {
+      return visibleInside
+        && obj.formGridOptions?.hidden !== true
+        && (obj.formGridOptions?.condition == null
+          || evaluateCondition(formState, obj, null, null, obj.formGridOptions.condition));
+    }
+  }
+  return null;
 }
 
 export function evaluateDisabledCondition(

@@ -2188,6 +2188,7 @@ const RendererScreen: React.FC<{
           updateFirstErrorElementRef={updateFirstErrorElementRef}
           printRef={printRef}
           isLoggedIn={props.isLoggedIn}
+          reportResult={reportResult ?? undefined}
         />
       </>
     );

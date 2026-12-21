@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { createElement, Fragment } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createQueryClient } from '@shared/helper/queryClient/queryClient';
@@ -7,7 +8,7 @@ import { createWrapper } from '@shared/test/renderWithProviders';
 
 import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type OpenTemplateSet, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
 
-import { templateSetKeys, useDeleteTemplateSet, useImportTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
+import { templateSetKeys, useDeleteTemplateSet, useDeletingTemplateSetIds, useImportTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
 
 // The service's requests replaced; its error class kept, as the hook tells it apart.
 vi.mock('@/services/templateSetService/templateSetService', async (importOriginal) => ({
@@ -202,6 +203,62 @@ describe('useDeleteTemplateSet', () => {
 
         expect(queryClient.getQueryData<TemplateSet[]>(templateSetKeys.list())).toEqual(twoSets);
         expect(useErrorNotificationStore.getState().errors).toEqual([expect.objectContaining({ messageKey: 'studio.templateSets.deleteFailed' })]);
+    });
+
+    it('says in a toast that each set is deleted, also for two at once and once the component that started it is gone', async () => {
+        const answers = new Map<string, () => void>();
+
+        vi.mocked(deleteTemplateSet).mockImplementation((id) => new Promise<void>((resolve) => {
+            answers.set(id, resolve);
+        }));
+        vi.mocked(fetchTemplateSets).mockResolvedValue([]);
+        const queryClient = createQueryClient();
+
+        queryClient.setQueryData(templateSetKeys.list(), twoSets);
+
+        let remove: ReturnType<typeof useDeleteTemplateSet>['mutate'] = () => {};
+
+        function Deleter() {
+            remove = useDeleteTemplateSet().mutate;
+
+            return null;
+        }
+
+        const { rerender } = render(createElement(Deleter), { wrapper: createWrapper(queryClient) });
+
+        act(() => remove('s1'));
+        act(() => remove('s2'));
+        await waitFor(() => expect(answers.size).toBe(2));
+
+        // The first one ends after the second one started, the second one once the component is gone.
+        await act(async () => answers.get('s1')!());
+        expect(await screen.findByText('Set “Stadtwerke relaunch” deleted')).toBeInTheDocument();
+
+        rerender(createElement(Fragment));
+        await act(async () => answers.get('s2')!());
+        expect(await screen.findByText('Set “Messe 2027 microsite” deleted')).toBeInTheDocument();
+    });
+
+    it('lists the sets being deleted until deleting ends (useDeletingTemplateSetIds)', async () => {
+        let finish = () => {};
+
+        vi.mocked(deleteTemplateSet).mockReturnValue(new Promise<void>((resolve) => {
+            finish = resolve;
+        }));
+        vi.mocked(fetchTemplateSets).mockResolvedValue([sets[0]!]);
+        const queryClient = createQueryClient();
+
+        queryClient.setQueryData(templateSetKeys.list(), twoSets);
+
+        const { result } = renderHook(() => ({ remove: useDeleteTemplateSet(), deleting: useDeletingTemplateSetIds() }), { wrapper: createWrapper(queryClient) });
+
+        expect(result.current.deleting).toEqual([]);
+
+        act(() => result.current.remove.mutate('s2'));
+        await waitFor(() => expect(result.current.deleting).toEqual(['s2']));
+
+        await act(async () => finish());
+        await waitFor(() => expect(result.current.deleting).toEqual([]));
     });
 });
 

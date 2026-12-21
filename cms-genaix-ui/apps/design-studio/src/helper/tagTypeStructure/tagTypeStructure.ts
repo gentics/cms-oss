@@ -60,8 +60,25 @@ function partKind(element: FrameElement): PartKind | null {
     return element.kind;
 }
 
+/**
+ * What a part of the kind may hold (`field_types`), the mockup's defaults (`SEM_ALLOWED`, decided 2026-12-21): its
+ * first entry tells the kinds apart when parts are compared.
+ */
+const FIELD_TYPES: Record<PartKind, string[]> = {
+    heading: ['string', 'text'],
+    text: ['text', 'html'],
+    image: ['image'],
+    background: ['image'],
+    link: ['link'],
+};
+
+/** What a part at the element may hold by default (`FIELD_TYPES`); a plain wrapper's as text. */
+export function defaultFieldTypes(element: FrameElement): string[] {
+    return [...FIELD_TYPES[partKind(element) ?? 'text']];
+}
+
 function fieldType(kind: PartKind) {
-    return kind === 'background' ? 'image' : kind;
+    return FIELD_TYPES[kind][0];
 }
 
 /** The innermost selector holding all of them: their paths' common steps (the paths are `FrameElement.selector`). */
@@ -175,7 +192,7 @@ function partsFor(area: string, elements: FrameElement[], names: TagTypeNames, e
             id: `p${number++}`,
             name: freeName(names[kind], taken),
             element: partElement(area, element),
-            field_types: [fieldType(kind)],
+            field_types: [...FIELD_TYPES[kind]],
             editors: 'editable' as const,
         }] : [];
     });
@@ -245,7 +262,7 @@ export function selectionInfo(tagTypes: TagType[], view: PageView, selected: Fra
  * parts goes, a tag type with content but no parts left or without spots goes, and a list whose item went keeps its
  * own parts as a tag type of its own.
  */
-function tidy(tagTypes: TagType[]): TagType[] {
+export function tidy(tagTypes: TagType[]): TagType[] {
     const kept = tagTypes.flatMap((tagType) => {
         const parts = tagType.parts ?? [];
         const keptParts = parts.filter((part) => tagType.spots.some((entry) => !entry.missing_parts?.includes(part.id)));
@@ -302,7 +319,8 @@ export function takeOut(tagTypes: TagType[], view: PageView, selectors: string[]
 /**
  * A new tag type from the selection (mockup `hMakeGroup`, key G): its area is the innermost element holding all of
  * them, a part for each element with content; without any, it is layout only. The elements leave the tag types they
- * were in, which splits those. A selection that is exactly one tag type changes nothing.
+ * were in, which splits those. A selection that is exactly one tag type changes nothing. The new tag type is
+ * unconfirmed (mockup `ok: false`) until the designer confirms it in its settings.
  */
 export function group(tagTypes: TagType[], view: PageView, selected: FrameElement[], names: TagTypeNames): { tagTypes: TagType[]; id: string } {
     const info = selectionInfo(tagTypes, view, selected);
@@ -320,7 +338,7 @@ export function group(tagTypes: TagType[], view: PageView, selected: FrameElemen
         name: names.tagType(number),
         kind: parts.length ? 'content' : 'layout_only',
         reusable: false,
-        confirmed: true,
+        confirmed: false,
         source: 'hand',
         spots: [spot(nextRegion(tagTypes), view.pageType, area)],
         parts,
@@ -376,7 +394,7 @@ export function dissolve(tagTypes: TagType[], view: PageView, ids: string[]): Ta
  * Combines tag types into a new one (mockup `hMergePicked`): their parts one after the other (a name taken gets " 2"),
  * named after the first. On this page their spots become one, the innermost area holding them. On another page they
  * become one too when each has one spot there, placed alike; otherwise they stay tag types of their own there
- * (`alsoAloneOn`), as a part's `element` is the same on every spot.
+ * (`alsoAloneOn`), as a part's `element` is the same on every spot. The combined tag type is unconfirmed.
  */
 export function combine(tagTypes: TagType[], view: PageView, owners: SelectionInfo['owners'], names: TagTypeNames): { tagTypes: TagType[]; id: string } {
     const members = owners.flatMap(({ id, regionId }) => {
@@ -427,7 +445,7 @@ export function combine(tagTypes: TagType[], view: PageView, owners: SelectionIn
         name: members[0]?.tagType.name ?? names.tagType(1),
         kind: parts.length ? 'content' : 'layout_only',
         reusable: false,
-        confirmed: true,
+        confirmed: false,
         source: 'hand',
         spots,
         parts,
@@ -566,6 +584,22 @@ export function lookAlikes(tagTypes: TagType[], view: PageView): { id: string; a
 }
 
 /**
+ * Links every look-alike of the tag type on this page (`lookAlikes`) as one more place of it, in one step (mockup
+ * `hLinkAllAlike`, which also searches the other templates; here only the open one).
+ */
+export function linkAll(tagTypes: TagType[], view: PageView, id: string): TagType[] {
+    const tagType = tagTypes.find((candidate) => candidate.id === id);
+
+    if (!tagType) {
+        return tagTypes;
+    }
+
+    return lookAlikes(tagTypes, view)
+        .filter((found) => found.id === id)
+        .reduce((next, found) => link(next, view, lookAlikeElements(tagType, view, found.area), id), tagTypes);
+}
+
+/**
  * The elements of `area` (it and what lies in it) that a link of the area to the tag type takes: its parts' elements
  * and the area itself.
  */
@@ -632,7 +666,7 @@ export function findRepeats(tagTypes: TagType[], view: PageView, selected: Frame
 /**
  * The repeated items as a list (mockup `hMakeRepeatList`): the first item becomes a tag type, the others its spots,
  * and a `list` tag type repeating it holds them, with a part for each other selected element with content (e.g. the
- * heading above them).
+ * heading above them). Both are unconfirmed.
  */
 export function makeRepeatList(tagTypes: TagType[], view: PageView, selected: FrameElement[], items: FrameElement[][], names: TagTypeNames): { tagTypes: TagType[]; id: string } {
     const first = group(tagTypes, view, items[0], names);
@@ -653,7 +687,7 @@ export function makeRepeatList(tagTypes: TagType[], view: PageView, selected: Fr
         kind: 'list',
         item: first.id,
         reusable: false,
-        confirmed: true,
+        confirmed: false,
         source: 'hand',
         spots: [spot(nextRegion(next), view.pageType, area)],
         parts: partsFor(area, extras, names, []),
@@ -662,13 +696,15 @@ export function makeRepeatList(tagTypes: TagType[], view: PageView, selected: Fr
     return { tagTypes: [...takeOut(next, view, extras.map((element) => element.selector)), list], id: list.id };
 }
 
-export type TagTypeOperation = 'group' | 'addTo' | 'combine' | 'link' | 'takeOut' | 'dissolve';
+/** The operations on a selection; `edit` opens a tag type's settings. */
+export type TagTypeOperation = 'group' | 'addTo' | 'combine' | 'link' | 'takeOut' | 'dissolve' | 'edit';
 
 /** Why the operation is not possible on the selection (mockup `gr.noInt`, `gr.whyStatic`); `null` when it is. */
 export function blockedBy(operation: TagTypeOperation, tagTypes: TagType[], info: SelectionInfo): BlockReason | null {
     const kinds = info.owners.map(({ id }) => tagTypes.find((tagType) => tagType.id === id)?.kind);
 
-    if (kinds.includes('integration')) {
+    // Its settings stay open to it (decided 2026-12-21).
+    if (kinds.includes('integration') && operation !== 'edit') {
         return 'integration';
     }
 

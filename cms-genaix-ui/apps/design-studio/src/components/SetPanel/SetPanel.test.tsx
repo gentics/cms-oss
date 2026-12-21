@@ -8,6 +8,7 @@ import { createWrapper } from '@shared/test/renderWithProviders';
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import type { DesignTemplate } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 import { SetPanel } from './SetPanel';
 
@@ -133,6 +134,35 @@ describe('SetPanel', () => {
         expect(title()).toHaveTextContent('Templates4');
         expect(screen.getByText('No tag types yet.')).toBeInTheDocument();
         store.reset();
+    });
+
+    it('shows a tag type\'s settings in place of the layers while they are open, and the layers again once closed', () => {
+        const store = useEditingStore.getState();
+        const tagTypes = useTagTypeStore.getState();
+
+        tagTypes.load('12', 'r0002-7f3a', [{ id: 'tt-1', name: 'Hero', kind: 'layout_only', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > nav' }] }]);
+        renderPanel();
+        act(() => {
+            store.openTemplate('home');
+            tagTypes.openSettings('tt-1');
+        });
+        expect(screen.getByRole('region', { name: 'Settings of “Hero”' })).toBeInTheDocument();
+        expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+        expect(title()).toHaveTextContent(/^home$/);
+
+        // Not while editing is off.
+        act(() => store.setEditing(false));
+        expect(screen.queryByRole('region', { name: 'Settings of “Hero”' })).not.toBeInTheDocument();
+
+        act(() => {
+            store.setEditing(true);
+            store.openTemplate('home');
+            tagTypes.finishSettings();
+        });
+        expect(screen.queryByRole('region', { name: 'Settings of “Hero”' })).not.toBeInTheDocument();
+        expect(screen.getByRole('tablist')).toBeInTheDocument();
+        store.reset();
+        tagTypes.reset();
     });
 
     it('collapses with its chevron to a column with only the chevron, which opens it again', async () => {

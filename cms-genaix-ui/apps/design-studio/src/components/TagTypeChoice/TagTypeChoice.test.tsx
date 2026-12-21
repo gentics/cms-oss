@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
@@ -64,7 +64,8 @@ describe('TagTypeChoice', () => {
         expect(screen.getByRole('button', { name: 'Save as repetition' })).toHaveFocus();
 
         await user.click(screen.getByRole('button', { name: 'Save as repetition' }));
-        expect(await screen.findByText('“Tag type 1 list” created')).toBeInTheDocument();
+        await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-2'));
+        expect(screen.queryByText('“Tag type 1 list” created')).not.toBeInTheDocument();
         expect(summary()).toEqual([
             { name: 'Tag type 1', kind: 'content', item: undefined, spots: ['body > ul > li:nth-of-type(1)', 'body > ul > li:nth-of-type(2)'] },
             { name: 'Tag type 1 list', kind: 'list', item: 'tt-1', spots: ['body > ul'] },
@@ -82,7 +83,8 @@ describe('TagTypeChoice', () => {
 
         await user.click(screen.getByRole('button', { name: 'Create tag type (G)' }));
         await user.click(screen.getByRole('button', { name: 'Group statically' }));
-        expect(await screen.findByText('“Tag type 1” created')).toBeInTheDocument();
+        await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+        expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
         expect(summary()).toEqual([{ name: 'Tag type 1', kind: 'content', item: undefined, spots: ['body > ul'] }]);
     });
 

@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
@@ -52,7 +52,7 @@ describe('TagTypeTools', () => {
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    it('groups elements in no tag type into a new one, says so with Undo, and clears the selection', async () => {
+    it('groups elements in no tag type into a new one, without a toast before Confirm, and clears the selection', async () => {
         const user = userEvent.setup();
 
         renderTools([2, 3]);
@@ -60,26 +60,31 @@ describe('TagTypeTools', () => {
 
         await user.click(screen.getByRole('button', { name: 'Create tag type (G)' }));
 
-        expect(await screen.findByText('“Tag type 1” created')).toBeInTheDocument();
+        await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+        expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
         expect(useTagTypeStore.getState().tagTypes.map(({ name, spots, parts }) => [name, spots.map((spot) => spot.selector), parts?.map((part) => part.element)])).toEqual([
             ['Tag type 1', ['body > div'], ['h2', 'p']],
         ]);
         expect(useEditingStore.getState().command).toEqual({ name: 'clear' });
-
-        await user.click(screen.getByRole('button', { name: 'Undo' }));
-        expect(useTagTypeStore.getState().tagTypes).toEqual([]);
     });
 
-    it('offers to split off, take out and dissolve for a part of a tag type', () => {
+    it('offers to split off, take out, dissolve and open the settings for a part of a tag type, which opens them at its place', async () => {
         const intro: TagType = {
             id: 'tt-1', name: 'Intro', kind: 'content', reusable: false, confirmed: true, source: 'hand',
             spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > div' }],
             parts: [{ id: 'p1', name: 'heading', element: 'h2', field_types: ['heading'], editors: 'editable' }, { id: 'p2', name: 'text', element: 'p', field_types: ['text'], editors: 'editable' }],
         };
 
+        const user = userEvent.setup();
+
         renderTools([2], [intro]);
 
-        expect(labels()).toEqual(['Split off from “Intro” into a tag type of its own (G)', 'Take out of the tag type (Del)', 'Dissolve tag type (Shift+G)']);
+        expect(labels()).toEqual([
+            'Split off from “Intro” into a tag type of its own (G)', 'Take out of the tag type (Del)', 'Dissolve tag type (Shift+G)', "Open the tag type's settings",
+        ]);
+
+        await user.click(screen.getByRole('button', { name: "Open the tag type's settings" }));
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', openRegionId: 'rg-1', draft: null });
     });
 
     it('offers combining two tag types and adding to one, and refuses static markup to combine with', () => {
@@ -116,5 +121,63 @@ describe('TagTypeTools', () => {
         expect(takeOut).toHaveAttribute('title', 'Take out of the tag type (Del) · Integration block: its data model cannot be changed');
         await user.click(takeOut);
         expect(useTagTypeStore.getState().tagTypes).toEqual([events]);
+    });
+
+    it('opens a new tag type\'s settings as a draft; creating another discards the draft first, with a toast', async () => {
+        const user = userEvent.setup();
+
+        renderTools([2, 3]);
+        await user.click(screen.getByRole('button', { name: 'Create tag type (G)' }));
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', draft: { id: 'tt-1', before: [] } });
+        expect(useTagTypeStore.getState().tagTypes[0]).toMatchObject({ id: 'tt-1', confirmed: false });
+
+        act(() => useEditingStore.getState().setSelection({ count: 1, canSelectParent: false, rect: null, viewport: { width: 1000, height: 700 }, ids: [4] }));
+        await user.click(screen.getByRole('button', { name: 'Create tag type (G)' }));
+        expect(await screen.findByText('“Tag type 1” discarded – not confirmed')).toBeInTheDocument();
+        expect(useTagTypeStore.getState().tagTypes.map(({ id, name }) => ({ id, name }))).toEqual([{ id: 'tt-1', name: 'Tag type 1' }]);
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', draft: { id: 'tt-1', before: [] } });
+        expect(useTagTypeStore.getState().tagTypes[0]?.spots[0]?.selector).toBe('body > h1');
+    });
+
+    it('keeps a draft the selection holds part of when creating from it: combining puts it into the new tag type', async () => {
+        const user = userEvent.setup();
+        const hero: TagType = {
+            id: 'tt-1', name: 'Hero', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }],
+            parts: [{ id: 'p1', name: 'heading', element: ':scope', field_types: ['string', 'text'], editors: 'editable' }],
+        };
+
+        renderTools([2, 3], [hero]);
+        await user.click(screen.getByRole('button', { name: 'Create tag type (G)' }));
+        expect(useTagTypeStore.getState().draft?.id).toBe('tt-2');
+
+        act(() => useEditingStore.getState().setSelection({ count: 3, canSelectParent: false, rect: null, viewport: { width: 1000, height: 700 }, ids: [2, 3, 4] }));
+        await user.click(screen.getByRole('button', { name: 'Combine 2 tag types into one' }));
+        expect(screen.queryByText(/discarded/)).not.toBeInTheDocument();
+        expect(useTagTypeStore.getState().tagTypes.map(({ id, confirmed, parts }) => ({ id, confirmed, parts: parts?.length }))).toEqual([{ id: 'tt-3', confirmed: false, parts: 3 }]);
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-3', draft: null });
+    });
+
+    it('opens the settings of the one tag type the selection is with Edit (no draft), and combining opens the combined one\'s', async () => {
+        const user = userEvent.setup();
+        const tagType = (id: string, selector: string, element: string): TagType => ({
+            id, name: id, kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            spots: [{ region_id: `rg-${id}`, page_type: 'home', selector }],
+            parts: [{ id: 'p1', name: 'heading', element, field_types: ['string', 'text'], editors: 'editable' }],
+        });
+
+        const { unmount } = renderTools([4], [tagType('tt-1', 'body > h1', ':scope')]);
+
+        await user.click(screen.getByRole('button', { name: "Open the tag type's settings" }));
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', draft: null });
+        expect(useEditingStore.getState().command).toEqual({ name: 'clear' });
+        unmount();
+        useTagTypeStore.getState().reset();
+
+        renderTools([2, 4], [tagType('tt-1', 'body > h1', ':scope'), tagType('tt-2', 'body > div > h2', ':scope')]);
+        expect(labels()).not.toContain("Open the tag type's settings");
+        await user.click(screen.getByRole('button', { name: 'Combine 2 tag types into one' }));
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-3', draft: null });
+        expect(useTagTypeStore.getState().tagTypes.find((entry) => entry.id === 'tt-3')?.confirmed).toBe(false);
     });
 });

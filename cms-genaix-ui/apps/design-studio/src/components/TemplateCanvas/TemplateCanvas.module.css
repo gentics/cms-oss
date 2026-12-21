@@ -158,6 +158,17 @@
   color: var(--interactive);
 }
 
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--success);
+}
+
+.swatch[data-kind='static'] {
+  background: var(--fg-muted);
+}
+
 .position {
   color: var(--fg-muted);
   font-size: var(--font-size-xs);

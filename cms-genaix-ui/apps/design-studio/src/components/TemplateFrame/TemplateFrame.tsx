@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useThemeStore } from '@shared/store/useThemeStore';
 
-import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameGroup, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
+import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameFocus, type FrameGroup, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
 
 import styles from './TemplateFrame.module.css';
@@ -45,7 +45,17 @@ interface TemplateFrameProps {
     /** The tag types' areas to draw on the page while editing: sent when they change. */
     groups?: FrameGroup[];
     /** The label of a look-alike area (`FrameGroup.isGhost`) was clicked: the area's id. Untrusted, too. */
-    onLookAlike?: (id: number) => void;
+    onLookAlikeClick?: (id: number) => void;
+    /** The label of a tag type's area was clicked: the area's id. Untrusted, too. */
+    onTagTypeClick?: (id: number) => void;
+    /** The tag type whose settings are open, shown instead of the outlines (`FrameFocus`): sent when it changes. */
+    focus?: FrameFocus | null;
+    /** A part's pin or box was clicked in the focus: the part's position. Untrusted, too. */
+    onPartClick?: (index: number) => void;
+    /** A part's pin or box is hovered in the focus, or none (`null`). Untrusted, too. */
+    onPartHover?: (index: number | null) => void;
+    /** A click in the focus outside the tag type's place. */
+    onFocusClose?: () => void;
     /** Shown on the page, above the frame, at the frame's coordinates (e.g. the selection bar). */
     children?: ReactNode;
 }
@@ -62,6 +72,11 @@ const TREE = 'gx-frame-tree';
 const HOVER = 'gx-frame-hover';
 const GROUPS = 'gx-frame-groups';
 const LOOK_ALIKE = 'gx-frame-look-alike';
+const TAG_TYPE = 'gx-frame-tag-type';
+const FOCUS = 'gx-frame-focus';
+const PART = 'gx-frame-part';
+const PART_HOVER = 'gx-frame-part-hover';
+const FOCUS_CLOSE = 'gx-frame-focus-close';
 
 // What the frame starts with. It tells the Studio it is ready, takes one document from it (`TemplateDocument`), makes a
 // `blob:` URL of each file (a stylesheet's placeholders swapped first), swaps the page's placeholders and writes the
@@ -134,9 +149,11 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * Editing mode (`isEditing`) runs in the frame too (`startFrameEditing`): the frame gets the editing settings with the
  * page and again whenever they change (on or off, the language, the theme's colours), `command`s for its
  * selection and the tag types' areas to draw (`groups`); it reports the selection (`onSelection`), the keys it passes on (`onKey`), its elements (`onElements`),
- * the hovered one (`onHover`) and a click on a look-alike's label (`onLookAlike`). Nothing else of the Studio goes into the frame.
+ * the hovered one (`onHover`) and a click on a look-alike's label (`onLookAlikeClick`) or a tag type's (`onTagTypeClick`). While a
+ * tag type's settings are open it gets the `focus` to show and reports a part's pin clicked (`onPartClick`) or hovered
+ * (`onPartHover`) and a click beside the place (`onFocusClose`). Nothing else of the Studio goes into the frame.
  */
-export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, groups, onLookAlike, children }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, groups, onLookAlikeClick, onTagTypeClick, focus = null, onPartClick, onPartHover, onFocusClose, children }: TemplateFrameProps) {
     const { t } = useTranslation();
     const theme = useThemeStore((state) => state.theme);
     const { data: templateDocument } = useTemplateDocument(setId, path);
@@ -188,6 +205,18 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
         }
     }, [groups]);
 
+    // The focus, likewise: only once the frame has its page, and only when it differs from the last one sent to it.
+    const sentFocusRef = useRef('null');
+
+    useEffect(() => {
+        const text = JSON.stringify(focus);
+
+        if (isAnsweredRef.current && text !== sentFocusRef.current) {
+            sentFocusRef.current = text;
+            frameRef.current?.contentWindow?.postMessage({ type: FOCUS, focus }, '*');
+        }
+    }, [focus]);
+
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
         if (!templateDocument) {
@@ -209,6 +238,7 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
             isAnswered = true;
             isAnsweredRef.current = true;
             sentGroupsRef.current = '[]';
+            sentFocusRef.current = 'null';
             // An opaque origin can only be addressed as `*`; the message goes to this frame's window only.
             frameWindow.postMessage({ type: DOCUMENT, ...templateDocument, hash: firstAnchor?.hash, editing: editingRef.current }, '*');
         }
@@ -246,7 +276,7 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
     }, [onLink]);
 
     useEffect(() => {
-        if (!onSelection && !onKey && !onElements && !onHover && !onLookAlike) {
+        if (!onSelection && !onKey && !onElements && !onHover && !onLookAlikeClick && !onTagTypeClick && !onPartClick && !onPartHover && !onFocusClose) {
             return;
         }
 
@@ -269,14 +299,22 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
             } else if (data.type === HOVER && 'id' in data && (data.id === null || isId(data.id))) {
                 onHover?.(data.id);
             } else if (data.type === LOOK_ALIKE && 'id' in data && isId(data.id)) {
-                onLookAlike?.(data.id);
+                onLookAlikeClick?.(data.id);
+            } else if (data.type === TAG_TYPE && 'id' in data && isId(data.id)) {
+                onTagTypeClick?.(data.id);
+            } else if (data.type === PART && 'index' in data && isIndex(data.index)) {
+                onPartClick?.(data.index);
+            } else if (data.type === PART_HOVER && 'index' in data && (data.index === null || isIndex(data.index))) {
+                onPartHover?.(data.index);
+            } else if (data.type === FOCUS_CLOSE) {
+                onFocusClose?.();
             }
         }
 
         window.addEventListener('message', report);
 
         return () => window.removeEventListener('message', report);
-    }, [onSelection, onKey, onElements, onHover, onLookAlike]);
+    }, [onSelection, onKey, onElements, onHover, onLookAlikeClick, onTagTypeClick, onPartClick, onPartHover, onFocusClose]);
 
     return (
         <div className={isThumbnail ? styles.thumbnail : `${styles.page} ${isMobile ? styles.mobile : ''}`}>
@@ -325,7 +363,12 @@ function editingSettings(isEditing: boolean, t: TFunction, _theme: string): Fram
             fgPrimary: token('--fg-primary'),
             bgSurface: token('--bg-surface'),
             fgSecondaryRgb: token('--fg-secondary-rgb'),
+            fgSecondary: token('--fg-secondary'),
+            fgMuted: token('--fg-muted'),
+            bgPreviewStage: token('--bg-preview-stage'),
             font: token('--font-sans'),
+            durationState: token('--duration-state'),
+            easing: token('--easing'),
             // Mockup `--c-tag` and `--c-static` are these tokens; its `--c-int` has none.
             tagContent: token('--success'),
             tagStatic: token('--fg-muted'),
@@ -344,6 +387,10 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isId(value: unknown): value is number {
     return Number.isSafeInteger(value) && (value as number) > 0;
+}
+
+function isIndex(value: unknown): value is number {
+    return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 function isFrameElement(value: unknown): value is FrameElement {

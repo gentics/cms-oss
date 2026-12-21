@@ -1,0 +1,252 @@
+/* A tag type's settings in the panel (mockup `#hblock`, `.dhead.hhead2`, `.tgroup`, `.hprow`, `.appr-foot`): the kind's
+   colour on its icon, as in the Tag types list and the page's frames: content and lists --success, layout only
+   --fg-muted, external data --fg-primary. */
+
+.settings {
+  --kind: var(--success);
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 8px;
+
+  &[data-kind='layout_only'] {
+    --kind: var(--fg-muted);
+  }
+
+  &[data-kind='integration'] {
+    --kind: var(--fg-primary);
+  }
+}
+
+/* Icon, name field, "Reusable" (mockup `.dhead`, `.ichip`, `.hreuse`). */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--corner-md);
+  background: var(--bg-subtle);
+  color: var(--kind);
+}
+
+.name,
+.partMain {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* "Type" and its switch (mockup `.tkind`, `.seg.hkind`). */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+/* The switch and its (i) in one row (mockup `.tkrow`); the switch's track (design.md §12 "Tabs / Segmente", `.seg`). */
+.kindRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kinds {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: var(--corner-md);
+  background: var(--bg-subtle);
+}
+
+.infoLine {
+  margin: 0;
+
+  & + & {
+    margin-top: 6px;
+  }
+}
+
+.kind,
+.note {
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.note {
+  margin: 0;
+}
+
+/* The parts, one row each (mockup `.hparts`, `.hprow`): number, name with what it holds below, the tools; lines
+   between the rows across the panel's width (its 16 px padding). */
+.parts {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -16px;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle);
+  transition: background-color var(--duration-state) var(--easing);
+
+  &:last-child {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+}
+
+/* Its pin in the page hovered or opened (mockup `.hprow.hov`, `.hprow.open`). */
+.part:hover,
+.part[data-hovered] {
+  background: var(--bg-subtle);
+}
+
+.part[data-open] {
+  background: rgba(var(--interactive-rgb), 0.09);
+}
+
+/* Its number (mockup `.pnum`), filled while open. */
+.number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 4px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), .13);
+  color: var(--fg-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--duration-state) var(--easing), color var(--duration-state) var(--easing);
+}
+
+/* A fixed part's number is dashed, as it is not shown to editors (mockup `.hprow.fixed .pnum`); the fields of external
+   data are all fixed and keep the plain number (mockup `hExternalHTML`). */
+.settings:not([data-kind='integration']) .part[data-editors='fixed'] .number {
+  border: 1.5px dashed rgba(var(--fg-secondary-rgb), .55);
+  background: var(--bg-surface);
+  color: var(--fg-secondary);
+}
+
+.part[data-open] .number,
+.settings:not([data-kind='integration']) .part[data-open][data-editors='fixed'] .number {
+  background: var(--interactive-fill);
+  color: var(--fg-on-solid);
+}
+
+.partMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The field's role (mockup `.pmeta`): its icon in line with the name's text (1 px border + 4 px padding of the field). */
+.role {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 5px;
+  color: var(--fg-muted);
+}
+
+.meta {
+  overflow: hidden;
+  padding-left: 5px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+/* Below a line, Dissolve and Confirm share the width (mockup `.appr-foot.hfoot`, `.hfoot .btn`, `.hconfirm`); the
+   message below them. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Right after the parts, their last line is the foot's line (the mockup's "Add part" between them is not built). */
+.parts + .foot {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.buttons {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.buttonText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "Tag type updated" after a change, on a row of its own below the buttons (mockup `.hupd`): it comes up and fades in,
+   and fades out at the end (`useTagTypeSettings`, which removes it). */
+.updated {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--success);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  animation: updated-in var(--duration-card) var(--easing);
+  transition: opacity var(--duration-card) var(--easing);
+
+  &[data-leaving] {
+    opacity: 0;
+  }
+}
+
+@keyframes updated-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .updated {
+    animation: none;
+    transition: none;
+  }
+}

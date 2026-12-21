@@ -1,4 +1,4 @@
-import { GroupIcon, LinkIcon, type LucideIcon, MergeIcon, PlusIcon, ScissorsIcon, UngroupIcon } from 'lucide-react';
+import { GroupIcon, LinkIcon, type LucideIcon, MergeIcon, PencilIcon, PlusIcon, ScissorsIcon, UngroupIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
@@ -13,7 +13,8 @@ interface TagTypeToolsProps {
 
 /**
  * The tag type operations in the selection bar (mockup `hRenderSelBar`): Create tag type, or split it off when the
- * selection lies in one (G); Combine; Add to “X”; Same as X (L); Take out (Del); Dissolve (Shift+G). Only those the
+ * selection lies in one (G); Combine; Add to “X”; Same as X (L); Take out (Del); Dissolve (Shift+G); Edit, the settings
+ * of the one tag type the selection lies in, all of it or a part (mockup `editPick`, `allIn`). Only those the
  * selection allows (`useTagTypeActions.offers`); one a rule refuses is disabled, its reason in its title and label, and
  * stays hoverable for it.
  */
@@ -45,6 +46,7 @@ export function TagTypeTools({ actions }: TagTypeToolsProps) {
         tool('link', offers.link, t('studio.tagTypes.sameAs', { name: offers.link?.name ?? '' }), LinkIcon, () => actions.linkSelection(), offers.link?.name),
         tool('takeOut', offers.takeOut, t('studio.tagTypes.takeOut'), ScissorsIcon, () => actions.takeOutSelection()),
         tool('dissolve', offers.dissolve, t('studio.tagTypes.dissolve'), UngroupIcon, () => actions.dissolveSelection()),
+        tool('edit', offers.edit, t('studio.tagTypes.edit'), PencilIcon, () => actions.editSelection()),
     ].filter(Boolean);
 
     return tools.length > 0 && (

@@ -29,6 +29,8 @@ interface TemplateCardProps {
     /** When the set last changed, shown relative to now ("2 hr. ago"). */
     updatedAt: Date;
     onDelete: () => void;
+    /** It is being deleted: busy, covered by the loading skeleton (design.md "Läuft"), taking no clicks or focus. */
+    isDeleting?: boolean;
     /** For tests. */
     now?: Date;
 }
@@ -36,14 +38,14 @@ interface TemplateCardProps {
 /**
  * A template set in the overview: a preview area, its name, its status, its number of pages and when it last changed.
  * A click anywhere on the card opens the set: the name is its link, and the link's area covers the card (CSS); the
- * delete button sits above.
+ * delete button sits above. While it is being deleted (`isDeleting`), the loading skeleton covers it.
  */
-export function TemplateCard({ id, name, status, pageCount, updatedAt, onDelete, now }: TemplateCardProps) {
+export function TemplateCard({ id, name, status, pageCount, updatedAt, onDelete, isDeleting = false, now }: TemplateCardProps) {
     const { t, i18n } = useTranslation();
     const { icon: StatusIcon, tone } = statusBadges[status];
 
     return (
-        <article className={styles.card} aria-label={name}>
+        <article className={styles.card} aria-label={name} aria-busy={isDeleting || undefined} data-deleting={isDeleting || undefined} inert={isDeleting}>
             {/* No preview of the set's pages yet: a neutral area of the same size. */}
             <div className={styles.thumb} aria-hidden="true">
                 <LayoutTemplateIcon size={22} />
@@ -71,6 +73,8 @@ export function TemplateCard({ id, name, status, pageCount, updatedAt, onDelete,
                     <TrashIcon size={16} />
                 </Button>
             </span>
+
+            {isDeleting && <span className={styles.deleting} aria-hidden="true" />}
         </article>
     );
 }

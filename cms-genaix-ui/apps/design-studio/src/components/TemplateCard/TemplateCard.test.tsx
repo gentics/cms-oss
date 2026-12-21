@@ -69,6 +69,22 @@ describe('TemplateCard', () => {
         expect(onDelete).toHaveBeenCalledTimes(1);
     });
 
+    it('is busy and takes no clicks or focus while it is being deleted, covered by the loading skeleton', async () => {
+        const { unmount } = await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);
+
+        expect(screen.getByRole('article', { name: 'Shop' })).not.toHaveAttribute('aria-busy');
+        expect(screen.getByRole('article', { name: 'Shop' })).not.toHaveAttribute('inert');
+        unmount();
+
+        await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} isDeleting />);
+
+        const card = screen.getByRole('article', { name: 'Shop' });
+
+        expect(card).toHaveAttribute('aria-busy', 'true');
+        expect(card).toHaveAttribute('data-deleting');
+        expect(card).toHaveAttribute('inert');
+    });
+
     it('opens the set from its name', async () => {
         const user = userEvent.setup();
         const { router } = await renderCard(<TemplateCard id="12" name="Shop" status="draft" pageCount={3} updatedAt={twoHoursAgo} now={now} onDelete={() => {}} />);

@@ -95,6 +95,39 @@ describe('Button', () => {
         expect(button).toHaveAttribute('data-size', 'text');
     });
 
+    it('has an outline variant for a toggle beside a setting, pressed or not', () => {
+        render(
+            <>
+                <Button variant="outline" aria-pressed={false}>Link all</Button>
+                <Button variant="outline" aria-pressed>Linked</Button>
+            </>,
+            { wrapper: UiProvider },
+        );
+
+        expect(screen.getByRole('button', { name: 'Link all' })).toHaveAttribute('data-variant', 'outline');
+        expect(screen.getByRole('button', { name: 'Link all' })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', { name: 'Linked' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('has segments for a switch, the pressed one marked, and a full-width button', () => {
+        render(
+            <>
+                <div role="group" aria-label="Type">
+                    <Button variant="segment" size="segment" aria-pressed>Content</Button>
+                    <Button variant="segment" size="segment" aria-pressed={false}>Layout only</Button>
+                </div>
+                <Button variant="primary" fullWidth>Confirm</Button>
+            </>,
+            { wrapper: UiProvider },
+        );
+
+        expect(screen.getByRole('button', { name: 'Content' })).toHaveAttribute('data-variant', 'segment');
+        expect(screen.getByRole('button', { name: 'Content' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: 'Layout only' })).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.getByRole('button', { name: 'Confirm' })).toHaveAttribute('data-width', 'full');
+        expect(screen.getByRole('button', { name: 'Content' })).not.toHaveAttribute('data-width');
+    });
+
     it('has a disclosure variant for a heading that folds its content', () => {
         render(<Button variant="disclosure" aria-expanded>Waiting for your approval</Button>, { wrapper: UiProvider });
 

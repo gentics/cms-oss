@@ -619,8 +619,9 @@ describe('TemplateCanvas', () => {
         const heading = element(1, null, 'h1', 'heading', 'body > h1');
         const text = element(2, null, 'p', 'text', 'body > p');
         const groupsSent = (sent: Record<string, unknown>[]) => sent.filter((message) => message.type === 'gx-frame-groups').map((message) => message.groups);
+        const focusSent = (sent: Record<string, unknown>[]) => sent.filter((message) => message.type === 'gx-frame-focus').map((message) => message.focus);
 
-        it('groups the selection with G into a tag type drawn on the page, and undoes it from the toast', async () => {
+        it('groups the selection with G into a tag type drawn on the page, without a toast before Confirm', async () => {
             stubCms();
             await renderCanvas();
 
@@ -629,25 +630,116 @@ describe('TemplateCanvas', () => {
                 element(2, 1, 'h2', 'heading', 'body > div > h2'),
                 element(3, 1, 'p', 'text', 'body > div > p'),
             ];
-            const { user, page, select } = await openHome(intro, [2, 3]);
+            const { page, select } = await openHome(intro, [2, 3]);
             const bar = screen.getByRole('toolbar', { name: '2 selected' });
 
             expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Create tag type (G)', 'Clear selection']);
 
             fireEvent.keyDown(document, { key: 'g' });
 
-            expect(await screen.findByText('“Tag type 1” created')).toBeInTheDocument();
+            await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+            expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
             expect(page.commands().at(-1)).toBe('clear');
             // Its area is the box around them.
             expect(groupsSent(page.sent()).at(-1)).toEqual([{ areaId: 1, memberIds: [2, 3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false }]);
 
+            // Confirmed, its settings closed: the page is selectable again.
+            act(() => {
+                useTagTypeStore.getState().finishSettings();
+            });
             select([2, 3]);
             expect(within(screen.getByRole('toolbar', { name: '2 selected' })).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-                'Take out of the tag type (Del)', 'Dissolve tag type (Shift+G)', 'Clear selection',
+                'Take out of the tag type (Del)', 'Dissolve tag type (Shift+G)', "Open the tag type's settings", 'Clear selection',
             ]);
+        });
 
-            await user.click(screen.getByRole('button', { name: 'Undo' }));
+        it('shows a tag type\'s place while its settings are open: dimmed around it, a pin per part, no selection bar, keys or arrows; back discards a draft', async () => {
+            stubCms();
+            await renderCanvas();
+
+            const intro = [
+                element(1, null, 'div', 'container', 'body > div'),
+                element(2, 1, 'h2', 'heading', 'body > div > h2'),
+                element(3, 1, 'p', 'text', 'body > div > p'),
+            ];
+            const { page } = await openHome(intro, [2, 3]);
+            const pin = (index: number, elementId: number) => ({ index, elementId, number: index + 1, isFixed: false, isOpen: false, isHovered: false });
+
+            fireEvent.keyDown(document, { key: 'g' });
+            // The whole area lit, not only its parts.
+            await vi.waitFor(() => expect(focusSent(page.sent()).at(-1)).toEqual({ holeIds: [1], pins: [pin(0, 2), pin(1, 3)] }));
+            expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'All templates' })).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Next template' })).not.toBeInTheDocument();
+            expect(screen.getByText('Tag type 1')).toBeInTheDocument();
+
+            fireEvent.keyDown(document, { key: 'ArrowRight' });
+            fireEvent.keyDown(document, { key: 'G' });
+            page.report({ type: 'gx-frame-key', key: 'ArrowRight' });
+            expect(screen.getByRole('tab', { name: 'home' })).toHaveAttribute('aria-selected', 'true');
+            expect(useTagTypeStore.getState().tagTypes).toHaveLength(1);
+
+            const back = screen.getByRole('button', { name: 'Back to the template home' });
+
+            expect(back).toHaveAttribute('title', 'Back to the template (Esc)');
+            fireEvent.click(back);
+            expect(await screen.findByText('“Tag type 1” discarded – not confirmed')).toBeInTheDocument();
+            expect(useTagTypeStore.getState()).toMatchObject({ tagTypes: [], openTagTypeId: null });
+            expect(focusSent(page.sent()).at(-1)).toBeNull();
             expect(groupsSent(page.sent()).at(-1)).toEqual([]);
+            expect(screen.getByRole('button', { name: 'All templates' })).toBeInTheDocument();
+        });
+
+        it('opens and hovers a part from its pin, and closes a tag type\'s place with Esc, from the page too, or a click beside it', async () => {
+            const tagTypes = [
+                { id: 'tt-1', name: 'Card', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [
+                    { region_id: 'rg-1', page_type: 'home', selector: 'body > div' },
+                    { region_id: 'rg-2', page_type: 'kontakt', selector: 'body > div' },
+                ], parts: [
+                    { id: 'p1', name: 'heading', element: 'h2', field_types: ['string', 'text'], editors: 'fixed', value: 'Hello' },
+                    { id: 'p2', name: 'text', element: 'p', field_types: ['text', 'html'], editors: 'editable' },
+                ] },
+            ];
+
+            stubCms(undefined, { revision_id: 'r0002-7f3a', page_types: [], tag_types: tagTypes });
+            await renderCanvas();
+
+            const intro = [
+                element(1, null, 'div', 'container', 'body > div'),
+                element(2, 1, 'h2', 'heading', 'body > div > h2'),
+                element(3, 1, 'p', 'text', 'body > div > p'),
+            ];
+            const { page } = await openHome(intro, []);
+            const open = () => act(() => useTagTypeStore.getState().openSettings('tt-1'));
+
+            await vi.waitFor(() => expect(useTagTypeStore.getState().tagTypes).toHaveLength(1));
+            open();
+            // Its number of places beside its name.
+            expect(screen.getByText('×2')).toBeInTheDocument();
+            page.report({ type: 'gx-frame-part', index: 1 });
+            page.report({ type: 'gx-frame-part-hover', index: 0 });
+            expect(useTagTypeStore.getState()).toMatchObject({ openPartId: 'p2', hoveredPartId: 'p1' });
+            expect(focusSent(page.sent()).at(-1)).toEqual({ holeIds: [1], pins: [
+                { index: 0, elementId: 2, number: 1, isFixed: true, isOpen: false, isHovered: true },
+                { index: 1, elementId: 3, number: 2, isFixed: false, isOpen: true, isHovered: false },
+            ] });
+
+            fireEvent.keyDown(document, { key: 'Escape' });
+            expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: null, openPartId: null, hoveredPartId: null });
+            // Not a draft: kept.
+            expect(useTagTypeStore.getState().tagTypes).toHaveLength(1);
+
+            open();
+            page.report({ type: 'gx-frame-key', key: 'Escape' });
+            expect(useTagTypeStore.getState().openTagTypeId).toBeNull();
+
+            open();
+            page.report({ type: 'gx-frame-focus-close' });
+            expect(useTagTypeStore.getState().openTagTypeId).toBeNull();
+
+            open();
+            fireEvent.click(document.querySelector('[data-view="template"]')!);
+            expect(useTagTypeStore.getState().openTagTypeId).toBeNull();
         });
 
         it('takes the keys while a toast is shown', async () => {
@@ -657,7 +749,12 @@ describe('TemplateCanvas', () => {
             const { select } = await openHome([heading, text], [1]);
 
             fireEvent.keyDown(document, { key: 'g' });
-            expect(await screen.findByText('“Tag type 1” created')).toBeInTheDocument();
+            await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+            expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
+            // Confirmed, its settings closed: the page takes the keys again.
+            act(() => {
+                useTagTypeStore.getState().finishSettings();
+            });
 
             select([1]);
             fireEvent.keyDown(document, { key: 'Delete' });
@@ -679,7 +776,8 @@ describe('TemplateCanvas', () => {
             tab.tabIndex = 0;
             tab.focus();
             fireEvent.keyDown(tab, { key: 'g' });
-            expect(await screen.findByText('“Tag type 1” created')).toBeInTheDocument();
+            await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+            expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
             fireEvent.keyDown(tab, { key: 'ArrowRight' });
             expect(screen.getByRole('tab', { name: 'home' })).toHaveAttribute('aria-selected', 'true');
             panel.remove();
@@ -711,12 +809,67 @@ describe('TemplateCanvas', () => {
 
             fireEvent.keyDown(document, { key: 'g' });
             await user.click(screen.getByRole('button', { name: 'Save as repetition' }));
-            expect(await screen.findByText('“Tag type 1 list” created')).toBeInTheDocument();
+            await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-2'));
+            expect(screen.queryByText('“Tag type 1 list” created')).not.toBeInTheDocument();
             expect(groupsSent(page.sent()).at(-1)).toEqual([
                 { areaId: 2, memberIds: [3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false },
                 { areaId: 4, memberIds: [5], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false },
                 { areaId: 1, memberIds: [], label: 'Tag type 1 list', kind: 'content', isGhost: false, isHovered: false },
             ]);
+        });
+
+        it('opens a new tag type\'s settings as a draft, which another template discards with a toast', async () => {
+            stubCms();
+            await renderCanvas();
+
+            const { user } = await openHome([heading, text], [1]);
+
+            fireEvent.keyDown(document, { key: 'g' });
+            await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1'));
+            expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
+            expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', draft: { id: 'tt-1', before: [] } });
+
+            await user.click(screen.getByRole('tab', { name: 'kontakt' }));
+            expect(await screen.findByText('“Tag type 1” discarded – not confirmed')).toBeInTheDocument();
+            expect(useTagTypeStore.getState()).toMatchObject({ tagTypes: [], openTagTypeId: null, draft: null });
+        });
+
+        it('discards a draft when editing is stopped', async () => {
+            stubCms();
+            await renderCanvas();
+
+            const { user } = await openHome([heading, text], [1]);
+
+            fireEvent.keyDown(document, { key: 'g' });
+            expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-1');
+            await user.click(screen.getByRole('button', { name: 'Edit' }));
+            expect(await screen.findByText('“Tag type 1” discarded – not confirmed')).toBeInTheDocument();
+            expect(useTagTypeStore.getState()).toMatchObject({ tagTypes: [], openTagTypeId: null, draft: null });
+        });
+
+        it('opens a tag type\'s settings with a click on its label in the page, an integration\'s too, without pins', async () => {
+            const tagTypes = [
+                { id: 'tt-1', name: 'Events', kind: 'integration', reusable: false, confirmed: true, source: 'ai', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }], parts: [{ id: 'p1', name: 'title', element: ':scope', field_types: ['string', 'text'], editors: 'editable' }] },
+                { id: 'tt-2', name: 'Intro', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-2', page_type: 'home', selector: 'body > p' }], parts: [{ id: 'p1', name: 'text', element: ':scope', field_types: ['text', 'html'], editors: 'editable' }] },
+            ];
+
+            stubCms(undefined, { revision_id: 'r0002-7f3a', page_types: [], tag_types: tagTypes });
+            await renderCanvas();
+
+            const { page } = await openHome([heading, text], [1]);
+
+            await vi.waitFor(() => expect(useTagTypeStore.getState().tagTypes).toHaveLength(2));
+            page.report({ type: 'gx-frame-tag-type', id: 1 });
+            await vi.waitFor(() => expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', openRegionId: 'rg-1' }));
+            // External data has no pins (mockup `hSpots`: only content).
+            await vi.waitFor(() => expect(focusSent(page.sent()).at(-1)).toEqual({ holeIds: [1], pins: [] }));
+            act(() => {
+                useTagTypeStore.getState().closeSettings();
+            });
+
+            page.report({ type: 'gx-frame-tag-type', id: 2 });
+            await vi.waitFor(() => expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-2', draft: null, openRegionId: 'rg-2' }));
+            expect(page.commands().at(-1)).toBe('clear');
         });
 
         it('refuses to change an integration tag type, saying why, and links a look-alike area with a click on its label', async () => {
@@ -727,7 +880,7 @@ describe('TemplateCanvas', () => {
             ];
             const tagTypes = [
                 { id: 'tt-1', name: 'Events', kind: 'integration', reusable: false, confirmed: true, source: 'ai', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }], parts: [{ id: 'p1', name: 'title', element: ':scope', field_types: ['heading'], editors: 'editable' }] },
-                { id: 'tt-2', name: 'Card', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-2', page_type: 'home', selector: 'body > article:nth-of-type(1)' }], parts: [{ id: 'p1', name: 'heading', element: 'h3', field_types: ['heading'], editors: 'editable' }, { id: 'p2', name: 'text', element: 'p', field_types: ['text'], editors: 'editable' }] },
+                { id: 'tt-2', name: 'Card', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-2', page_type: 'home', selector: 'body > article:nth-of-type(1)' }], parts: [{ id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'editable' }, { id: 'p2', name: 'text', element: 'p', field_types: ['text', 'html'], editors: 'editable' }] },
             ];
 
             stubCms(undefined, { revision_id: 'r0002-7f3a', page_types: [], tag_types: tagTypes });

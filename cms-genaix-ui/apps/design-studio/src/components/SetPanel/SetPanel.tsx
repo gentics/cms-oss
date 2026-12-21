@@ -6,7 +6,9 @@ import { Splitter } from '@shared/components/Splitter/Splitter';
 import { Button } from '@shared/components/ui/button';
 
 import { LayerTree } from '@/components/LayerTree/LayerTree';
+import { TagTypeSettings } from '@/components/TagTypeSettings/TagTypeSettings';
 import { useIsPhone } from '@/hooks/useIsPhone';
+import { useTagTypeSettings } from '@/hooks/useTagTypeSettings';
 import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
 import { useEditingStore } from '@/store/useEditingStore';
 
@@ -42,7 +44,8 @@ function clamp(value: number, min: number, max: number) {
  * at its far left hides it (`onHide`).
  *
  * While a template is open in editing mode, it shows its layers (`LayerTree`, `useEditingStore`), else that there are no
- * tag types yet.
+ * tag types yet. While a tag type's settings are open (`useTagTypeSettings`; e.g. right after creating it), they take
+ * the layers' place (`TagTypeSettings`, mockup: drill-down in the "Tagtypen" tab, back with "← Alle Tagtypen").
  */
 export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) {
     const { t } = useTranslation();
@@ -51,6 +54,8 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
     const { data: templates = [] } = useSetTemplates(setId, revisionId, variant);
     const templateKey = useEditingStore((state) => state.templateKey);
     const layersKey = useEditingStore((state) => (state.isEditing ? state.templateKey : null));
+    const settings = useTagTypeSettings();
+    const { tagType } = settings;
     const [isOpen, setIsOpen] = useState(true);
     // On a phone it does not collapse, also when it was collapsed in a wider window.
     const isShownOpen = isOpen || isPhone;
@@ -156,9 +161,11 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
 
                         {isShownOpen && (
                             <div className={styles.body}>
-                                {layersKey !== null
-                                    ? <LayerTree key={layersKey} />
-                                    : <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>}
+                                {layersKey !== null && tagType
+                                    ? <TagTypeSettings key={tagType.id} settings={{ ...settings, tagType }} />
+                                    : layersKey !== null
+                                        ? <LayerTree key={layersKey} />
+                                        : <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>}
                             </div>
                         )}
                     </>

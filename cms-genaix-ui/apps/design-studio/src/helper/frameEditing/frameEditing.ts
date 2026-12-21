@@ -24,7 +24,14 @@ export interface FrameEditingColors {
     fgPrimary: string;
     bgSurface: string;
     fgSecondaryRgb: string;
+    fgSecondary: string;
+    fgMuted: string;
+    /** The stage around the page, the ring around a part's pin (mockup `.pc-pin`). */
+    bgPreviewStage: string;
     font: string;
+    /** The state change's duration and easing (`--duration-state`, `--easing`), for the pins. */
+    durationState: string;
+    easing: string;
     /** The tag types' frames by kind (mockup `--c-tag`, `--c-static`, `--c-int`). */
     tagContent: string;
     tagStatic: string;
@@ -99,6 +106,29 @@ export interface FrameGroup {
     isHovered: boolean;
 }
 
+/** A part's pin in the focus (`FrameFocus`): its element, its number in the settings, and how it is shown. */
+export interface FramePin {
+    /** The part's position in the tag type's parts, which a click on it reports (`gx-frame-part`). */
+    index: number;
+    elementId: number;
+    number: number;
+    isFixed: boolean;
+    /** Opened in the settings (mockup `hOpenPart`, `.pc.hot`). */
+    isOpen: boolean;
+    /** Hovered in the settings or in the page (mockup `.pc.hov`). */
+    isHovered: boolean;
+}
+
+/**
+ * The tag type whose settings are open, for the frame to show instead of the outlines (`gx-frame-focus`; mockup
+ * construct view `hInCv`, `hDim`, `hSpots`): the page under a dark layer with a hole around each element of its open
+ * place (`holeIds`), and a numbered pin for each of its parts there (`pins`).
+ */
+export interface FrameFocus {
+    holeIds: number[];
+    pins: FramePin[];
+}
+
 /** What the Studio asks the frame to do with its selection (`gx-frame-command`). */
 export type FrameCommandName = 'parent' | 'all' | 'clear';
 
@@ -138,8 +168,18 @@ export type FrameKey = 'Escape' | 'ArrowLeft' | 'ArrowRight' | 'g' | 'G' | 'l' |
  * - `A` selects all, `Esc` clears the selection; without a selection, `Esc` and ← → go to the Studio (`gx-frame-key`).
  *
  * The tag types are the Studio's: it sends their areas (`gx-frame-groups`, `FrameGroup`), which the frame draws, and
- * selects their elements with `select`. A look-alike's label takes clicks, which go to the Studio with its area's id
- * (`gx-frame-look-alike`). G, Shift+G, Del (Backspace) and L go to the Studio.
+ * selects their elements with `select`. The labels take clicks, which go to the Studio with their area's id: a tag
+ * type's (`gx-frame-tag-type`, mockup `.gtag`: opens its settings), a look-alike's (`gx-frame-look-alike`). G,
+ * Shift+G, Del (Backspace) and L go to the Studio.
+ *
+ * While the Studio shows a tag type's settings, it sends the focus (`gx-frame-focus`, `FrameFocus`; `null` ends it):
+ * instead of the outlines the frame draws the page under a dark layer (mockup `hDim`) with a hole around each element
+ * of the tag type's open place, and a box and a numbered pin for each of its parts there (mockup `hSpots`: the pin left
+ * of its element at half its height with a leader line, small elements first, a pin moving up or down and then
+ * further left to keep clear of the others; kept inside the viewport). Nothing is hovered, selected or dragged. A click
+ * on a pin or its box reports the part (`gx-frame-part`), hovering one too (`gx-frame-part-hover`, `null` when it is
+ * left); a click on an element of the place does nothing, one anywhere else ends the focus (`gx-frame-focus-close`).
+ * Only Esc goes to the Studio.
  *
  * For the layers tree it lists the selectable elements (`gx-frame-tree`, `FrameElement`), each with an id and a CSS path, reports
  * the hovered element's id (`gx-frame-hover`) and the selected ones' (`FrameSelection.ids`), and takes the commands
@@ -160,6 +200,14 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
     const HOVER = 'gx-frame-hover';
     const GROUPS = 'gx-frame-groups';
     const LOOK_ALIKE = 'gx-frame-look-alike';
+    const TAG_TYPE = 'gx-frame-tag-type';
+    const FOCUS = 'gx-frame-focus';
+    const PART = 'gx-frame-part';
+    const PART_HOVER = 'gx-frame-part-hover';
+    const FOCUS_CLOSE = 'gx-frame-focus-close';
+    // The pins' size and the hole's padding around an element, in px (mockup `.pc-pin`, `hDim`).
+    const PIN = 20;
+    const HOLE_PADDING = 4;
     const SKIPPED = new Set(['head', 'title', 'base', 'script', 'style', 'link', 'meta', 'template', 'noscript', 'br', 'wbr']);
     // Selected as a whole: nothing inside them is selected on its own (mockup `H_LEAF`).
     const WHOLE = new Set([
@@ -189,6 +237,9 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
     let alike: { element: Element; same: Element[] } | null = null;
     // The tag types' areas the Studio sent (`gx-frame-groups`).
     let groups: FrameGroup[] = [];
+    // The tag type whose settings are open (`gx-frame-focus`), and the part hovered in it as last reported.
+    let focus: FrameFocus | null = null;
+    let lastPartHover: number | null = null;
     // Ids for the elements, given once each; the elements by id, for the Studio's commands.
     const ids = new Map<Element, number>();
     const elementsById = new Map<number, Element>();
@@ -462,7 +513,7 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 .grp{border:1.5px solid var(--tag)}
 .grp.static{border-style:dashed}
 .grp.ghost{border-style:dashed;opacity:.7}
-.grp.ghost .label{pointer-events:auto;cursor:pointer}
+.grp .label{pointer-events:auto;cursor:pointer}
 .grp.hov{box-shadow:0 0 0 4px color-mix(in srgb,var(--tag) 22%,transparent)}
 .mem{border:1px solid var(--tag)}
 .grp .label{background:var(--tag);color:${colors.bgSurface}}
@@ -472,6 +523,20 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 .marquee{z-index:3;border:1px solid ${colors.interactive};background:rgba(${colors.interactiveRgb},.1)}
 .label{position:absolute;left:-2px;bottom:100%;margin-bottom:2px;padding:3px 5px;border-radius:3px;background:${colors.interactiveFill};color:${colors.onFill};font:500 10px/1 ${colors.font};white-space:nowrap}
 .hover .label{background:${colors.fgPrimary};color:${colors.bgSurface}}
+.dim{position:absolute;left:0;top:0;pointer-events:none}
+.dim>rect{fill:rgba(0,0,0,.5)}
+.pc-box{z-index:1;pointer-events:auto;cursor:pointer;border:1px solid rgba(${colors.interactiveRgb},.45);border-radius:3px;transition:background ${colors.durationState} ${colors.easing},box-shadow ${colors.durationState} ${colors.easing}}
+.pc.fixed .pc-box{border:1px dashed rgba(${colors.fgSecondaryRgb},.6)}
+.pc.hot .pc-box,.pc.hov .pc-box{background:rgba(${colors.interactiveRgb},.12);border:1.5px solid ${colors.interactive};box-shadow:0 0 0 3px rgba(${colors.interactiveRgb},.16)}
+.pc-ln{position:absolute;z-index:2;left:0;top:0;overflow:visible;pointer-events:none}
+.pc-ln line{stroke:rgba(${colors.interactiveRgb},.55);stroke-width:1.25}
+.pc-ln circle{fill:${colors.interactive}}
+.pc.fixed .pc-ln line{stroke:rgba(${colors.fgSecondaryRgb},.5);stroke-dasharray:3 3}
+.pc.fixed .pc-ln circle{fill:${colors.fgMuted}}
+.pc.hot .pc-ln line,.pc.hov .pc-ln line{stroke:${colors.interactive};stroke-width:2}
+.pc-pin{position:absolute;z-index:3;box-sizing:border-box;width:${PIN}px;height:${PIN}px;border-radius:50%;display:grid;place-items:center;font:500 11px/1 ${colors.font};background:${colors.interactiveFill};color:${colors.onFill};pointer-events:auto;cursor:pointer;box-shadow:0 0 0 3px ${colors.bgPreviewStage};transition:transform ${colors.durationState} ${colors.easing}}
+.pc.fixed .pc-pin{background:${colors.bgSurface};color:${colors.fgSecondary};border:1.5px dashed ${colors.fgMuted}}
+.pc.hot .pc-pin,.pc.hov .pc-pin{transform:scale(1.15)}
 .label.inside{top:2px;bottom:auto;left:2px;margin:0}
 .grp>.label{top:-1.5px;right:-1.5px;bottom:auto;left:auto;margin:0;padding:4px 6px;border-radius:0 2px 0 3px;max-width:180px;overflow:hidden;text-overflow:ellipsis}`;
     }
@@ -624,6 +689,16 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         }
 
         const target = ensureLayer();
+
+        if (focus) {
+            target.innerHTML = focusHtml(focus);
+            postSelection();
+            updateTree(selectableElements());
+            postHover();
+
+            return;
+        }
+
         const showLabels = selected.size <= 3;
         const list = selectableElements();
         let html = list.map((element) => outline('all', element.getBoundingClientRect(), '')).join('');
@@ -645,7 +720,7 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
             const bounds = area.getBoundingClientRect();
 
-            html += outline(`grp ${group.kind}${group.isGhost ? ' ghost' : ''}${group.isHovered ? ' hov' : ''}`, { left: bounds.left - 3, top: bounds.top - 3, width: bounds.width + 6, height: bounds.height + 6 }, group.label, group.isGhost ? group.areaId : undefined);
+            html += outline(`grp ${group.kind}${group.isGhost ? ' ghost' : ''}${group.isHovered ? ' hov' : ''}`, { left: bounds.left - 3, top: bounds.top - 3, width: bounds.width + 6, height: bounds.height + 6 }, group.label, group.areaId);
         }
 
         for (const element of selected) {
@@ -679,6 +754,82 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         postSelection();
         updateTree(list);
         postHover();
+    }
+
+    // The focus (mockup `hDim` and the construct view of `hSpots`), in the viewport's coordinates.
+    function focusHtml(shown: FrameFocus) {
+        const rectOf = (id: number) => {
+            const element = elementsById.get(id);
+
+            return element && element.isConnected && isVisible(element) ? element.getBoundingClientRect() : null;
+        };
+        const holes = shown.holeIds.flatMap((id) => {
+            const rect = rectOf(id);
+
+            return rect ? [`<rect x="${rect.left - HOLE_PADDING}" y="${rect.top - HOLE_PADDING}" width="${rect.width + 2 * HOLE_PADDING}" height="${rect.height + 2 * HOLE_PADDING}" rx="6"/>`] : [];
+        }).join('');
+        const dim = `<svg class="dim" width="${win.innerWidth}" height="${win.innerHeight}" aria-hidden="true"><defs><mask id="gx-dim"><rect width="100%" height="100%" fill="#fff"/><g fill="#000">${holes}</g></mask></defs><rect width="100%" height="100%" mask="url(#gx-dim)"/></svg>`;
+        const placed: { x: number; y: number; l: number }[] = [];
+        const items = shown.pins.flatMap((pin) => {
+            const rect = rectOf(pin.elementId);
+
+            return rect ? [{ pin, t: rect.top, l: rect.left, w: rect.width, h: rect.height }] : [];
+        }).sort((a, b) => a.w * a.h - b.w * b.h);
+
+        const pins = items.map((item) => {
+            // Taken: it touches a pin or a leader line placed already, or its own line would cross one.
+            const isTaken = (px: number, py: number) => placed.some((other) => (Math.abs(other.x - px) < 22 && Math.abs(other.y - py) < 22)
+                || (Math.abs(other.y - py) < 11 && px + 10 > other.x + 10 && px - 10 < other.l)
+                || (Math.abs(other.y - py) < 11 && other.x + 10 > px + 10 && other.x - 10 < item.l));
+            // Up or down first (beside the element), then further left; never out of the viewport.
+            const middle = item.t + item.h / 2;
+            const candidates: [number, number][] = [];
+
+            for (let dx = 0; dx <= 96; dx += 24) {
+                for (const dy of [0, -24, 24, -48, 48]) {
+                    const py = middle + dy;
+
+                    if (dy === 0 || (py > item.t + 6 && py < item.t + item.h - 6)) {
+                        candidates.push([Math.max(PIN / 2 + 2, item.l - 22 - dx), py]);
+                    }
+                }
+            }
+
+            const [x, y] = candidates.find(([px, py]) => !isTaken(px, py)) ?? candidates[candidates.length - 1]!;
+            const { pin } = item;
+            const kind = `pc${pin.isFixed ? ' fixed' : ''}${pin.isOpen ? ' hot' : ''}${pin.isHovered ? ' hov' : ''}`;
+
+            placed.push({ x, y, l: item.l });
+
+            return `<div class="${kind}"><div class="pc-box" data-part="${pin.index}" style="left:${item.l}px;top:${item.t}px;width:${item.w}px;height:${item.h}px"></div>`
+                + `<svg class="pc-ln" width="1" height="1" aria-hidden="true"><line x1="${x + PIN / 2}" y1="${y}" x2="${item.l}" y2="${y}"/><circle cx="${item.l}" cy="${y}" r="2.5"/></svg>`
+                + `<span class="pc-pin" data-part="${pin.index}" style="left:${x - PIN / 2}px;top:${y - PIN / 2}px">${pin.number}</span></div>`;
+        }).join('');
+
+        return dim + pins;
+    }
+
+    // The part whose pin or box is at the point (a pin above a box), from the overlay's host the event comes from.
+    function partAt(event: MouseEvent) {
+        if (event.target !== host || !layer) {
+            return null;
+        }
+
+        const under = Array.from(layer.querySelectorAll('[data-part]')).filter((item) => {
+            const box = item.getBoundingClientRect();
+
+            return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+        });
+        const hit = under.find((item) => item.classList.contains('pc-pin')) ?? under.at(-1);
+
+        return hit ? Number(hit.getAttribute('data-part')) : null;
+    }
+
+    function postPartHover(index: number | null) {
+        if (index !== lastPartHover) {
+            lastPartHover = index;
+            win.parent.postMessage({ type: PART_HOVER, index }, '*');
+        }
     }
 
     // For scrolling and resizing: once per frame.
@@ -722,6 +873,12 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
     function handleMove(event: MouseEvent) {
         if (!isEditing()) {
+            return;
+        }
+
+        if (focus) {
+            postPartHover(partAt(event));
+
             return;
         }
 
@@ -779,7 +936,7 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         // No text selection and no focus change in the page.
         event.preventDefault();
 
-        if (event.button === 0) {
+        if (event.button === 0 && !focus) {
             drag = { x: event.clientX, y: event.clientY, moved: false, rect: null };
         }
     }, true);
@@ -807,16 +964,30 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             return;
         }
 
-        // A look-alike's label, the only part of the outlines that takes clicks: the click comes from their host.
+        if (focus) {
+            const part = partAt(event);
+            const target = event.target as Node | null;
+
+            if (part !== null) {
+                win.parent.postMessage({ type: PART, index: part }, '*');
+            } else if (!focus.holeIds.some((id) => target && elementsById.get(id)?.contains(target))) {
+                win.parent.postMessage({ type: FOCUS_CLOSE }, '*');
+            }
+
+            return;
+        }
+
+        // A tag type's or a look-alike's label, the only parts of the outlines that take clicks: the click comes from
+        // their host. Of labels on top of each other, the one drawn last, which is on top.
         if (event.target === host && layer) {
-            const label = Array.from(layer.querySelectorAll('[data-area]')).find((item) => {
+            const label = Array.from(layer.querySelectorAll('[data-area]')).findLast((item) => {
                 const box = item.getBoundingClientRect();
 
                 return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
             });
 
             if (label) {
-                win.parent.postMessage({ type: LOOK_ALIKE, id: Number(label.getAttribute('data-area')) }, '*');
+                win.parent.postMessage({ type: label.parentElement?.classList.contains('ghost') ? LOOK_ALIKE : TAG_TYPE, id: Number(label.getAttribute('data-area')) }, '*');
             }
 
             return;
@@ -848,6 +1019,16 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
         if (!isEditing() || event.metaKey || event.ctrlKey || event.altKey
             || (target && target.nodeType === 1 && target.closest('input, textarea, select, [contenteditable="true"]'))) {
+            return;
+        }
+
+        if (focus) {
+            if (event.key === 'Escape') {
+                win.parent.postMessage({ type: KEY, key: event.key }, '*');
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+
             return;
         }
 
@@ -892,6 +1073,17 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             draw();
         } else if (data.type === GROUPS && 'groups' in data && Array.isArray(data.groups)) {
             groups = data.groups as FrameGroup[];
+            draw();
+        } else if (data.type === FOCUS && 'focus' in data) {
+            focus = (data.focus as FrameFocus | null) ?? null;
+            selected = new Set();
+            hovered = null;
+            drag = null;
+
+            if (!focus) {
+                postPartHover(null);
+            }
+
             draw();
         }
     });

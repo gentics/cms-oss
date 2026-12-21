@@ -1,4 +1,4 @@
-import { ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SmartphoneIcon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/he
 import { expandEverywhere, tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
+import { useCloseTagTypeSettings } from '@/hooks/useTagTypeSettings';
 import { useDecomposition, useSetTemplates } from '@/hooks/useTemplateSetQueries';
 import { linkedTemplate, templateFile } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
@@ -67,9 +68,18 @@ interface TemplateCanvasProps {
  * Tag types (mockup "Decompose by hand", `useTagTypeActions`): the revision's tag types are loaded from its
  * `decomposition.json` (`useDecomposition`, `useTagTypeStore`, reset when the canvas goes), once the templates are
  * known, a tag type on every page with a place per template (`expandEverywhere`), and drawn on the page
- * (`groups`), with the areas built like one as look-alikes to link with a click. The selection bar offers what can be
+ * (`groups`), with the areas built like one as look-alikes to link with a click; a click on a tag type's label opens its
+ * settings. The selection bar offers what can be
  * done with the selection (`TagTypeTools`), and offers a choice in its place when there is one (`TagTypeChoice`). Keys,
  * also from the page: G groups, Shift+G dissolves, L links, Del or Backspace takes out; Esc cancels a choice first.
+ * Another template or leaving editing mode closes the tag type settings the panel shows (`useCloseTagTypeSettings`).
+ *
+ * While the panel shows a tag type's settings and it has a place on the open template, the page shows that place
+ * (mockup construct view `hInCv`, `actions.focus`): the rest of the page under a dark layer, a pin for each part, a
+ * click on one opens it in the settings. The floating navigation becomes "← <template>" (back to the template: closes
+ * the settings, a draft is discarded) and the tag type with its colour and, with more than one, its number of places;
+ * no arrows, no selection bar, no drag frame. Esc, also from the page, and a click beside the place close it too; no
+ * other key does anything.
  */
 export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: TemplateCanvasProps) {
     const { t, i18n } = useTranslation();
@@ -89,16 +99,24 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     const setHovered = useEditingStore((state) => state.setHovered);
     const setCommand = useEditingStore((state) => state.send);
     const reset = useEditingStore((state) => state.reset);
-    const hasSelection = isEditing && (selection?.count ?? 0) > 0;
+    const actions = useTagTypeActions();
+    // The tag type whose place the page shows (`actions.focus`).
+    const focused = actions.focused;
+    const hasSelection = isEditing && !focused && (selection?.count ?? 0) > 0;
     const { data: decomposition } = useDecomposition(setId, revisionId, variant !== null);
     const loadTagTypes = useTagTypeStore((state) => state.load);
     const resetTagTypes = useTagTypeStore((state) => state.reset);
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
-    const actions = useTagTypeActions();
+    const closeTagTypeSettings = useCloseTagTypeSettings();
+    // Another template closes the open tag type's settings (a draft is discarded).
     const setOpenKey = useCallback((key: string | null, hash = '') => {
+        if (key !== useEditingStore.getState().templateKey) {
+            closeTagTypeSettings();
+        }
+
         setKey(key);
         setAnchor(hash ? { hash } : null);
-    }, []);
+    }, [closeTagTypeSettings]);
     const isPhone = useIsPhone();
     const [isMobile, setIsMobile] = useState(isPhone);
     // On a phone: the zoom that fits a desktop page into the stage, measured whenever the stage changes size.
@@ -146,6 +164,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     }
 
     function toggleEditing() {
+        closeTagTypeSettings();
         setEditing(!isEditing);
     }
 
@@ -172,6 +191,14 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
 
     // A key the page passed on, as its frame has the focus.
     function handleFrameKey(key: FrameKey) {
+        if (focused) {
+            if (key === 'Escape') {
+                closeTagTypeSettings();
+            }
+
+            return;
+        }
+
         if (handleTagTypeKey(key)) {
             return;
         }
@@ -223,7 +250,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
         const target = event.target instanceof Element ? event.target : null;
 
-        if (!open || !isEditing || event.button !== 0 || event.pointerType !== 'mouse'
+        if (!open || !isEditing || focused || event.button !== 0 || event.pointerType !== 'mouse'
             || target?.closest('button, a, input, [role="toolbar"], [role="tablist"]')) {
             return;
         }
@@ -311,6 +338,14 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 return;
             }
 
+            if (focused) {
+                if (event.key === 'Escape') {
+                    closeTagTypeSettings();
+                }
+
+                return;
+            }
+
             if (isEditing && handleTagTypeKey(event.key)) {
                 event.preventDefault();
             } else if (target?.closest('aside, [role="separator"]')) {
@@ -337,7 +372,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         return () => document.removeEventListener('keydown', handleKeyDown);
         // `handleTagTypeKey` and `actions` change with the selection and the tag types, as `hasSelection` does.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
-    }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand, actions]);
+    }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand, actions, focused, closeTagTypeSettings]);
 
     return (
         <div className={styles.canvas}>
@@ -356,7 +391,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 </Tabs>
             </div>
 
-            {/* A click beside the page clears the selection (mockup: a click in the preview on no element). */}
+            {/* A click beside the page clears the selection (mockup: a click in the preview on no element), or closes the tag type's place. */}
             <div
                 ref={stageRef}
                 className={styles.stage}
@@ -365,6 +400,8 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 onClick={(event) => {
                     if (isDragClickRef.current) {
                         isDragClickRef.current = false;
+                    } else if (event.target === event.currentTarget && focused) {
+                        closeTagTypeSettings();
                     } else if (event.target === event.currentTarget && hasSelection) {
                         send('clear');
                     }
@@ -413,31 +450,51 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                     </div>
                 )}
 
-                {open && (
+                {open && focused && (
                     <>
                         <span className={styles.back}>
-                            <Button variant="secondary" size="sm" aria-label={t('studio.canvas.allTemplates')} title={t('studio.canvas.allTemplatesTitle')} onClick={() => setOpenKey(null)}>
-                                <LayoutGridIcon size={14} />
-                                <span className={styles.backLabel}>{t('studio.canvas.allTemplates')}</span>
+                            <Button variant="secondary" size="sm" aria-label={t('studio.canvas.backToTemplate', { name: open.key })} title={t('studio.canvas.backToTemplateTitle')} onClick={closeTagTypeSettings}>
+                                <ArrowLeftIcon size={14} />
+                                <span className={styles.backLabel}>{open.key}</span>
                             </Button>
                         </span>
                         <div className={styles.current}>
-                            <FileTextIcon size={16} className={styles.currentIcon} aria-hidden="true" />
-                            {open.key}
-                            <span className={styles.position}>{index + 1}/{templates.length}</span>
+                            <span className={styles.swatch} data-kind={focused.tagType.kind === 'layout_only' ? 'static' : 'content'} aria-hidden="true" />
+                            {focused.tagType.name}
+                            {focused.tagType.spots.length > 1 && <span className={styles.position}>×{focused.tagType.spots.length}</span>}
                         </div>
-                        {templates.length > 1 && (
+                    </>
+                )}
+
+                {open && (
+                    <>
+                        {!focused && (
                             <>
-                                <span className={`${styles.arrow} ${styles.previous}`}>
-                                    <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.previous')} title={t('studio.canvas.previous')} onClick={() => step(-1)}>
-                                        <ChevronLeftIcon size={16} />
+                                <span className={styles.back}>
+                                    <Button variant="secondary" size="sm" aria-label={t('studio.canvas.allTemplates')} title={t('studio.canvas.allTemplatesTitle')} onClick={() => setOpenKey(null)}>
+                                        <LayoutGridIcon size={14} />
+                                        <span className={styles.backLabel}>{t('studio.canvas.allTemplates')}</span>
                                     </Button>
                                 </span>
-                                <span className={`${styles.arrow} ${styles.next}`}>
-                                    <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.next')} title={t('studio.canvas.next')} onClick={() => step(1)}>
-                                        <ChevronRightIcon size={16} />
-                                    </Button>
-                                </span>
+                                <div className={styles.current}>
+                                    <FileTextIcon size={16} className={styles.currentIcon} aria-hidden="true" />
+                                    {open.key}
+                                    <span className={styles.position}>{index + 1}/{templates.length}</span>
+                                </div>
+                                {templates.length > 1 && (
+                                    <>
+                                        <span className={`${styles.arrow} ${styles.previous}`}>
+                                            <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.previous')} title={t('studio.canvas.previous')} onClick={() => step(-1)}>
+                                                <ChevronLeftIcon size={16} />
+                                            </Button>
+                                        </span>
+                                        <span className={`${styles.arrow} ${styles.next}`}>
+                                            <Button variant="secondary" size={isPhone ? 'icon-lg' : 'icon'} aria-label={t('studio.canvas.next')} title={t('studio.canvas.next')} onClick={() => step(1)}>
+                                                <ChevronRightIcon size={16} />
+                                            </Button>
+                                        </span>
+                                    </>
+                                )}
                             </>
                         )}
                         <TemplateFrame
@@ -455,7 +512,12 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                             onHover={setHovered}
                             command={command}
                             groups={actions.groups}
-                            onLookAlike={actions.linkLookAlike}
+                            onLookAlikeClick={actions.linkLookAlike}
+                            onTagTypeClick={actions.openSettingsAt}
+                            focus={actions.focus}
+                            onPartClick={actions.openPart}
+                            onPartHover={actions.hoverPart}
+                            onFocusClose={closeTagTypeSettings}
                         >
                             {hasSelection && selection?.rect && actions.choice && (
                                 <TagTypeChoice actions={actions} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom, true)} />

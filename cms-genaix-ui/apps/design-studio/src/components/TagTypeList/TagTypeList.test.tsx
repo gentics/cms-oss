@@ -142,13 +142,14 @@ describe('TagTypeList', () => {
         expect(places('Intro')).toEqual(['Welcome', 'Opening hours']);
     });
 
-    it('selects a place\'s elements in the page with a click on it', async () => {
+    it('opens the tag type\'s settings at a place with a click on it, clearing the selection', async () => {
         const user = userEvent.setup();
 
         renderList([intro]);
 
         await user.click(within(screen.getByRole('list', { name: 'Intro' })).getByRole('button', { name: 'Opening hours' }));
-        expect(useEditingStore.getState().command).toEqual({ name: 'select', ids: [4, 5, 6] });
+        expect(useTagTypeStore.getState()).toMatchObject({ openTagTypeId: 'tt-1', openRegionId: 'rg-2' });
+        expect(useEditingStore.getState().command).toEqual({ name: 'clear' });
     });
 
     it('lets a tag type\'s places on the template glow in the page while its row is hovered or focused, a single place while its own is', async () => {

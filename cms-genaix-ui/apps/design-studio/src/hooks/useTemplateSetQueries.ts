@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 
+import { useToast } from '@shared/components/ui/use-toast';
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
@@ -25,6 +27,8 @@ export const templateSetKeys = {
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
     /** The `decomposition.json` of a revision of a set. */
     decomposition: (id: string, revisionId: string) => ['template-sets', 'set', id, 'decomposition', revisionId] as const,
+    /** The mutation that deletes a set (`useDeleteTemplateSet`), for the deletes under way (`useDeletingTemplateSetIds`). */
+    deleteSet: () => ['template-sets', 'delete'] as const,
 };
 
 /** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
@@ -83,20 +87,38 @@ export function useTemplateDocument(id: string, path: string) {
 
 /**
  * Deletes a template set (`deleteTemplateSet`, the set's id as the variable). Once deleted, the set leaves the cached
- * list at once and the list is read again; a notification if deleting fails.
+ * list at once and the list is read again, and a toast says "Set “X” deleted"; a notification if deleting fails. Both
+ * come from the mutation itself, so each delete gets its own, also when several run at once or the page that started
+ * it is gone (callbacks passed to `mutate` are only called for the last call of a mounted component).
  */
 export function useDeleteTemplateSet() {
     const queryClient = useQueryClient();
+    const toast = useToast();
+    const { t } = useTranslation();
 
     return useMutation({
+        mutationKey: templateSetKeys.deleteSet(),
         mutationFn: (id: string) => deleteTemplateSet(id),
         onSuccess: (_result, id) => {
+            // Its name, read before it leaves the list.
+            const name = queryClient.getQueryData<TemplateSet[]>(templateSetKeys.list())?.find((set) => set.id === id)?.name ?? '';
+
+            toast.add({ title: t('studio.templateSets.deleted', { name }), type: 'success' });
             queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => sets?.filter((set) => set.id !== id));
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
         },
         onError: (error) => {
             useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.deleteFailed', detailKey: errorMessageKey(error) });
         },
+    });
+}
+
+/** The ids of the sets being deleted (`useDeleteTemplateSet`, still pending), e.g. for the overview's loading cards. */
+export function useDeletingTemplateSetIds() {
+    return useMutationState({
+        filters: { mutationKey: templateSetKeys.deleteSet(), status: 'pending' },
+        // The only mutation with this key is `useDeleteTemplateSet`'s, whose variable is the set's id.
+        select: (mutation) => mutation.state.variables as string,
     });
 }
 

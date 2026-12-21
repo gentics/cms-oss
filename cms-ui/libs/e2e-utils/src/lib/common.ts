@@ -217,6 +217,24 @@ export const INTERNAL_TASKS = [
     TASK_PUBLISH,
 ];
 
+export const SEARCH_INDEX_FILE = 'genticscms_file';
+export const SEARCH_INDEX_FOLDER = 'genticscms_folder';
+export const SEARCH_INDEX_IMAGE = 'genticscms_image';
+export const SEARCH_INDEX_PAGE = 'genticscms_page';
+export const SEARCH_INDICES = [
+    SEARCH_INDEX_FILE,
+    SEARCH_INDEX_FOLDER,
+    SEARCH_INDEX_IMAGE,
+    SEARCH_INDEX_PAGE,
+];
+
+export const SEARCH_INDEX_MULTILANG_FORM = 'genticscms_form_';
+export const SEARCH_INDEX_MULTILANG_PAGE = 'genticscms_page_';
+export const SEARCH_INDICES_MULTILANG = [
+    SEARCH_INDEX_MULTILANG_FORM,
+    SEARCH_INDEX_MULTILANG_PAGE,
+];
+
 export const KEYCLOAK_LOGIN: LoginInformation = {
     username: 'integrationTest_admin',
     password: 'keycloak_integrationTest#admin',

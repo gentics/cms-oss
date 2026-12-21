@@ -1108,7 +1108,7 @@ test.describe('Page Editing', () => {
             }
 
             // eslint-disable-next-line playwright/expect-expect
-            test.fixme('should be possible to copy an internal link', {
+            test('should be possible to copy an internal link', {
                 annotation: [{
                     type: 'ticket',
                     description: 'SUP-18537',
@@ -1125,7 +1125,7 @@ test.describe('Page Editing', () => {
             });
 
             // eslint-disable-next-line playwright/expect-expect
-            test.fixme('should be possible to copy an external link', {
+            test('should be possible to copy an external link', {
                 annotation: [{
                     type: 'ticket',
                     description: 'SUP-18537',
@@ -1387,7 +1387,7 @@ test.describe('Page Editing', () => {
                 await createExternalLink(page, async (form) => {
                     await form.locator('[data-slot="url"] .target-input input').fill(LINK_URL);
 
-                    await pickSelectValue(form.locator('[data-slot="target"] gtx-select'), '');
+                    await pickSelectValue(form.locator('[data-slot="target"] gtx-select'), LINK_TARGET);
                 });
 
                 const linkElement = mainEditable.locator('a');
@@ -1402,7 +1402,7 @@ test.describe('Page Editing', () => {
                     }).click();
 
                     const modal = page.locator('gtx-dynamic-form-modal');
-                    await pickSelectValue(modal.locator('[data-slot="target"] gtx-select'), '');
+                    await modal.locator('[data-slot="target"] gtx-select [data-action="clear"]').click();
                     await clickModalAction(modal, 'confirm');
                 });
 
@@ -1507,7 +1507,7 @@ test.describe('Page Editing', () => {
                     }).click();
 
                     const modal = page.locator('gtx-dynamic-form-modal');
-                    await pickSelectValue(modal.locator('[data-slot="target"] gtx-select'), '');
+                    await modal.locator('[data-slot="target"] gtx-select [data-action="clear"]').click();
                     await clickModalAction(modal, 'confirm');
 
                     await expect(linkElement).not.toHaveAttribute('target');
@@ -1992,7 +1992,13 @@ test.describe('Page Editing', () => {
                 // The list is longer than the viewport, so the option is initially scrolled out of view
                 await expect(optionU).not.toBeInViewport();
 
+                // The keyboard navigation of the opened dropdown is handled by the select itself (its focusable box),
+                // so it has to have the focus. Otherwise the typed letter would never reach it.
+                const selectBox = page.locator('gtx-tag-editor-modal select-tag-property-editor gtx-select gtx-form-element-container .box-wrapper');
+                await expect(selectBox, 'The select of the opened dropdown should have the focus').toBeFocused();
+
                 await page.keyboard.press('u');
+                await expect(optionU).toContainClass('active');
                 await expect(optionU).toBeInViewport();
             });
 

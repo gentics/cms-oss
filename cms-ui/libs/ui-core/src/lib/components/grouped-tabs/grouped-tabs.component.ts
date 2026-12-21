@@ -15,7 +15,7 @@ import {
 import { randomId } from '@gentics/common';
 import { isEqual } from 'lodash-es';
 import { BehaviorSubject, combineLatest } from 'rxjs';
-import { debounceTime, distinctUntilChanged, startWith } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, map, startWith } from 'rxjs/operators';
 import { BaseComponent } from '../base-component/base.component';
 import { TabGroupComponent } from '../tab-group/tab-group.component';
 import { TabPaneComponent } from '../tab-pane/tab-pane.component';
@@ -153,20 +153,19 @@ export class GroupedTabsComponent
             return;
         }
 
+        // The `QueryList` emits itself (the same, mutated instance) on every change.
+        // Therefore the IDs have to be mapped first, as the comparison would otherwise always be
+        // done against the already updated list, and changes (i.E. added/removed tabs) would never be emitted.
         const tabChanges = combineLatest([
             this.tabPanes.changes.pipe(
                 startWith(this.tabPanes),
-                distinctUntilChanged((a: TabPaneComponent[], b: TabPaneComponent[]) => isEqual(
-                    a.map((pane) => pane.id),
-                    b.map((pane) => pane.id),
-                )),
+                map((panes: QueryList<TabPaneComponent>) => panes.map((pane) => pane.id)),
+                distinctUntilChanged(isEqual),
             ),
             this.tabGroups.changes.pipe(
                 startWith(this.tabGroups),
-                distinctUntilChanged((a: TabGroupComponent[], b: TabGroupComponent[]) => isEqual(
-                    a.map((group) => group.id),
-                    b.map((group) => group.id),
-                )),
+                map((groups: QueryList<TabGroupComponent>) => groups.map((group) => group.id)),
+                distinctUntilChanged(isEqual),
             ),
         ]).pipe(
             debounceTime(5),

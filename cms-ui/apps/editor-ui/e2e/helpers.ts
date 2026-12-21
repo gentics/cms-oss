@@ -438,6 +438,9 @@ export async function findDynamicFormModal(page: Page, ref?: string): Promise<Lo
 export async function getAlohaIFrame(page: Page): Promise<Frame> {
     const iframeSelector = '[name="master-frame"][loaded="true"]';
     await page.locator('iframe' + iframeSelector).waitFor({ timeout: 60_000 });
+    // The loading overlay is still fading out when the iframe is loaded, and would swallow the
+    // first click into the iframe. Playwright doesn't detect this, as it's outside of the iframe.
+    await page.locator('content-frame .content-frame-container gtx-loading-spinner .gtx-loading-overlay').waitFor({ state: 'hidden' });
     return page.frame({ name: 'master-frame' });
 }
 
@@ -776,6 +779,14 @@ async function fgComputeDropTarget(grid: Locator, target?: FGDropTarget): Promis
     targetPosition: { x: number; y: number };
     entries: FGElement[];
 }> {
+    // The layout of the grid is animated (i.E. the columns when a sidebar opens after selecting/adding an element).
+    // The positions have to be measured once the layout settled, as the drop would otherwise land on a wrong element.
+    // Playwright doesn't wait for it, since the drags are forced (which skips the stable check).
+    await grid.evaluate((el) => Promise.all(el.getAnimations({ subtree: true })
+        .filter((anim) => anim.effect?.getComputedTiming().iterations !== Infinity)
+        .map((anim) => anim.finished.catch(() => null)),
+    ));
+
     const containerEl = fgFindDropContainer(grid, target?.containerId);
 
     const containerRect = await containerEl.evaluate((el) => el.getBoundingClientRect());
@@ -1010,24 +1021,39 @@ export async function toggleDisplayAllCheckbox(
 export function addTemporaryAlohaPlugin(page: Page, plugin: string | string[]): Promise<Disposable> {
     const toAdd = Array.isArray(plugin) ? plugin : [plugin];
 
-    return page.route('**/alohapage**', async (route) => {
-        const response = await route.fetch();
-        let body = await response.text();
+    // The aloha-page must not be intercepted and fulfilled by playwright: A fulfilled document has no server IP,
+    // which chromium treats as a public address space. All requests of it to the CMS (private address space)
+    // are then blocked by the "Local Network Access" checks, and Aloha is never initialized.
+    // Instead, the attribute is updated in the page itself. Aloha only reads it once `aloha.js` is executed,
+    // which can only happen after the (parser inserted) script element has been observed here.
+    return page.addInitScript((pluginsToAdd: string[]) => {
+        if (!window.location.pathname.includes('alohapage')) {
+            return;
+        }
 
-        body = body.replace(
-            /data-aloha-plugins\s*=\s*"([^"]*)"/,
-            (_, plugins: string) => {
-                const loaded = plugins.split(',').map((name) => name.trim());
-                const missing = toAdd.filter((name) => !loaded.includes(name));
-                return `data-aloha-plugins="${[plugins, ...missing].join(',')}"`;
-            },
-        );
+        const ATTR = 'data-aloha-plugins';
+        const addPlugins = (script: Element): void => {
+            const plugins = script.getAttribute(ATTR);
+            const loaded = plugins.split(',').map((name) => name.trim());
+            const missing = pluginsToAdd.filter((name) => !loaded.includes(name));
+            if (missing.length > 0) {
+                script.setAttribute(ATTR, [plugins, ...missing].join(','));
+            }
+        };
 
-        await route.fulfill({
-            response,
-            body,
+        const observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                for (const node of Array.from(mutation.addedNodes)) {
+                    if (node instanceof HTMLScriptElement && node.hasAttribute(ATTR)) {
+                        addPlugins(node);
+                        observer.disconnect();
+                        return;
+                    }
+                }
+            }
         });
-    });
+        observer.observe(document, { childList: true, subtree: true });
+    }, toAdd);
 }
 
 export async function navigateToFolder(page: Page, folderId: string | number): Promise<void> {

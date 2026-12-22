@@ -216,7 +216,7 @@
 					<resourcePackages>
 						<resourcePackage>com.gentics.contentnode.rest.resource</resourcePackage>
 					</resourcePackages>
-					<outputPath>${basedir}/src/main/resources/webroot/openapi/</outputPath>
+					<outputPath>${project.build.outputDirectory}/webroot/openapi/</outputPath>
 					<outputFileName>openapi</outputFileName>
 					<outputFormat>JSONANDYAML</outputFormat>
 					<prettyPrint>TRUE</prettyPrint>

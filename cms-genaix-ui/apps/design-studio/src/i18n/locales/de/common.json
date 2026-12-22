@@ -87,6 +87,52 @@
             "showPanel": "Bereich einblenden",
             "hidePanel": "Bereich ausblenden"
         },
+        "save": {
+            "action": "Speichern",
+            "actionTitle": "Im CMS speichern (Strg+S)",
+            "saved": "Gespeichert",
+            "savedTitle": "Im CMS gespeichert",
+            "done_one": "{{count}} Template im CMS gespeichert",
+            "done_other": "{{count}} Templates im CMS gespeichert",
+            "failed": "Das Template-Set konnte nicht gespeichert werden.",
+            "conflict": "Jemand anderes hat das Set inzwischen gespeichert. Lade die Seite neu und speichere erneut.",
+            "conflictWritten": "Jemand anderes hat das Set inzwischen gespeichert: Die Vorlagen sind im Branch angelegt, aber die neue Revision {{revision}} wurde nicht übernommen. Lade die Seite neu.",
+            "loadFailed": "Ob das Template-Set gespeichert ist, konnte nicht geladen werden.",
+            "saving": "Speichern …",
+            "repaired": "Das Content Repository ist repariert, das Portal hat die neuen Templates.",
+            "repairFailed": "Gespeichert, aber das Content Repository konnte nicht repariert werden.",
+            "repairNoResult": "Das CMS hat keinen Grund genannt.",
+            "problems": {
+                "alreadySaved": "Das Template-Set ist schon gespeichert.",
+                "noNode": "Das Template-Set hat keinen CMS-Node.",
+                "noTemplates": "Das Template-Set hat keine Templates.",
+                "noPortalImplementation": "Dem Node ist keine Portal-Implementierung zugewiesen.",
+                "severalPortalImplementations": "Dem Node sind mehrere Portal-Implementierungen zugewiesen.",
+                "noTemplateNameProperty": "Im CMS fehlt die Objekteigenschaft „object.templateName“ für Templates.",
+                "noHtmlMarkupLanguage": "Im CMS fehlt die Markup-Sprache HTML.",
+                "unknownPortalType": "Die Portal-Implementierung ist weder für Portal Java noch für Portal PHP.",
+                "noContentRepository": "Der Node publiziert in kein Content Repository."
+            }
+        },
+        "check": {
+            "action": "Prüfen",
+            "actionTitle": "Das gespeicherte Set vor dem Veröffentlichen prüfen (vorerst ein Mock: nach 2 Sekunden bestanden)",
+            "checking": "Prüfen …",
+            "checked": "Geprüft",
+            "checkedTitle": "Die Prüfung ist bestanden: das Set kann veröffentlicht werden",
+            "done": "Prüfung bestanden",
+            "doneHint": "Alle Prüfungen sind grün. Du kannst jetzt veröffentlichen."
+        },
+        "publish": {
+            "action": "Veröffentlichen (Test)",
+            "actionTitle": "Zum Testen: den Branch des Sets ins CMS mergen, damit seine Vorlagen dort sind, dann das Content Repository reparieren",
+            "publishing": "Veröffentlichen …",
+            "done": "Branch gemergt: die Vorlagen sind im CMS.",
+            "failed": "Der Branch konnte nicht gemergt werden.",
+            "conflicts": "Konflikte, nichts wurde geändert: {{conflicts}}",
+            "repairFailed": "Gemergt, aber das Content Repository konnte nicht repariert werden.",
+            "needsCheck": "Zuerst das Set prüfen: Veröffentlichen braucht eine bestandene Prüfung"
+        },
         "canvas": {
             "templates": "Templates",
             "allTemplates": "Alle Templates",

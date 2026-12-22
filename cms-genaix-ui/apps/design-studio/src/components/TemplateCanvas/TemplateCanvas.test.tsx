@@ -1,10 +1,11 @@
 import { QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createWrapper } from '@shared/test/renderWithProviders';
 
+import { useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
 import { useEditingStore } from '@/store/useEditingStore';
 
@@ -590,5 +591,336 @@ describe('TemplateCanvas', () => {
         expect(await screen.findByText('This version has no templates yet.')).toBeInTheDocument();
         expect(screen.queryByRole('tab')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Mobile' })).not.toBeInTheDocument();
+    });
+});
+
+describe('TemplateCanvas saving', () => {
+    const root = '/rest/devtools/packages/design-studio/files-private';
+    const revisionDir = 'branches/12/design/revisions/r0002-7f3a';
+
+    const repaired = { contentRepository: { id: 3, checkStatus: 'ok', checkResult: '' }, responseInfo: { responseCode: 'OK' } };
+
+    /**
+     * A CMS with set 12 (node 41, publishing into content repository 3) and its page files, whose revision's
+     * `decomposition.json` has `pageTypes`, and `portals` assigned to node 41. Its package storage keeps what is
+     * uploaded and lists and serves it. Every write succeeds; templates are created with ids from 88 up; the repair
+     * answers `repair` once it resolves; the merge of branch 12 has `merge`'s conflicts (`409`) or succeeds. Returns the
+     * requests, as `METHOD url`.
+     */
+    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] } }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] } } = {}) {
+        const requests: string[] = [];
+        const stored = new Map<string, string>([
+            ['branches/12/design/design.json', JSON.stringify({
+                set_id: '12', name: 'Nordlicht', status: 'reviewed', variant: 'imported', branch_id: 12, node_id: 41, current_revision: 'r0002-7f3a',
+                revisions: [{ id: 'r0002-7f3a', previous: null, label: 'Imported site.zip', by: 'ui', at: '2026-12-18T00:00:00Z' }],
+            })],
+            [`${revisionDir}/decomposition.json`, JSON.stringify({ revision_id: 'r0002-7f3a', page_types: pageTypes, tag_types: [] })],
+            ...Object.entries(files).map(([name, text]) => [`${pages}/${name}`, text] as [string, string]),
+        ]);
+        const storagePath = (url: string) => url.slice(root.length + 1).split('/').map(decodeURIComponent).join('/');
+        let templateId = 88;
+
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+            const url = String(input);
+
+            requests.push(`${init?.method ?? 'GET'} ${url}`);
+
+            if (url.startsWith(`${root}?`)) {
+                const dir = new URL(url, 'http://cms').searchParams.get('path')!;
+                const entries = new Map<string, boolean>();
+
+                for (const path of [...stored.keys()].filter((key) => key.startsWith(`${dir}/`))) {
+                    const [name, ...rest] = path.slice(dir.length + 1).split('/');
+
+                    entries.set(name!, rest.length > 0 || entries.get(name!) === true);
+                }
+
+                return entries.size
+                    ? Response.json({ items: [...entries].map(([name, directory]) => ({ path: `${dir}/${name}`, name, directory, size: 1, lastModified: 0 })) })
+                    : Response.json({}, { status: 404 });
+            }
+
+            if (url.startsWith(`${root}/`) && url.endsWith('/') && init?.method === 'POST') {
+                for (const file of (init.body as FormData).getAll('file') as File[]) {
+                    stored.set(`${storagePath(url.slice(0, -1))}/${file.name}`, await file.text());
+                }
+
+                return new Response(null, { status: 201 });
+            }
+
+            if (url.startsWith(`${root}/`) && stored.has(storagePath(url))) {
+                return new Response(stored.get(storagePath(url)));
+            }
+
+            const answers: Record<string, object> = {
+                '/rest/node/41': { node: { id: 41, name: 'Website', folderId: 21, contentRepositoryId: 3 } },
+                '/rest/node/41/portalimplementations': { items: portals },
+                '/rest/objectproperty?type=template': { items: [{ id: 7, keyword: 'object.templateName', constructId: 5 }] },
+                '/rest/markupLanguage': { items: [{ id: 1, name: 'HTML', extension: 'html' }] },
+            };
+
+            if (answers[url]) {
+                return Response.json(answers[url]);
+            }
+
+            if (url.startsWith('/rest/portalimplementations/4/content/') && init?.method === 'PUT') {
+                return Response.json({ file: { id: 1 } });
+            }
+
+            if (url === '/rest/template?branch=12' && init?.method === 'POST') {
+                return Response.json({ template: { id: templateId++, name: 'x' } });
+            }
+
+            if (url === '/rest/branch/12/merge' && init?.method === 'POST') {
+                return Response.json(merge.conflicts.length === 0 ? { conflicts: [], responseInfo: { responseCode: 'OK' } } : { conflicts: merge.conflicts, responseInfo: { responseCode: 'FAILURE' } }, { status: merge.conflicts.length === 0 ? 200 : 409 });
+            }
+
+            if (url === '/rest/contentrepositories/3/structure/repair?wait=0' && init?.method === 'PUT') {
+                return Response.json(await repair);
+            }
+
+            if (url === '/rest/page/preview?branch=12' && init?.method === 'POST') {
+                const { page } = JSON.parse(String(init.body)) as { page: { templateId: number } };
+
+                return Response.json({ preview: `<html><body>Template ${page.templateId}</body></html>`, responseInfo: { responseCode: 'OK' } });
+            }
+
+            return Response.json({}, { status: 404 });
+        }));
+
+        return requests;
+    }
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    // The canvas at the set's current revision, as the set's page shows it, so that it moves on with a save.
+    function CanvasOfSet() {
+        const { data: set } = useTemplateSet('12');
+
+        return set ? <TemplateCanvas setId="12" revisionId={set.currentRevision} variant="imported" /> : null;
+    }
+
+    async function renderSet() {
+        render(<CanvasOfSet />, { wrapper: createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } })) });
+        await screen.findAllByRole('tab');
+    }
+
+    it('saves the set to the CMS once, repairs the content repository while the button spins, then shows the CMS\'s rendering', async () => {
+        let finishRepair!: (answer: object) => void;
+        const requests = stubSaveCms({ repair: new Promise((resolve) => {
+            finishRepair = resolve;
+        }) });
+        const user = userEvent.setup();
+
+        await renderSet();
+
+        const button = await screen.findByRole('button', { name: 'Save' });
+
+        await waitFor(() => expect(button).toBeEnabled());
+        await user.click(button);
+
+        await waitFor(() => expect(requests).toContain('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
+        expect(screen.getByRole('button', { name: 'Saving …' })).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('button', { name: 'Saving …' })).toBeDisabled();
+        expect(requests.findLastIndex((request) => request.startsWith('POST /rest/template?'))).toBeLessThan(requests.indexOf('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
+        expect(screen.queryByText('3 templates saved to the CMS')).not.toBeInTheDocument();
+
+        act(() => finishRepair(repaired));
+
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+        expect(screen.getByText('The content repository has been repaired, so the portal has the new templates.')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        // The save is a new revision, made current in design.json once it is complete.
+        expect(requests.findLastIndex((request) => /^POST .*\/revisions\/r0003-[0-9a-f]{4}\/$/.test(request))).toBeLessThan(requests.indexOf(`POST ${root}/branches/12/design/`));
+
+        await user.click(screen.getByRole('button', { name: 'Open home' }));
+        await waitFor(() => expect(requests).toContain('POST /rest/page/preview?branch=12'));
+        await expectShownPage('Template 88');
+    });
+
+    it('keeps the save and says why when the repair fails', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        stubSaveCms({ repair: Promise.resolve({ contentRepository: { id: 3, checkStatus: 'error', checkResult: 'Mesh unreachable' }, responseInfo: { responseCode: 'OK' } }) });
+        const user = userEvent.setup();
+
+        await renderSet();
+
+        const button = await screen.findByRole('button', { name: 'Save' });
+
+        await waitFor(() => expect(button).toBeEnabled());
+        await user.click(button);
+
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+        expect(screen.getByText('Saved, but the content repository could not be repaired.')).toBeInTheDocument();
+        expect(screen.getByText('Mesh unreachable')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        warn.mockRestore();
+    });
+
+    it('shows the CMS\'s rendering of a saved set\'s template', async () => {
+        const requests = stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+        await user.click(await screen.findByRole('button', { name: 'Open home' }));
+
+        await expectShownPage('Template 88');
+        expect(requests).toContain('POST /rest/page/preview?branch=12');
+        expect(requests.filter((request) => request.startsWith(`GET ${root}/${pages}/home.`))).toEqual([]);
+    });
+
+    it('shows a saved set as saved, without saving it again', async () => {
+        stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
+
+        await renderCanvas();
+
+        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+    });
+
+    // Clicks "Check" and lets its mocked 2 seconds pass (`checkTemplateSet`), with the fake timers `checkedSet` sets up.
+    async function passCheck(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(await screen.findByRole('button', { name: 'Check' }));
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        await screen.findByRole('button', { name: 'Checked' });
+    }
+
+    // Fake timers that still advance, so the CMS answers and `findBy` work, and a user that knows them.
+    function checkedSet() {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    }
+
+    it('offers neither checking nor publishing before the set is saved', async () => {
+        stubSaveCms();
+
+        await renderCanvas();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+
+        expect(screen.queryByRole('button', { name: 'Check' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Publish (test)' })).not.toBeInTheDocument();
+    });
+
+    it('checks a saved set (a mock: green after 2 seconds), and only then lets it be published', async () => {
+        const requests = stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
+        const user = checkedSet();
+
+        await renderCanvas();
+        expect(await screen.findByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+
+        await user.click(screen.getByRole('button', { name: 'Check' }));
+        expect(screen.getByRole('button', { name: 'Checking …' })).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+
+        expect(await screen.findByText('Check passed')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Checked' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeEnabled();
+        // Nothing is merged, repaired or asked of GenAIx for it.
+        expect(requests.filter((request) => /\/merge|\/structure\/repair|\/proxy\/genaix/.test(request))).toEqual([]);
+    });
+
+    it('publishes a checked set: merges its branch, then repairs the content repository, and asks for a new check', async () => {
+        const requests = stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
+        const user = checkedSet();
+
+        await renderCanvas();
+        await passCheck(user);
+        await user.click(screen.getByRole('button', { name: 'Publish (test)' }));
+
+        expect(await screen.findByText('Branch merged: the templates are in the CMS.')).toBeInTheDocument();
+        expect(screen.getByText('The content repository has been repaired, so the portal has the new templates.')).toBeInTheDocument();
+        expect(requests.indexOf('POST /rest/branch/12/merge')).toBeLessThan(requests.indexOf('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
+        expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+    });
+
+    it('lists the conflicts when the branch cannot be merged, and repairs nothing', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const requests = stubSaveCms({
+            pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
+            merge: { conflicts: [{ type: 'template', id: 88, keyword: 'Nordlicht · home', reason: 'duplicate' }] },
+        });
+        const user = checkedSet();
+
+        await renderCanvas();
+        await passCheck(user);
+        await user.click(screen.getByRole('button', { name: 'Publish (test)' }));
+
+        expect(await screen.findByText('The branch could not be merged.')).toBeInTheDocument();
+        expect(screen.getByText('Conflicts, nothing was changed: template Nordlicht · home (duplicate)')).toBeInTheDocument();
+        expect(requests).not.toContain('PUT /rest/contentrepositories/3/structure/repair?wait=0');
+        warn.mockRestore();
+    });
+
+    it('saves with Ctrl+S, and does nothing on Ctrl+S once the set is saved', async () => {
+        const requests = stubSaveCms();
+        const user = userEvent.setup();
+
+        await renderSet();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+        await user.keyboard('{Control>}s{/Control}');
+
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+
+        const created = requests.filter((request) => request.startsWith('POST /rest/template?')).length;
+
+        await user.keyboard('{Control>}s{/Control}');
+        expect(requests.filter((request) => request.startsWith('POST /rest/template?'))).toHaveLength(created);
+    });
+
+    it('saves with ⌘S on a Mac and keeps the browser from saving the page', async () => {
+        stubSaveCms();
+
+        await renderSet();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+
+        const isNotPrevented = fireEvent.keyDown(document.body, { key: 's', metaKey: true });
+
+        expect(isNotPrevented).toBe(false);
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+    });
+
+    it('says so when another writer saved the set in the meantime, and writes nothing', async () => {
+        const requests = stubSaveCms();
+        const user = userEvent.setup();
+
+        await renderSet();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+
+        // Another writer moves the set on after it was opened.
+        const fetchMock = vi.mocked(fetch);
+        const answer = fetchMock.getMockImplementation()!;
+
+        fetchMock.mockImplementation((input, init) => (String(input) === `${root}/branches/12/design/design.json`
+            ? Promise.resolve(Response.json({ set_id: '12', name: 'Nordlicht', status: 'reviewed', variant: 'imported', branch_id: 12, node_id: 41, current_revision: 'r0003-ffff', revisions: [{ id: 'r0003-ffff', previous: 'r0002-7f3a', label: 'x', by: 'genaix', at: '2026-12-18T01:00:00Z' }] }))
+            : answer(input, init)));
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('The template set could not be saved.')).toBeInTheDocument();
+        expect(screen.getByText('Someone else has saved the set in the meantime. Reload the page and save again.')).toBeInTheDocument();
+        expect(requests.filter((request) => request.startsWith('POST /rest/template') || request.startsWith('PUT /rest/portalimplementations'))).toEqual([]);
+    });
+
+    it('says what is missing when the set cannot be saved', async () => {
+        stubSaveCms({ portals: [] });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+
+        const button = await screen.findByRole('button', { name: 'Save' });
+
+        await waitFor(() => expect(button).toBeEnabled());
+        await user.click(button);
+
+        expect(await screen.findByText('The template set could not be saved.')).toBeInTheDocument();
+        expect(screen.getByText('No portal implementation is assigned to the node.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     });
 });

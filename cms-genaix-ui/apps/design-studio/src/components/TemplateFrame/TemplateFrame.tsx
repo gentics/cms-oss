@@ -6,6 +6,7 @@ import { useThemeStore } from '@shared/store/useThemeStore';
 
 import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
+import type { SavedPageType } from '@/services/templateSetService/templateSetService';
 
 import styles from './TemplateFrame.module.css';
 
@@ -22,6 +23,8 @@ interface TemplateFrameProps {
     name: string;
     /** The page file, in the set's design storage. */
     path: string;
+    /** Once the set is saved: the page type's CMS template, whose rendering by the CMS is shown instead (`useTemplateDocument`). */
+    cmsTemplate?: SavedPageType;
     /** `page`: the template on the canvas. `thumbnail`: small, in the overview, hidden from the keyboard and screen readers. */
     variant?: 'page' | 'thumbnail';
     /** On the canvas: 390 px wide in a device frame (design.md §11 "Vorschau-Bühne"). */
@@ -118,7 +121,8 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * `<iframe sandbox="allow-scripts">` without `allow-same-origin`: it runs with an opaque origin and cannot reach the
  * Studio, the CMS's cookies or its REST API.
  *
- * The page and its files are loaded through the package file API (`useTemplateDocument`). Unlike 12 §6's wording, the
+ * The page and its files are loaded through the package file API (`useTemplateDocument`); once the set is saved
+ * (`cmsTemplate`), the page is the CMS's rendering of its template, with the files of the portal implementation. Unlike 12 §6's wording, the
  * frame makes the `blob:` URLs itself: Chromium refuses a sandboxed frame the `blob:` URLs of the Studio's origin
  * ("Not allowed to load local resource", Chromium 153). The Studio posts the files once the frame says it is ready,
  * and answers only the first such message from its own frame, so a page that navigated its frame elsewhere gets
@@ -130,10 +134,10 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * selection; it reports the selection (`onSelection`), the keys it passes on (`onKey`), its elements (`onElements`)
  * and the hovered one (`onHover`). Nothing else of the Studio goes into the frame.
  */
-export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, children }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, children }: TemplateFrameProps) {
     const { t } = useTranslation();
     const theme = useThemeStore((state) => state.theme);
-    const { data: templateDocument } = useTemplateDocument(setId, path);
+    const { data: templateDocument } = useTemplateDocument(setId, path, cmsTemplate);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const isThumbnail = variant === 'thumbnail';
     // Sent with the page, which scrolls there once it has loaded; a later one is sent on its own.

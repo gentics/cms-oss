@@ -5,9 +5,27 @@ import { createQueryClient } from '@shared/helper/queryClient/queryClient';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 import { createWrapper } from '@shared/test/renderWithProviders';
 
-import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type OpenTemplateSet, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
+import {
+    checkTemplateSet,
+    cmsPreviewPage,
+    deleteTemplateSet,
+    fetchSavedPageTypes,
+    fetchSetTemplates,
+    fetchTemplateFile,
+    fetchTemplatePage,
+    fetchTemplateSet,
+    fetchTemplateSets,
+    importTemplateSet,
+    type OpenTemplateSet,
+    previewSavedTemplate,
+    publishTemplateSet,
+    repairTemplateSetContentRepository,
+    saveTemplateSet,
+    type TemplateSet,
+    TemplateSetNameTakenError,
+} from '@/services/templateSetService/templateSetService';
 
-import { templateSetKeys, useDeleteTemplateSet, useImportTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
+import { templateSetKeys, useCheckTemplateSet, useDeleteTemplateSet, useImportTemplateSet, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
 
 // The service's requests replaced; its error class kept, as the hook tells it apart.
 vi.mock('@/services/templateSetService/templateSetService', async (importOriginal) => ({
@@ -19,6 +37,13 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
     fetchTemplateFile: vi.fn(),
     deleteTemplateSet: vi.fn(),
     importTemplateSet: vi.fn(),
+    fetchSavedPageTypes: vi.fn(),
+    saveTemplateSet: vi.fn(),
+    previewSavedTemplate: vi.fn(),
+    repairTemplateSetContentRepository: vi.fn(),
+    cmsPreviewPage: vi.fn(),
+    publishTemplateSet: vi.fn(),
+    checkTemplateSet: vi.fn(),
 }));
 
 const sets: TemplateSet[] = [
@@ -151,6 +176,32 @@ describe('useSetTemplates and useTemplateDocument', () => {
         expect(fetchTemplateFile).not.toHaveBeenCalled();
     });
 
+    it('loads the CMS\'s rendering of a saved page type\'s template instead, with the files from the portal implementation', async () => {
+        const css = new Blob(['h1 { color: red }'], { type: 'text/css' });
+        const preview = { html: '<link rel="stylesheet" href="/static/design/s1/assets/site.css"><h1>CMS</h1>', portalImplementationId: 4, staticDir: 'static/design/s1' };
+        const loadFile = vi.fn().mockResolvedValue(css);
+        const home = 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/home.de.html';
+
+        vi.mocked(fetchTemplateSet).mockResolvedValue(openSet);
+        vi.mocked(previewSavedTemplate).mockResolvedValue(preview);
+        vi.mocked(cmsPreviewPage).mockReturnValue({ html: '<link rel="stylesheet" href="../assets/site.css"><h1>CMS</h1>', loadFile });
+        const queryClient = createQueryClient();
+
+        const { result } = renderHook(() => useTemplateDocument('s1', home, { pageType: 'home', templateId: 88 }), { wrapper: createWrapper(queryClient) });
+
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(previewSavedTemplate).toHaveBeenCalledWith(openSet, 'home', 88);
+        expect(cmsPreviewPage).toHaveBeenCalledWith(preview, openSet, home);
+        expect(loadFile).toHaveBeenCalledWith('branches/s1/design/revisions/r0002-aaaa/variants/imported/assets/site.css');
+        expect(result.current.data!.html).toContain(`<link rel="stylesheet" href="gx-file:${result.current.data!.nonce}/0"><h1>CMS</h1>`);
+        expect(result.current.data!.files).toEqual([{ blob: css, css: 'h1 { color: red }' }]);
+        expect(fetchTemplatePage).not.toHaveBeenCalled();
+        expect(queryClient.getQueryData(templateSetKeys.cmsDocument('s1', home, 88))).toBe(result.current.data);
+        vi.mocked(fetchTemplateSet).mockReset();
+        vi.mocked(previewSavedTemplate).mockReset();
+        vi.mocked(cmsPreviewPage).mockReset();
+    });
+
     it('notifies once loading the templates has failed for good', async () => {
         vi.mocked(fetchSetTemplates).mockRejectedValue(new TypeError('Failed to fetch'));
         const queryClient = createQueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -247,5 +298,118 @@ describe('useImportTemplateSet', () => {
         expect(importTemplateSet).toHaveBeenCalledWith('Nordlicht', 41, templateImport);
         expect(queryClient.getQueryData<TemplateSet[]>(templateSetKeys.list())?.map((set) => set.id)).toEqual(['import-1', 's1']);
         expect(queryClient.getQueryState(templateSetKeys.list())?.isInvalidated).toBe(true);
+    });
+});
+
+describe('useSavedPageTypes', () => {
+    afterEach(() => {
+        vi.mocked(fetchSavedPageTypes).mockReset();
+    });
+
+    it('loads the saved page types of the revision under its key', async () => {
+        vi.mocked(fetchSavedPageTypes).mockResolvedValue([{ pageType: 'home', templateId: 88 }]);
+        const queryClient = createQueryClient();
+        const { result } = renderHook(() => useSavedPageTypes('s1', 'r0002-aaaa'), { wrapper: createWrapper(queryClient) });
+
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+        expect(fetchSavedPageTypes).toHaveBeenCalledWith('s1', 'r0002-aaaa', expect.any(AbortSignal));
+        expect(queryClient.getQueryData(templateSetKeys.saved('s1', 'r0002-aaaa'))).toEqual([{ pageType: 'home', templateId: 88 }]);
+    });
+});
+
+describe('useSaveTemplateSet', () => {
+    afterEach(() => {
+        vi.mocked(saveTemplateSet).mockReset();
+        vi.mocked(repairTemplateSetContentRepository).mockReset();
+    });
+
+    it('saves the open set, then repairs its content repository, and moves the set to the new revision, whose saved page types are what it created', async () => {
+        vi.mocked(saveTemplateSet).mockResolvedValue({ revisionId: 'r0003-bbbb', saved: [{ pageType: 'home', templateId: 88 }] });
+        vi.mocked(repairTemplateSetContentRepository).mockResolvedValue();
+        const queryClient = createQueryClient();
+        const { result } = renderHook(() => useSaveTemplateSet(), { wrapper: createWrapper(queryClient) });
+
+        await expect(act(() => result.current.mutateAsync(openSet))).resolves.toEqual({ revisionId: 'r0003-bbbb', saved: [{ pageType: 'home', templateId: 88 }], repairError: null });
+
+        expect(saveTemplateSet).toHaveBeenCalledWith(openSet);
+        expect(repairTemplateSetContentRepository).toHaveBeenCalledWith(openSet);
+        expect(vi.mocked(repairTemplateSetContentRepository).mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(saveTemplateSet).mock.invocationCallOrder[0]!);
+        expect(queryClient.getQueryData(templateSetKeys.saved('s1', 'r0003-bbbb'))).toEqual([{ pageType: 'home', templateId: 88 }]);
+        expect(queryClient.getQueryData(templateSetKeys.set('s1'))).toMatchObject({ currentRevision: 'r0003-bbbb', versionCount: openSet.versionCount + 1 });
+    });
+
+    it('stays pending until the repair is done', async () => {
+        let finishRepair!: () => void;
+
+        vi.mocked(saveTemplateSet).mockResolvedValue({ revisionId: 'r0003-bbbb', saved: [{ pageType: 'home', templateId: 88 }] });
+        vi.mocked(repairTemplateSetContentRepository).mockReturnValue(new Promise((resolve) => {
+            finishRepair = resolve;
+        }));
+        const { result } = renderHook(() => useSaveTemplateSet(), { wrapper: createWrapper(createQueryClient()) });
+
+        act(() => result.current.mutate(openSet));
+
+        await waitFor(() => expect(repairTemplateSetContentRepository).toHaveBeenCalled());
+        expect(result.current.isPending).toBe(true);
+        act(() => finishRepair());
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    });
+
+    it('keeps the save when the repair fails, and resolves the repair\'s error', async () => {
+        const failure = new Error('repair failed');
+
+        vi.mocked(saveTemplateSet).mockResolvedValue({ revisionId: 'r0003-bbbb', saved: [{ pageType: 'home', templateId: 88 }] });
+        vi.mocked(repairTemplateSetContentRepository).mockRejectedValue(failure);
+        const queryClient = createQueryClient();
+        const { result } = renderHook(() => useSaveTemplateSet(), { wrapper: createWrapper(queryClient) });
+
+        await expect(act(() => result.current.mutateAsync(openSet))).resolves.toEqual({ revisionId: 'r0003-bbbb', saved: [{ pageType: 'home', templateId: 88 }], repairError: failure });
+        expect(queryClient.getQueryData(templateSetKeys.saved('s1', 'r0003-bbbb'))).toEqual([{ pageType: 'home', templateId: 88 }]);
+    });
+
+    it('repairs nothing when the save fails', async () => {
+        vi.mocked(saveTemplateSet).mockRejectedValue(new Error('save failed'));
+        const { result } = renderHook(() => useSaveTemplateSet(), { wrapper: createWrapper(createQueryClient()) });
+
+        await expect(act(() => result.current.mutateAsync(openSet))).rejects.toThrow('save failed');
+        expect(repairTemplateSetContentRepository).not.toHaveBeenCalled();
+    });
+});
+
+describe('usePublishTemplateSet', () => {
+    afterEach(() => {
+        vi.mocked(publishTemplateSet).mockReset();
+    });
+
+    it('publishes the open set and reads the CMS\'s renderings of its templates again', async () => {
+        vi.mocked(publishTemplateSet).mockResolvedValue({ repairError: null });
+        const queryClient = createQueryClient();
+        const rendering = templateSetKeys.cmsDocument('s1', 'branches/s1/design/revisions/r0002-aaaa/variants/imported/pages/home.de.html', 88);
+
+        queryClient.setQueryData(rendering, { nonce: 'n', html: '', files: [] });
+        const { result } = renderHook(() => usePublishTemplateSet(), { wrapper: createWrapper(queryClient) });
+
+        await expect(act(() => result.current.mutateAsync(openSet))).resolves.toEqual({ repairError: null });
+        expect(publishTemplateSet).toHaveBeenCalledWith(openSet);
+        expect(queryClient.getQueryState(rendering)?.isInvalidated).toBe(true);
+    });
+});
+
+
+
+describe('useCheckTemplateSet', () => {
+    afterEach(() => {
+        vi.mocked(checkTemplateSet).mockReset();
+    });
+
+    it('checks the open set and keeps the outcome', async () => {
+        vi.mocked(checkTemplateSet).mockResolvedValue({ passed: true });
+        const { result } = renderHook(() => useCheckTemplateSet(), { wrapper: createWrapper(createQueryClient()) });
+
+        await act(() => result.current.mutateAsync(openSet));
+
+        expect(checkTemplateSet).toHaveBeenCalledWith(openSet);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
     });
 });

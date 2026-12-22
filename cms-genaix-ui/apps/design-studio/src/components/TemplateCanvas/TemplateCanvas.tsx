@@ -1,15 +1,18 @@
-import { ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SmartphoneIcon, XIcon } from 'lucide-react';
+import { ArrowUpIcon, BadgeCheckIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, GitMergeIcon, LayoutGridIcon, ListChecksIcon, LoaderCircleIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SaveIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
+import { useToast } from '@shared/components/ui/use-toast';
+import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
+import { CmsBranchMergeConflictError } from '@shared/services/cmsApiService/cmsApiService';
 
 import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
 import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/helper/frameEditing/frameEditing';
 import { useIsPhone } from '@/hooks/useIsPhone';
-import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
-import { linkedTemplate, templateFile } from '@/services/templateSetService/templateSetService';
+import { useCheckTemplateSet, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateSet } from '@/hooks/useTemplateSetQueries';
+import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './TemplateCanvas.module.css';
@@ -58,6 +61,19 @@ interface TemplateCanvasProps {
 export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: TemplateCanvasProps) {
     const { t, i18n } = useTranslation();
     const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId, variant);
+    const { data: set } = useTemplateSet(setId);
+    const { data: savedPageTypes, isFetched: isSavedKnown } = useSavedPageTypes(setId, revisionId);
+    const saveSet = useSaveTemplateSet();
+    const checkSet = useCheckTemplateSet();
+    const publishSet = usePublishTemplateSet();
+    // The flow is save, check, publish (`10-design-studio.md` §2.1): publishing needs a passed check, and a publish uses it up.
+    const isChecked = checkSet.isSuccess;
+    const toast = useToast();
+    // Saved once: the first save is done; saving again is not built yet (GPU-2808).
+    const isSaved = (savedPageTypes?.length ?? 0) > 0;
+    // The page type's CMS template once the set is saved: the canvas then shows the CMS's rendering of it (decided
+    // 2026-12-17), until then the imported page. Pages are shown only once it is known whether the set is saved.
+    const cmsTemplate = (key: string) => savedPageTypes?.find((entry) => entry.pageType === key);
     // The open template's key; `null`: the overview.
     const [openKey, setKey] = useState<string | null>(null);
     // The place in the open template the link that led to it names; none when it was opened another way.
@@ -118,6 +134,105 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     function toggleEditing() {
         setEditing(!isEditing);
     }
+
+    // The first save: the set's templates become CMS templates and portal templates in its branch, and a new revision
+    // records them; then the node's content repository is repaired, so that the portal has them; the button spins until
+    // both are done. Then the canvas shows the CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
+    const canSave = Boolean(set && savedPageTypes && !isSaved && !saveSet.isPending);
+
+    function save() {
+        if (!set || !canSave) {
+            return;
+        }
+
+        saveSet.mutate(set, {
+            onSuccess: ({ saved, repairError }) => {
+                toast.add({
+                    title: t('studio.save.done', { count: saved.length }),
+                    description: repairError ? undefined : t('studio.save.repaired'),
+                    type: 'success',
+                });
+
+                if (repairError) {
+                    console.warn('Design Studio: the content repository could not be repaired after the save.', repairError);
+                    toast.add({ title: t('studio.save.repairFailed'), description: repairProblem(repairError), type: 'error' });
+                }
+            },
+            onError: (error) => toast.add({
+                title: t('studio.save.failed'),
+                description: error instanceof TemplateSetConflictError
+                    ? t(error.revisionId === null ? 'studio.save.conflict' : 'studio.save.conflictWritten', { revision: error.revisionId })
+                    : t(error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error)),
+                type: 'error',
+            }),
+        });
+    }
+
+    // The check before publishing (a mock for now, `checkTemplateSet`); the button spins until it is done.
+    function check() {
+        if (!set) {
+            return;
+        }
+
+        checkSet.mutate(set, {
+            onSuccess: () => toast.add({ title: t('studio.check.done'), description: t('studio.check.doneHint'), type: 'success' }),
+        });
+    }
+
+    // For testing (GPU-2808): merges the set's branch into the default branch, so that its templates are in the CMS,
+    // then repairs the content repository; the button spins until both are done. Conflicts are listed in the toast.
+    // Once merged, the set must be checked again before the next publish.
+    function publish() {
+        if (!set) {
+            return;
+        }
+
+        publishSet.mutate(set, {
+            onSuccess: ({ repairError }) => {
+                checkSet.reset();
+                toast.add({ title: t('studio.publish.done'), description: repairError ? undefined : t('studio.save.repaired'), type: 'success' });
+
+                if (repairError) {
+                    console.warn('Design Studio: the content repository could not be repaired after the merge.', repairError);
+                    toast.add({ title: t('studio.publish.repairFailed'), description: repairProblem(repairError), type: 'error' });
+                }
+            },
+            onError: (error) => {
+                console.warn('Design Studio: the branch could not be merged.', error);
+                toast.add({
+                    title: t('studio.publish.failed'),
+                    description: error instanceof CmsBranchMergeConflictError
+                        ? t('studio.publish.conflicts', { conflicts: error.conflicts.map((conflict) => `${conflict.type ?? '?'} ${conflict.keyword ?? conflict.id ?? ''} (${conflict.reason ?? '?'})`).join(', ') })
+                        : t(errorMessageKey(error)),
+                    type: 'error',
+                });
+            },
+        });
+    }
+
+    // What went wrong with the repair: the start of the check's log, what is missing, or the request's error.
+    function repairProblem(error: unknown): string {
+        if (error instanceof ContentRepositoryRepairError) {
+            return error.result.length > REPAIR_RESULT_MAX_LENGTH ? `${error.result.slice(0, REPAIR_RESULT_MAX_LENGTH)}…` : error.result || t('studio.save.repairNoResult');
+        }
+
+        return t(error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error));
+    }
+
+    // Ctrl+S (⌘S on a Mac) saves, wherever the focus is in the Studio, and never opens the browser's "Save page"; it
+    // does nothing while the set cannot be saved. A key pressed in a template's frame stays in the frame.
+    useEffect(() => {
+        function handleSaveKey(event: KeyboardEvent) {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                save();
+            }
+        }
+
+        document.addEventListener('keydown', handleSaveKey);
+
+        return () => document.removeEventListener('keydown', handleSaveKey);
+    });
 
     // A key the page passed on, as its frame has the focus.
     function handleFrameKey(key: FrameKey) {
@@ -287,6 +402,53 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                         ))}
                     </TabsList>
                 </Tabs>
+                {/* Save sits with the templates, right (mockup `.pv-acts`, `#saveBtn`): icon and label, the icon alone on a phone. */}
+                {templates.length > 0 && (
+                    <div className={styles.actions}>
+                        {isSaved && (
+                            <Button
+                                variant="secondary"
+                                size={isPhone ? 'icon-lg' : 'sm'}
+                                aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : isChecked ? 'studio.check.checked' : 'studio.check.action') : undefined}
+                                title={t(isChecked ? 'studio.check.checkedTitle' : 'studio.check.actionTitle')}
+                                aria-busy={checkSet.isPending}
+                                disabled={!set || isChecked || checkSet.isPending || publishSet.isPending}
+                                onClick={check}
+                            >
+                                {checkSet.isPending
+                                    ? <LoaderCircleIcon size={14} className={styles.spinner} />
+                                    : isChecked ? <BadgeCheckIcon size={14} /> : <ListChecksIcon size={14} />}
+                                {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : isChecked ? 'studio.check.checked' : 'studio.check.action')}
+                            </Button>
+                        )}
+                        {isSaved && (
+                            <Button
+                                variant="secondary"
+                                size={isPhone ? 'icon-lg' : 'sm'}
+                                aria-label={isPhone ? t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action') : undefined}
+                                title={t(isChecked ? 'studio.publish.actionTitle' : 'studio.publish.needsCheck')}
+                                aria-busy={publishSet.isPending}
+                                disabled={!set || !isChecked || publishSet.isPending || saveSet.isPending}
+                                onClick={publish}
+                            >
+                                {publishSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <GitMergeIcon size={14} />}
+                                {!isPhone && t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action')}
+                            </Button>
+                        )}
+                        <Button
+                            variant="secondary"
+                            size={isPhone ? 'icon-lg' : 'sm'}
+                            aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : isSaved ? 'studio.save.saved' : 'studio.save.action') : undefined}
+                            title={t(isSaved ? 'studio.save.savedTitle' : 'studio.save.actionTitle')}
+                            aria-busy={saveSet.isPending}
+                            disabled={!canSave}
+                            onClick={save}
+                        >
+                            {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
+                            {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : isSaved ? 'studio.save.saved' : 'studio.save.action')}
+                        </Button>
+                    </div>
+                )}
             </div>
 
             {/* A click beside the page clears the selection (mockup: a click in the preview on no element). */}
@@ -335,7 +497,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                         </Button>
                                     </div>
                                     <div className={styles.thumb}>
-                                        <TemplateFrame setId={setId} name={template.key} path={path} variant="thumbnail" />
+                                        {isSavedKnown && <TemplateFrame setId={setId} name={template.key} path={path} cmsTemplate={cmsTemplate(template.key)} variant="thumbnail" />}
                                     </div>
                                 </div>
                             );
@@ -370,35 +532,38 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                 </span>
                             </>
                         )}
-                        <TemplateFrame
-                            key={open.key}
-                            setId={setId}
-                            name={open.key}
-                            path={templateFile(open, i18n.language)}
-                            isMobile={isMobile}
-                            onLink={followLink}
-                            anchor={anchor}
-                            isEditing={isEditing}
-                            onSelection={setSelection}
-                            onKey={handleFrameKey}
-                            onElements={setElements}
-                            onHover={setHovered}
-                            command={command}
-                        >
-                            {hasSelection && selection?.rect && (
-                                <div role="toolbar" aria-label={t('studio.selection.count', { count: selection.count })} className={styles.selection} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom)}>
-                                    <span className={styles.selectionCount} aria-hidden="true">{selection.count}</span>
-                                    {selection.canSelectParent && (
-                                        <Button variant="ghost" size="icon" aria-label={t('studio.selection.parent')} title={t('studio.selection.parent')} onClick={() => send('parent')}>
-                                            <ArrowUpIcon size={16} />
+                        {isSavedKnown && (
+                            <TemplateFrame
+                                key={open.key}
+                                setId={setId}
+                                name={open.key}
+                                path={templateFile(open, i18n.language)}
+                                cmsTemplate={cmsTemplate(open.key)}
+                                isMobile={isMobile}
+                                onLink={followLink}
+                                anchor={anchor}
+                                isEditing={isEditing}
+                                onSelection={setSelection}
+                                onKey={handleFrameKey}
+                                onElements={setElements}
+                                onHover={setHovered}
+                                command={command}
+                            >
+                                {hasSelection && selection?.rect && (
+                                    <div role="toolbar" aria-label={t('studio.selection.count', { count: selection.count })} className={styles.selection} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom)}>
+                                        <span className={styles.selectionCount} aria-hidden="true">{selection.count}</span>
+                                        {selection.canSelectParent && (
+                                            <Button variant="ghost" size="icon" aria-label={t('studio.selection.parent')} title={t('studio.selection.parent')} onClick={() => send('parent')}>
+                                                <ArrowUpIcon size={16} />
+                                            </Button>
+                                        )}
+                                        <Button variant="ghost" size="icon" aria-label={t('studio.selection.clear')} title={t('studio.selection.clear')} onClick={() => send('clear')}>
+                                            <XIcon size={16} />
                                         </Button>
-                                    )}
-                                    <Button variant="ghost" size="icon" aria-label={t('studio.selection.clear')} title={t('studio.selection.clear')} onClick={() => send('clear')}>
-                                        <XIcon size={16} />
-                                    </Button>
-                                </div>
-                            )}
-                        </TemplateFrame>
+                                    </div>
+                                )}
+                            </TemplateFrame>
+                        )}
                     </>
                 )}
 
@@ -423,6 +588,9 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         </div>
     );
 }
+
+// How much of the repair's log a toast shows; the console gets all of it.
+const REPAIR_RESULT_MAX_LENGTH = 300;
 
 // Where the selection bar floats in the frame (mockup `hPlaceSelBar`): above the selection, below it when there is no
 // room above, inside the frame's edges; at the selection's left edge, or at its right edge when it lies in the right

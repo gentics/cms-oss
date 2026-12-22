@@ -18,6 +18,30 @@
   white-space: nowrap;
 }
 
+/* Save, right in the bar (mockup `.pv-acts`): stays in view while the tabs scroll. */
+.actions {
+  position: sticky;
+  right: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 6px;
+  background: var(--bg-surface);
+}
+
+/* Saving and repairing: the icon turns until both are done. */
+.spinner {
+  animation: spin var(--duration-attention) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* The preview stage (mockup `.stage`, design.md §11), with room on top for what floats on it. */
 .stage {
   position: relative;

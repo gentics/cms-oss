@@ -5,7 +5,26 @@ import { useErrorNotificationStore } from '@shared/store/useErrorNotificationSto
 
 import { buildTemplateDocument } from '@/helper/designPage/designPage';
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
-import { deleteTemplateSet, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, type TemplateSet, TemplateSetNameTakenError } from '@/services/templateSetService/templateSetService';
+import {
+    checkTemplateSet,
+    cmsPreviewPage,
+    deleteTemplateSet,
+    fetchSavedPageTypes,
+    fetchSetTemplates,
+    fetchTemplateFile,
+    fetchTemplatePage,
+    fetchTemplateSet,
+    fetchTemplateSets,
+    importTemplateSet,
+    type OpenTemplateSet,
+    previewSavedTemplate,
+    publishTemplateSet,
+    repairTemplateSetContentRepository,
+    type SavedPageType,
+    saveTemplateSet,
+    type TemplateSet,
+    TemplateSetNameTakenError,
+} from '@/services/templateSetService/templateSetService';
 
 /** Query keys of the template sets. */
 export const templateSetKeys = {
@@ -17,8 +36,14 @@ export const templateSetKeys = {
     templates: (id: string, revisionId: string, variant: string | null) => ['template-sets', 'set', id, 'templates', revisionId, variant] as const,
     /** A page file of a set, ready for the frame with its files (`buildTemplateDocument`). */
     document: (id: string, path: string) => ['template-sets', 'set', id, 'document', path] as const,
+    /** The CMS's rendering of a set's saved templates, for the frame (`cmsDocument`). */
+    cmsDocuments: (id: string) => ['template-sets', 'set', id, 'cms-document'] as const,
+    /** The CMS's rendering of the saved template `templateId` with the files of the page file `path`. */
+    cmsDocument: (id: string, path: string, templateId: number) => ['template-sets', 'set', id, 'cms-document', templateId, path] as const,
     /** Any file of a set, e.g. a page's stylesheet or image. */
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
+    /** The page types of a revision of a set that its first save gave a CMS template (`fetchSavedPageTypes`). */
+    saved: (id: string, revisionId: string) => ['template-sets', 'set', id, 'saved', revisionId] as const,
 };
 
 /** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
@@ -59,17 +84,35 @@ export function useSetTemplates(id: string, revisionId: string, variant: string 
  * `buildTemplateDocument`). Each file is a query of its own (`fetchTemplateFile`), so pages that share a stylesheet
  * load it once. A revision's files never change, so nothing is read again while cached. A notification once loading
  * the page has failed for good; a file that fails is left out (`buildTemplateDocument`).
+ *
+ * With `cmsTemplate`, the page type's CMS template the set's first save created, the page is the CMS's rendering of an
+ * unsaved page with it instead (`previewSavedTemplate`, `cmsPreviewPage`), its files those of the portal implementation
+ * in the set's branch. It is read again after the next save (`useSaveTemplateSet`).
  */
-export function useTemplateDocument(id: string, path: string) {
+export function useTemplateDocument(id: string, path: string, cmsTemplate?: SavedPageType) {
     const queryClient = useQueryClient();
 
     return useQuery({
-        queryKey: templateSetKeys.document(id, path),
-        queryFn: async ({ signal }) => buildTemplateDocument(await fetchTemplatePage(path, signal), path, (file) => queryClient.fetchQuery({
-            queryKey: templateSetKeys.file(id, file),
-            queryFn: ({ signal: fileSignal }) => fetchTemplateFile(file, fileSignal),
-            staleTime: Infinity,
-        })),
+        queryKey: cmsTemplate ? templateSetKeys.cmsDocument(id, path, cmsTemplate.templateId) : templateSetKeys.document(id, path),
+        queryFn: async ({ signal }) => {
+            if (cmsTemplate) {
+                const set = await queryClient.fetchQuery({ queryKey: templateSetKeys.set(id), queryFn: ({ signal: setSignal }) => fetchTemplateSet(id, setSignal) });
+
+                if (!set) {
+                    throw new Error(`Design Studio: the template set ${id} does not exist.`);
+                }
+
+                const { html, loadFile } = cmsPreviewPage(await previewSavedTemplate(set, cmsTemplate.pageType, cmsTemplate.templateId), set, path);
+
+                return buildTemplateDocument(html, path, loadFile);
+            }
+
+            return buildTemplateDocument(await fetchTemplatePage(path, signal), path, (file) => queryClient.fetchQuery({
+                queryKey: templateSetKeys.file(id, file),
+                queryFn: ({ signal: fileSignal }) => fetchTemplateFile(file, fileSignal),
+                staleTime: Infinity,
+            }));
+        },
         staleTime: Infinity,
         meta: { errorMessageKey: 'studio.canvas.loadFailed' },
     });
@@ -112,6 +155,68 @@ export function useImportTemplateSet() {
             if (!(error instanceof TemplateSetNameTakenError)) {
                 useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.importFailed', detailKey: errorMessageKey(error) });
             }
+        },
+    });
+}
+
+/**
+ * The page types of the revision `revisionId` of the set `id` that have a CMS template (`fetchSavedPageTypes`): none
+ * until the set's first save. A notification once loading them has failed for good.
+ */
+export function useSavedPageTypes(id: string, revisionId: string) {
+    return useQuery({
+        queryKey: templateSetKeys.saved(id, revisionId),
+        queryFn: ({ signal }) => fetchSavedPageTypes(id, revisionId, signal),
+        meta: { errorMessageKey: 'studio.save.loadFailed' },
+    });
+}
+
+/**
+ * The first save of a set (`saveTemplateSet`, the open set as the variable), then the repair of its node's content
+ * repository (`repairTemplateSetContentRepository`), so that the portal has what the save wrote; pending until both are
+ * done. A failed repair does not undo the save: it resolves as `repairError`. Once saved, the set is at the revision
+ * the save wrote, whose saved page types hold what it created, the set and the list are read again, and so are the
+ * CMS's renderings of its templates. The caller shows the outcome: a `TemplateSetSaveError` names what is missing, a
+ * `TemplateSetConflictError` that another writer moved the set on.
+ */
+export function useSaveTemplateSet() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async (set: OpenTemplateSet) => {
+            const { revisionId, saved } = await saveTemplateSet(set);
+            const repairError = await repairTemplateSetContentRepository(set).then(() => null, (error: unknown) => error);
+
+            return { revisionId, saved, repairError };
+        },
+        onSuccess: ({ revisionId, saved }, set) => {
+            queryClient.setQueryData(templateSetKeys.saved(set.id, revisionId), saved);
+            const moved: OpenTemplateSet = { ...set, currentRevision: revisionId, versionCount: set.versionCount + 1, updatedAt: new Date() };
+
+            queryClient.setQueryData(templateSetKeys.set(set.id), moved);
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.cmsDocuments(set.id) });
+        },
+    });
+}
+
+/** Checks the open set before publishing (`checkTemplateSet`, a mock for now). The caller keeps the outcome. */
+export function useCheckTemplateSet() {
+    return useMutation({ mutationFn: (set: OpenTemplateSet) => checkTemplateSet(set) });
+}
+
+/**
+ * For testing (GPU-2808): publishes the open set (`publishTemplateSet`, the set as the variable): merges its branch,
+ * then repairs the content repository. Afterwards the CMS's renderings of its templates are read again.
+ */
+export function usePublishTemplateSet() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: (set: OpenTemplateSet) => publishTemplateSet(set),
+        onSuccess: (_result, set) => {
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.cmsDocuments(set.id) });
         },
     });
 }

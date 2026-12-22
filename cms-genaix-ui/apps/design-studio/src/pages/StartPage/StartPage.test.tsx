@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -226,6 +226,38 @@ describe('StartPage', () => {
         expect(fetch).toHaveBeenCalledWith('/rest/branch/s2', expect.objectContaining({ method: 'DELETE' }));
         expect(fetch).toHaveBeenCalledWith(`${ROOT}/branches/s2/design/design.json`, expect.objectContaining({ method: 'DELETE' }));
         expect(await screen.findByText('Set “Messe 2027 microsite” deleted')).toBeInTheDocument();
+    });
+
+    it('covers a set\'s card with the loading skeleton while it is being deleted, until it goes', async () => {
+        const user = userEvent.setup();
+        let answer = () => {};
+        const answered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+
+        await renderStartPage();
+        await screen.findAllByRole('article');
+
+        // The CMS answers deleting the branch only when told to.
+        const cms = vi.mocked(fetch).getMockImplementation()!;
+
+        vi.mocked(fetch).mockImplementation(async (input, init) => {
+            if (String(input) === '/rest/branch/s2' && init?.method === 'DELETE') {
+                await answered;
+            }
+
+            return cms(input, init);
+        });
+
+        await user.click(screen.getByRole('button', { name: 'Delete set “Messe 2027 microsite”' }));
+        await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+        await vi.waitFor(() => expect(screen.getByRole('article', { name: 'Messe 2027 microsite' })).toHaveAttribute('aria-busy', 'true'));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('article', { name: 'Stadtwerke relaunch' })).not.toHaveAttribute('aria-busy');
+
+        await act(async () => answer());
+        await vi.waitFor(() => expect(screen.queryByRole('article', { name: 'Messe 2027 microsite' })).not.toBeInTheDocument());
     });
 
     it('shows no "Set deleted" toast when deleting fails, and keeps the card', async () => {

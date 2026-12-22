@@ -8,6 +8,12 @@ import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
  * `decomposition.json` (`useDecomposition`); every change keeps the tag types before it, so a toast can undo it.
  * Changed (`isDirty`) until they are saved (`saved`) or another revision is loaded. Unsaved changes are lost when the
  * page is left or reloaded.
+ *
+ * It also holds the tag type whose settings the panel shows (`openTagTypeId`) and, for one just created, the draft: the tag
+ * types before it was created (mockup `hDraft`). Closing the settings of a draft without confirming it discards it,
+ * which restores those tag types (`closeSettings`); `reopen` undoes that. With the settings go the place of the tag
+ * type they were opened at (`openRegionId`), which the page shows (`FrameFocus`), and the part opened or hovered in
+ * the settings or on the page.
  */
 interface TagTypeState {
     /** The set and its revision the tag types were loaded from or last saved to; `null` before. */
@@ -16,6 +22,17 @@ interface TagTypeState {
     tagTypes: TagType[];
     /** The tag types as loaded or saved. */
     savedTagTypes: TagType[];
+    /** The tag type whose settings are open; `null` when none is. */
+    openTagTypeId: string | null;
+    /** The tag type just created whose settings are open, and the tag types before it was created. */
+    draft: TagTypeDraft | null;
+    /** The place (`region_id`) the settings were opened at; `null`: its first place on the open template. */
+    openRegionId: string | null;
+    /** The part opened by a click on its pin in the page (mockup `hOpenPart`), and the one hovered there or in the settings. */
+    openPartId: string | null;
+    hoveredPartId: string | null;
+    /** "Link all" in the settings is on: Confirm links the look-alikes (mockup `hLinkDraft`); dropped with the settings. */
+    isLinkAllOn: boolean;
     /**
      * The tag types of a set's revision: taken unless the same revision is loaded already, so a fetch again does not
      * drop unsaved changes.
@@ -25,18 +42,51 @@ interface TagTypeState {
     change: (tagTypes: TagType[]) => () => boolean;
     /** They were saved as the revision `revisionId`. */
     saved: (revisionId: string, tagTypes: TagType[]) => void;
+    /**
+     * Opens the settings of the tag type `id`, at its place `regionId`; with `before`, as a draft created from those
+     * tag types (split off from the tag type named `from`).
+     */
+    openSettings: (id: string, options?: { before?: TagType[]; from?: string; regionId?: string }) => void;
+    setOpenPart: (partId: string | null) => void;
+    setHoveredPart: (partId: string | null) => void;
+    setLinkAllOn: (isOn: boolean) => void;
+    /**
+     * Closes the settings. A draft is discarded: the tag types before it come back, unless it is gone already; the
+     * result says what was discarded, for `reopen`, else `null`.
+     */
+    closeSettings: () => DiscardedDraft | null;
+    /** Closes the settings and ends the draft without discarding it (it was confirmed or dissolved). */
+    finishSettings: () => void;
+    /** Undoes a discard: the draft and its settings come back, as long as nothing changed since (`false` otherwise). */
+    reopen: (discarded: DiscardedDraft) => boolean;
     reset: () => void;
 }
+
+export interface TagTypeDraft {
+    id: string;
+    before: TagType[];
+    /** The name of the tag type it was split off from. */
+    from?: string;
+}
+
+/** A discarded draft: its name, and the tag types with it (`after`) and without it (`before`). */
+export interface DiscardedDraft extends TagTypeDraft {
+    name: string;
+    after: TagType[];
+}
+
+const closed = { openTagTypeId: null, draft: null, openRegionId: null, openPartId: null, hoveredPartId: null, isLinkAllOn: false };
 
 export const useTagTypeStore = create<TagTypeState>((set, get) => ({
     setId: null,
     revisionId: null,
     tagTypes: [],
     savedTagTypes: [],
+    ...closed,
 
     load: (setId, revisionId, tagTypes) => {
         if (get().setId !== setId || get().revisionId !== revisionId) {
-            set({ setId, revisionId, tagTypes, savedTagTypes: tagTypes });
+            set({ setId, revisionId, tagTypes, savedTagTypes: tagTypes, ...closed });
         }
     },
 
@@ -58,7 +108,48 @@ export const useTagTypeStore = create<TagTypeState>((set, get) => ({
 
     saved: (revisionId, tagTypes) => set({ revisionId, savedTagTypes: tagTypes }),
 
-    reset: () => set({ setId: null, revisionId: null, tagTypes: [], savedTagTypes: [] }),
+    openSettings: (id, { before, from, regionId } = {}) => set({
+        ...closed,
+        openTagTypeId: id,
+        draft: before ? { id, before, ...(from ? { from } : {}) } : null,
+        openRegionId: regionId ?? null,
+    }),
+
+    setOpenPart: (openPartId) => set({ openPartId }),
+
+    setHoveredPart: (hoveredPartId) => set({ hoveredPartId }),
+    setLinkAllOn: (isLinkAllOn) => set({ isLinkAllOn }),
+
+    closeSettings: () => {
+        const { draft, tagTypes } = get();
+        const tagType = draft && tagTypes.find((entry) => entry.id === draft.id);
+
+        if (!draft || !tagType) {
+            set(closed);
+
+            return null;
+        }
+
+        set({ tagTypes: draft.before, ...closed });
+
+        return { ...draft, name: tagType.name, after: tagTypes };
+    },
+
+    finishSettings: () => set(closed),
+
+    reopen: (discarded) => {
+        if (get().tagTypes !== discarded.before) {
+            return false;
+        }
+
+        const { name: _name, after, ...draft } = discarded;
+
+        set({ tagTypes: after, openTagTypeId: discarded.id, draft });
+
+        return true;
+    },
+
+    reset: () => set({ setId: null, revisionId: null, tagTypes: [], savedTagTypes: [], ...closed }),
 }));
 
 /** Whether the tag types changed since they were loaded or saved. */

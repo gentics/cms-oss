@@ -10,7 +10,8 @@ const labels = {
 };
 const colors = {
     interactive: '#029ddd', interactiveRgb: '2, 157, 221', interactiveFill: '#1aa4de', onFill: '#fff',
-    fgPrimary: '#004c77', bgSurface: '#fff', fgSecondaryRgb: '62, 72, 80', font: 'system-ui',
+    fgPrimary: '#004c77', bgSurface: '#fff', fgSecondaryRgb: '62, 72, 80', fgSecondary: '#3e4850', fgMuted: '#697278',
+    bgPreviewStage: '#eaf4fc', font: 'system-ui', durationState: '.13s', easing: 'ease',
     tagContent: '#1b6b4a', tagStatic: '#697278', tagIntegration: '#004c77',
 };
 
@@ -613,6 +614,145 @@ describe('startFrameEditing', () => {
         expect(lookAlikes()).toHaveLength(1);
         // Neither changes the selection.
         expect(frame.selection().ids).toEqual([head2]);
+    });
+
+    it('passes a click on a tag type\'s label on to the Studio with its area\'s id (mockup `.gtag`), without selecting', () => {
+        const frame = start(true, cards, cardPlaces);
+        const tree = frame.messages().filter((message) => message.type === 'gx-frame-tree').at(-1)?.elements as FrameElement[];
+        const idOf = (name: string) => tree.find((element) => element.selector.endsWith(name))!.id;
+        const clicks = () => frame.messages().filter((message) => message.type === 'gx-frame-tag-type' || message.type === 'gx-frame-look-alike');
+
+        frame.send({ type: 'gx-frame-groups', groups: [
+            { areaId: idOf('article:nth-of-type(1)'), memberIds: [], label: 'Card', kind: 'content', isGhost: false, isHovered: false },
+        ] });
+
+        const host = frame.win.document.documentElement.querySelector('gx-editing')!;
+        const label = frame.outlines('grp')[0]!.querySelector('.label')!;
+
+        expect(frame.win.getComputedStyle(label).pointerEvents).toBe('auto');
+        // jsdom lays out nothing, so the label's box is at 0, 0.
+        host.dispatchEvent(new frame.win.MouseEvent('click', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
+        expect(clicks()).toEqual([{ type: 'gx-frame-tag-type', id: idOf('article:nth-of-type(1)') }]);
+        expect(frame.selection().ids).toEqual([]);
+    });
+
+    describe('with a tag type\'s settings open (focus)', () => {
+        function focused() {
+            const frame = start(true, cards, cardPlaces);
+            const tree = frame.messages().filter((message) => message.type === 'gx-frame-tree').at(-1)?.elements as FrameElement[];
+            const idOf = (name: string) => tree.find((element) => element.selector.endsWith(name))!.id;
+            const pin = (index: number, name: string, isFixed = false) => ({ index, elementId: idOf(name), number: index + 1, isFixed, isOpen: false, isHovered: false });
+
+            frame.send({ type: 'gx-frame-groups', groups: [
+                { areaId: idOf('article:nth-of-type(2)'), memberIds: [], label: 'Card', kind: 'content', isGhost: false, isHovered: false },
+            ] });
+            frame.send({ type: 'gx-frame-focus', focus: {
+                holeIds: [idOf('article:nth-of-type(2) > h3'), idOf('article:nth-of-type(2) > p')],
+                pins: [pin(0, 'article:nth-of-type(2) > h3'), pin(1, 'article:nth-of-type(2) > p', true)],
+            } });
+
+            const host = frame.win.document.documentElement.querySelector('gx-editing')!;
+            // On the outlines' host; jsdom lays out nothing, so every pin and box is at 0, 0.
+            const onHost = (type: string, x = 0) => host.dispatchEvent(new frame.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: x }));
+
+            return { ...frame, idOf, pin, onHost };
+        }
+
+        it('draws the page under a dark layer with a hole around each element of the place, and a numbered pin left of each part, instead of the outlines', () => {
+            const frame = focused();
+            const holes = frame.outlines('dim')[0]!.querySelectorAll('mask g rect');
+
+            expect(frame.outlines('all')).toEqual([]);
+            expect(frame.outlines('grp')).toEqual([]);
+            // 4 px around each element (mockup `hDim`).
+            expect(Array.from(holes).map((hole) => ['x', 'y', 'width', 'height'].map((name) => hole.getAttribute(name)))).toEqual([
+                ['306', '6', '208', '38'],
+                ['306', '46', '208', '28'],
+            ]);
+            // The smaller element first; each pin 22 px left of its element at half its height; a fixed part dashed.
+            expect(frame.outlines('pc').map((part) => part.className)).toEqual(['pc fixed', 'pc']);
+            expect(frame.outlines('pc-pin').map((pin) => [pin.textContent, (pin as HTMLElement).style.left, (pin as HTMLElement).style.top])).toEqual([
+                ['2', '278px', '50px'],
+                ['1', '278px', '15px'],
+            ]);
+            expect(frame.outlines('pc-box').map((box) => (box as HTMLElement).style.cssText)).toEqual([
+                'left: 310px; top: 50px; width: 200px; height: 20px;',
+                'left: 310px; top: 10px; width: 200px; height: 30px;',
+            ]);
+        });
+
+        it('moves a pin up or down, then further left, when its place is taken', () => {
+            const frame = focused();
+
+            frame.send({ type: 'gx-frame-focus', focus: {
+                holeIds: [],
+                // Two parts on one tall element: the second pin goes 24 px up, still beside it.
+                pins: [frame.pin(0, 'article:nth-of-type(2)'), frame.pin(1, 'article:nth-of-type(2)')],
+            } });
+
+            expect(frame.outlines('pc-pin').map((pin) => [(pin as HTMLElement).style.left, (pin as HTMLElement).style.top])).toEqual([
+                ['268px', '90px'],
+                ['268px', '66px'],
+            ]);
+
+            // On a short element there is no room up or down, and the line would cross the first pin anywhere left of
+            // it: the last place, 96 px further left (mockup `hSpots`).
+            frame.send({ type: 'gx-frame-focus', focus: {
+                holeIds: [],
+                pins: [frame.pin(0, 'article:nth-of-type(2) > h3'), frame.pin(1, 'article:nth-of-type(2) > h3')],
+            } });
+
+            expect(frame.outlines('pc-pin').map((pin) => [(pin as HTMLElement).style.left, (pin as HTMLElement).style.top])).toEqual([
+                ['278px', '15px'],
+                ['182px', '15px'],
+            ]);
+        });
+
+        it('marks the open and the hovered part', () => {
+            const frame = focused();
+
+            frame.send({ type: 'gx-frame-focus', focus: {
+                holeIds: [],
+                pins: [{ ...frame.pin(0, 'article:nth-of-type(2) > h3'), isOpen: true }, { ...frame.pin(1, 'article:nth-of-type(2) > p'), isHovered: true }],
+            } });
+
+            expect(frame.outlines('pc').map((part) => part.className)).toEqual(['pc hov', 'pc hot']);
+        });
+
+        it('reports a click on a pin and its hover; a click in the place does nothing, one beside it ends the focus', () => {
+            const frame = focused();
+            const sent = (type: string) => frame.messages().filter((message) => message.type === type);
+
+            frame.onHost('mousemove');
+            expect(sent('gx-frame-part-hover')).toEqual([{ type: 'gx-frame-part-hover', index: 1 }]);
+            frame.onHost('click');
+            expect(sent('gx-frame-part')).toEqual([{ type: 'gx-frame-part', index: 1 }]);
+
+            frame.hover('head2');
+            expect(sent('gx-frame-part-hover').at(-1)).toEqual({ type: 'gx-frame-part-hover', index: null });
+            frame.click('head2');
+            expect(sent('gx-frame-focus-close')).toEqual([]);
+            frame.click('head1');
+            expect(sent('gx-frame-focus-close')).toEqual([{ type: 'gx-frame-focus-close' }]);
+            // Nothing selected or hovered on the way.
+            expect(frame.selection().ids).toEqual([]);
+            expect(frame.outlines('hover')).toEqual([]);
+        });
+
+        it('passes on only Esc, and draws the outlines again when it ends', () => {
+            const frame = focused();
+
+            for (const key of ['g', 'a', 'ArrowLeft', 'Escape']) {
+                frame.press(key, 'head2');
+            }
+
+            expect(frame.keys()).toEqual(['Escape']);
+            expect(frame.selection().ids).toEqual([]);
+
+            frame.send({ type: 'gx-frame-focus', focus: null });
+            expect(frame.outlines('dim')).toEqual([]);
+            expect(frame.outlines('grp')).toHaveLength(1);
+        });
     });
 
     it('passes the tag types\' keys on to the Studio: G, Shift+G, L, Delete and Backspace', () => {

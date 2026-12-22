@@ -6,6 +6,7 @@ import { Button } from '@shared/components/ui/button';
 import { useToast } from '@shared/components/ui/use-toast';
 
 import { absolute, isOnPage, type PageView, type TagType, type TagTypeSpot } from '@/helper/tagTypeStructure/tagTypeStructure';
+import { useTagTypeActions } from '@/hooks/useTagTypeActions';
 import { useSaveTagTypes, useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import { useEditingStore } from '@/store/useEditingStore';
 import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
@@ -20,7 +21,8 @@ const ICONS: Record<TagType['kind'], LucideIcon> = { content: ComponentIcon, lay
  * those with a place on it, a list followed by its item's tag type, unconfirmed ones first. A tag type's row: chevron,
  * its kind's icon in its kind's colour, its name, how many places it has on the template, its kind and whether it is
  * confirmed; a click opens or closes it (open at first). Below it each place on the template, named after its content
- * (its heading, else its first text or link, else "<tag type> <n>"); a click selects the place's elements.
+ * (its heading, else its first text or link, else "<tag type> <n>"); a click opens the tag type's settings at that
+ * place ("exactly that tag, with its settings").
  * Hovering a tag type's row lets all its places glow in the page, hovering a place only that one (mockup `.grp.hov`,
  * `useEditingStore.hoveredRegionIds`); so does the focus. Above them "Save", while they changed since loaded or saved
  * (`SaveTagTypes`).
@@ -29,8 +31,8 @@ export function TagTypeList() {
     const { t } = useTranslation();
     const templateKey = useEditingStore((state) => state.templateKey);
     const elements = useEditingStore((state) => state.elements);
-    const send = useEditingStore((state) => state.send);
     const setHoveredRegions = useEditingStore((state) => state.setHoveredRegions);
+    const { openTagType } = useTagTypeActions();
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
     const setId = useTagTypeStore((state) => state.setId);
     const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
@@ -47,13 +49,6 @@ export function TagTypeList() {
 
             return next;
         });
-    }
-
-    // The frame's ids of a place's elements: its area and its parts' elements.
-    function elementIds(tagType: TagType, spot: TagTypeSpot) {
-        const selectors = [spot.selector, ...partSelectors(tagType, spot)];
-
-        return elements.filter((element) => selectors.includes(element.selector)).map((element) => element.id);
     }
 
     // A place's name (mockup `tagLabel`): its heading, else its first text or link, else "<tag type> <n>".
@@ -112,7 +107,7 @@ export function TagTypeList() {
                                 <Button
                                     variant="row"
                                     size="row"
-                                    onClick={() => send({ name: 'select', ids: elementIds(tagType, spot) })}
+                                    onClick={() => openTagType(tagType.id, spot.region_id)}
                                     {...hoverProps([spot.region_id])}
                                 >
                                     <span className={styles.dot} aria-hidden="true" />

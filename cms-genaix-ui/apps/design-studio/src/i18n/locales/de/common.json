@@ -91,6 +91,8 @@
             "templates": "Templates",
             "allTemplates": "Alle Templates",
             "allTemplatesTitle": "Alle Templates (Esc)",
+            "backToTemplate": "Zurück zum Template {{name}}",
+            "backToTemplateTitle": "Zurück zum Template (Esc)",
             "previous": "Vorheriges Template (←)",
             "next": "Nächstes Template (→)",
             "open": "{{name}} öffnen",
@@ -184,7 +186,8 @@
                 "takenOut_one": "{{count}} Element herausgenommen",
                 "takenOut_other": "{{count}} Elemente herausgenommen",
                 "dissolved": "„{{name}}“ aufgelöst",
-                "saved": "Tagtypen gespeichert"
+                "saved": "Tagtypen gespeichert",
+                "discarded": "„{{name}}“ verworfen – nicht bestätigt"
             },
             "kind": {
                 "content": "Inhalt",
@@ -203,7 +206,67 @@
             "unsaved": "Nicht gespeichert",
             "loadFailed": "Die Tagtypen konnten nicht geladen werden.",
             "saveFailed": "Die Tagtypen konnten nicht gespeichert werden.",
-            "changedMeanwhile": "Jemand hat das Set inzwischen gespeichert. Laden Sie es neu, um diese Version zu sehen."
+            "changedMeanwhile": "Jemand hat das Set inzwischen gespeichert. Laden Sie es neu, um diese Version zu sehen.",
+            "edit": "Einstellungen des Tagtyps öffnen",
+            "settings": {
+                "label": "Einstellungen von „{{name}}“",
+                "back": "Alle Tagtypen",
+                "name": "Name des Tagtyps",
+                "reusable": "Wiederverwendbar",
+                "reusableDescription": "Kommt in den Baukasten. Redakteure können ihn auf jeder Seite einfügen, andere Templates nutzen ihn auch.",
+                "only": "Nur in diesem Template",
+                "onlyDescription": "Fest an dieser Stelle eingebaut. Immer hier, kann nicht verschoben oder anderswo genutzt werden.",
+                "type": "Typ",
+                "contentHint": "Redakteure füllen ihn aus.",
+                "layoutHint": "Reines Markup. Niemand bearbeitet es.",
+                "integrationHint": "Wird aus einem anderen System befüllt.",
+                "linkAll": "Alle verknüpfen",
+                "linkAllTitle": "+{{count}} gleich · {{template}}",
+                "info": "Erklärungen",
+                "change": "Was können Redakteure ändern?",
+                "changeHint": "Die Nummern entsprechen den Stellen in der Vorschau. Klicken Sie eine an, um Details zu sehen.",
+                "externalHead": "Was braucht der externe Dienst?",
+                "externalInfo": "Die Anbindung an den Dienst steckt schon im HTML. Hier stehen nur die Felder, die er auf der Seite braucht – z. B. ein E-Mail-Feld und ein Absende-Button für eine Newsletter-Anmeldung. Redakteure können sie nicht ändern.",
+                "role": "Rolle",
+                "roleInput": "Eingabefeld",
+                "roleButton": "Button · Absenden",
+                "roleOutput": "Anzeige",
+                "inputTypes": {
+                    "text": "Text",
+                    "email": "E-Mail",
+                    "password": "Passwort",
+                    "number": "Zahl",
+                    "tel": "Telefon",
+                    "url": "Webadresse",
+                    "date": "Datum",
+                    "time": "Uhrzeit",
+                    "checkbox": "Ankreuzfeld",
+                    "radio": "Auswahlknopf",
+                    "file": "Datei-Upload"
+                },
+                "contentNeedsParts": "Zuerst Teile mit „Hinzufügen zu“ ergänzen.",
+                "staticBody": "Bleibt genau so, wie es im Template ist. Redakteure können hier nichts ändern.",
+                "parts": "Teile",
+                "partName": "Name",
+                "editable": "Bearbeitbar",
+                "required": "Pflicht",
+                "fixed": "Fest",
+                "removePart": "Teil entfernen",
+                "lastPart": "Der letzte Teil kann nicht entfernt werden. Stattdessen auf „Nur Layout“ umstellen.",
+                "confirm": "Bestätigen",
+                "updated": "Tagtyp aktualisiert",
+                "dissolve": "„{{name}}“ auflösen"
+            },
+            "fieldType": {
+                "string": "Kurzer Text",
+                "text": "Text",
+                "html": "Formatierter Text",
+                "image": "Bild",
+                "link": "Link",
+                "select": "Auswahlliste",
+                "reference": "Verweis auf Inhalte",
+                "input": "Eingabefeld"
+            }
         }
     }
 }

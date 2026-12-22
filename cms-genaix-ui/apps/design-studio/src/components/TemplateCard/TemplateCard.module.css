@@ -132,3 +132,28 @@
     opacity: 1;
   }
 }
+
+/* Being deleted: the loading skeleton over the whole card (design.md "Lädt", "Läuft: Skeleton über dem Element"). */
+.deleting {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(var(--fg-primary-rgb), .05), rgba(var(--fg-primary-rgb), .11), rgba(var(--fg-primary-rgb), .05));
+  background-size: 200% 100%;
+  animation: shimmer var(--duration-skeleton) linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deleting {
+    animation: none;
+  }
+}

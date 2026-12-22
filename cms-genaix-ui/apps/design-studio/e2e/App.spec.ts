@@ -295,17 +295,19 @@ test.describe('App', () => {
         await bar.getByRole('button', { name: 'Select parent' }).click();
         await expect(bar).toHaveAccessibleName('5 selected');
         await page.keyboard.press('g');
-        await expect(page.getByText('“Tag type 1” created')).toBeVisible();
         await expect(bar).toBeHidden();
+        // Its settings open as a draft: "created" comes with Confirm.
+        await panel.getByRole('button', { name: 'Confirm' }).click();
+        await expect(page.getByText('“Tag type 1” created')).toBeVisible();
 
         await panel.getByRole('tab', { name: /Tag types/ }).last().click();
         await expect(list.getByRole('button', { name: 'Tag type 1 · 1 place · Content · Confirmed' })).toBeVisible();
 
-        // The other two teasers are built alike: their labels link them.
+        // The other two teasers are built alike: their labels, at their frames' top right, link them.
         for (const index of [1, 2]) {
             const box = (await teasers.nth(index).boundingBox())!;
 
-            await page.mouse.click(box.x + 12, box.y - 10);
+            await page.mouse.click(box.x + box.width - 10, box.y + 4);
             await expect(page.getByText('Linked with “Tag type 1”')).toHaveCount(index);
         }
 
@@ -347,6 +349,7 @@ test.describe('App', () => {
         await expect(bar).toHaveAccessibleName('1 selected');
         await expect(bar.getByRole('button', { name: 'Split off from “Tag type 1” into a tag type of its own (G)' })).toBeVisible();
         await page.keyboard.press('g');
+        await panel.getByRole('button', { name: 'Confirm' }).click();
         await expect(page.getByText('“Tag type 2” split off from “Tag type 1”')).toBeVisible();
         await expect(list.locator('button[aria-expanded]')).toHaveCount(2);
 
@@ -365,8 +368,10 @@ test.describe('App', () => {
 
         const home = page.frameLocator('iframe[title="Template home"]');
         const bar = page.getByRole('toolbar');
-        const list = page.getByRole('complementary', { name: 'Panel' }).getByRole('list', { name: 'Tag types of the set' });
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+        const list = panel.getByRole('list', { name: 'Tag types of the set' });
         const teasers = home.getByRole('article');
+        const confirm = panel.getByRole('button', { name: 'Confirm' });
 
         // A frame around the three teasers.
         const first = (await teasers.first().boundingBox())!;
@@ -384,14 +389,16 @@ test.describe('App', () => {
 
         await expect(question).toContainText('One tag type for all 3 items – extendable as a list.');
         await question.getByRole('button', { name: 'Save as repetition' }).click();
+        await confirm.click();
         await expect(page.getByText('“Tag type 1 list” created')).toBeVisible();
 
         await page.getByRole('complementary', { name: 'Panel' }).getByRole('tab', { name: /Tag types/ }).last().click();
-        // The list first, then its item's tag type.
+        // Confirm confirms the list; its item's tag type is still to be confirmed (mockup `hMakeRepeatList`), so it comes
+        // first, as unconfirmed ones do.
         const rows = list.locator('button[aria-expanded]');
 
-        await expect(rows.nth(0)).toHaveAccessibleName('Tag type 1 list · 1 place · Content · Repeats · Confirmed');
-        await expect(rows.nth(1)).toHaveAccessibleName('Tag type 1 · 3 places · Content · Confirmed');
+        await expect(rows.nth(0)).toHaveAccessibleName('Tag type 1 · 3 places · Content · Review');
+        await expect(rows.nth(1)).toHaveAccessibleName('Tag type 1 list · 1 place · Content · Repeats · Confirmed');
 
         // The hero's heading and its text, each a tag type, combined into one.
         const hero = home.getByRole('heading', { level: 1 });
@@ -402,16 +409,21 @@ test.describe('App', () => {
         await hero.click();
         await expect(bar).toHaveAccessibleName('1 selected');
         await page.keyboard.press('g');
+        await confirm.click();
         await expect(page.getByText('“Tag type 3” created')).toBeVisible();
         await intro.click();
         await expect(bar).toHaveAccessibleName('1 selected');
         await page.keyboard.press('g');
+        await confirm.click();
         await expect(page.getByText('“Tag type 4” created')).toBeVisible();
         await hero.click();
         await intro.click({ modifiers: ['Shift'] });
         await bar.getByRole('button', { name: 'Combine 2 tag types into one' }).click();
         // Named after the first.
         await expect(page.getByText('2 tag types combined into “Tag type 3”')).toBeVisible();
+        // Its settings open (mockup `hMergePicked`); back to the list.
+        await expect(panel.getByRole('region', { name: 'Settings of “Tag type 3”' })).toBeVisible();
+        await panel.getByRole('button', { name: 'All tag types' }).click();
         await expect(rows).toHaveCount(3);
     });
 
@@ -429,6 +441,7 @@ test.describe('App', () => {
         await heading.click();
         await expect(bar).toHaveAccessibleName('1 selected');
         await page.keyboard.press('g');
+        await panel.getByRole('button', { name: 'Confirm' }).click();
         await expect(page.getByText('“Tag type 1” created')).toBeVisible();
         await panel.getByRole('tab', { name: /Tag types/ }).last().click();
         await save.click();

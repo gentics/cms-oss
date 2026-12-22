@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FrameElement } from '@/helper/frameEditing/frameEditing';
 
 import {
-    addTo, alsoAloneOn, blockedBy, combine, commonArea, dissolve, expandEverywhere, findRepeats, group, link, linkCandidates, lookAlikes, makeRepeatList,
+    addTo, alsoAloneOn, blockedBy, combine, commonArea, dissolve, expandEverywhere, findRepeats, group, link, linkAll, linkCandidates, lookAlikes, makeRepeatList,
     type PageView, selectionInfo, type TagType, type TagTypeNames, tagTypesOn, takeOut,
 } from './tagTypeStructure';
 
@@ -53,12 +53,12 @@ describe('tag types', () => {
 
         expect(id).toBe('tt-1');
         expect(tagTypes).toEqual([{
-            id: 'tt-1', name: 'Tag type 1', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            id: 'tt-1', name: 'Tag type 1', kind: 'content', reusable: false, confirmed: false, source: 'hand',
             spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > main > div.grid > article:nth-of-type(1)' }],
             parts: [
-                { id: 'p1', name: 'heading', element: 'h3', field_types: ['heading'], editors: 'editable' },
+                { id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'editable' },
                 { id: 'p2', name: 'image', element: 'img@src', field_types: ['image'], editors: 'editable' },
-                { id: 'p3', name: 'text', element: 'p', field_types: ['text'], editors: 'editable' },
+                { id: 'p3', name: 'text', element: 'p', field_types: ['text', 'html'], editors: 'editable' },
             ],
         }]);
 
@@ -70,7 +70,7 @@ describe('tag types', () => {
             name: 'Tag type 2', spots: [{ region_id: 'rg-2', selector: 'body' }],
             parts: [{ name: 'heading', element: 'main > h2' }, { name: 'text', element: 'footer > p' }],
         });
-        expect(group([], home, [title], names).tagTypes[0].parts).toEqual([{ id: 'p1', name: 'heading', element: ':scope', field_types: ['heading'], editors: 'editable' }]);
+        expect(group([], home, [title], names).tagTypes[0].parts).toEqual([{ id: 'p1', name: 'heading', element: ':scope', field_types: ['string', 'text'], editors: 'editable' }]);
         expect(group([], home, [card1[1], card2[1]], names).tagTypes[0].parts?.map((part) => part.name)).toEqual(['heading', 'heading 2']);
     });
 
@@ -167,13 +167,13 @@ describe('tag types', () => {
         const { tagTypes, id } = combine(two, home, info.owners, names);
 
         expect(tagTypes).toEqual([{
-            id: 'tt-3', name: 'Tag type 1', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            id: 'tt-3', name: 'Tag type 1', kind: 'content', reusable: false, confirmed: false, source: 'hand',
             spots: [{ region_id: 'rg-3', page_type: 'home', selector: 'body > main' }],
             parts: [
-                { id: 'p1', name: 'heading', element: 'h2', field_types: ['heading'], editors: 'editable' },
-                { id: 'p2', name: 'heading 2', element: 'div.grid > article:nth-of-type(1) > h3', field_types: ['heading'], editors: 'editable' },
+                { id: 'p1', name: 'heading', element: 'h2', field_types: ['string', 'text'], editors: 'editable' },
+                { id: 'p2', name: 'heading 2', element: 'div.grid > article:nth-of-type(1) > h3', field_types: ['string', 'text'], editors: 'editable' },
                 { id: 'p3', name: 'image', element: 'div.grid > article:nth-of-type(1) > img@src', field_types: ['image'], editors: 'editable' },
-                { id: 'p4', name: 'text', element: 'div.grid > article:nth-of-type(1) > p', field_types: ['text'], editors: 'editable' },
+                { id: 'p4', name: 'text', element: 'div.grid > article:nth-of-type(1) > p', field_types: ['text', 'html'], editors: 'editable' },
             ],
         }]);
         expect(id).toBe('tt-3');
@@ -222,6 +222,25 @@ describe('tag types', () => {
         expect(lookAlikes(group([], home, [card1[1]], names).tagTypes, home)).toEqual([]);
     });
 
+    it('links every look-alike of a tag type on the page at once, not those of another tag type', () => {
+        const card4 = card(4, true);
+        const page: PageView = { pageType: 'home', elements: [...home.elements, ...card4] };
+        const cards = group([], page, card1, names).tagTypes;
+        // A second tag type, made of the footer's text: its look-alikes are not linked.
+        const tagTypes = [...cards, ...group(cards, page, [note], names).tagTypes.filter((tagType) => tagType.id !== 'tt-1')];
+
+        expect(lookAlikes(tagTypes, page).filter(({ id }) => id === 'tt-1').map(({ area }) => area.selector)).toEqual([card2[0].selector, card4[0].selector]);
+
+        const linked = linkAll(tagTypes, page, 'tt-1');
+
+        expect(linked[0].spots.map((entry) => entry.selector)).toEqual([card1[0].selector, card2[0].selector, card4[0].selector]);
+        expect(lookAlikes(linked, page).filter(({ id }) => id === 'tt-1')).toEqual([]);
+        expect(linked.slice(1)).toEqual(tagTypes.slice(1));
+        // Nothing to link, or no such tag type: unchanged.
+        expect(linkAll(linked, page, 'tt-1')).toEqual(linked);
+        expect(linkAll(tagTypes, page, 'tt-9')).toBe(tagTypes);
+    });
+
     it('finds repeated items in the selection and makes them a list around one tag type', () => {
         const selected = [title, grid, ...card1, ...card2, ...card3];
         const items = findRepeats([], home, selected);
@@ -254,6 +273,8 @@ describe('tag types', () => {
             expect(blockedBy(operation, tagTypes, selectionInfo(tagTypes, home, [card1[1], title]))).toBe('integration');
         }
 
+        // Its settings stay open to it.
+        expect(blockedBy('edit', tagTypes, selectionInfo(tagTypes, home, [card1[1]]))).toBeNull();
         expect(blockedBy('combine', tagTypes, selectionInfo(tagTypes, home, [footer, title]))).toBe('static');
         expect(blockedBy('combine', tagTypes, selectionInfo(tagTypes, home, [note, title]))).toBe('static');
         expect(blockedBy('link', tagTypes, selectionInfo(tagTypes, home, [footer]))).toBe('static');
@@ -269,6 +290,14 @@ describe('tag types', () => {
         expect(tagTypesOn(tagTypes, 'home').map((entry) => entry.id)).toEqual(['tt-hero', 'tt-footer']);
         expect(tagTypesOn(tagTypes, 'contact').map((entry) => entry.id)).toEqual(['tt-footer', 'tt-form']);
         expect(tagTypesOn([], 'home')).toEqual([]);
+    });
+
+    it('creates tag types unconfirmed, also a repeat list and its item, for the designer to confirm', () => {
+        const items = findRepeats([], home, [...card1, ...card2]) as FrameElement[][];
+        const list = makeRepeatList([], home, [...card1, ...card2], items, names);
+
+        expect(list.tagTypes.map(({ kind, confirmed }) => ({ kind, confirmed }))).toEqual([{ kind: 'content', confirmed: false }, { kind: 'list', confirmed: false }]);
+        expect(group([], home, [footer], names).tagTypes[0].confirmed).toBe(false);
     });
 });
 

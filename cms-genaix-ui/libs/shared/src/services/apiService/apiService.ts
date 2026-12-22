@@ -323,6 +323,12 @@ export function postMessage(sessionId: string, body: MessageCreateBody): Promise
     });
 }
 
+// GET /sessions/{session_id}/runs/{run_id}: the run's status, `error` and usage. The contract's polling fallback
+// for a client that does not follow the event stream.
+export function getRun(sessionId: string, runId: string): Promise<Run> {
+    return genaixRequest<Run>(`/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}`);
+}
+
 // POST /sessions/{session_id}/runs/{run_id}/cancel: `202` with the run, now `cancelling`; the stream
 // ends it with `run.cancelled`. Idempotent: a run that already ended is `202` with no effect. CMS
 // writes already made are not rolled back.

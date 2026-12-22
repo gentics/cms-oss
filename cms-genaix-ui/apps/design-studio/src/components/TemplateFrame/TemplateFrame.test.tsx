@@ -307,6 +307,47 @@ describe('TemplateFrame', () => {
         expect(newPostMessage.mock.calls.filter(([message]) => (message as { type: string }).type === 'gx-frame-groups')).toEqual([[{ type: 'gx-frame-groups', groups: [card] }, '*']]);
     });
 
+    it('selects the same elements again when the same page loads again in another revision, not on another page', async () => {
+        stubPage();
+
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const frame = (pagePath: string) => <TemplateFrame setId="12" name="home" path={pagePath} isEditing onSelection={vi.fn()} onElements={vi.fn()} />;
+        const { rerender } = render(frame(path), { wrapper: createWrapper(queryClient) });
+        const title = 'Template home';
+        const post = (data: unknown, source: MessageEventSource | null) => window.dispatchEvent(new MessageEvent('message', { data, source }));
+        const element = (id: number, selector: string) => ({ id, parentId: null, tag: 'h1', kind: 'heading', text: '', hasBackground: false, selector, className: '' });
+        const selection = (ids: number[]) => ({ type: 'gx-frame-selection', count: ids.length, canSelectParent: false, rect: null, viewport: { width: 1000, height: 700 }, ids });
+        // Loads `pagePath` in a new frame, which reports its elements with new ids; the commands it gets.
+        const reload = async (pagePath: string, before: Window) => {
+            rerender(frame(pagePath));
+            await vi.waitFor(() => expect(screen.getByTitle<HTMLIFrameElement>(title).contentWindow).not.toBe(before));
+
+            const next = screen.getByTitle<HTMLIFrameElement>(title).contentWindow!;
+            const postMessage = vi.spyOn(next, 'postMessage').mockImplementation(() => {});
+
+            postReady(next);
+            post(selection([]), next);
+            post({ type: 'gx-frame-tree', elements: [element(11, 'body > h1'), element(12, 'body > p')] }, next);
+
+            return { next, commands: postMessage.mock.calls.filter(([message]) => (message as { type: string }).type === 'gx-frame-command') };
+        };
+        const first = await screen.findByTitle<HTMLIFrameElement>(title);
+
+        postReady(first.contentWindow);
+        post({ type: 'gx-frame-tree', elements: [element(1, 'body > h1'), element(2, 'body > p')] }, first.contentWindow);
+        post(selection([2]), first.contentWindow);
+
+        const saved = await reload(path.replace('r0002-7f3a', 'r0003-cccc'), first.contentWindow!);
+
+        expect(saved.commands).toEqual([[{ type: 'gx-frame-command', command: 'select', ids: [12] }, '*']]);
+
+        post(selection([12]), saved.next);
+
+        const other = await reload(path.replace('r0002-7f3a', 'r0003-cccc').replace('home.de', 'kontakt.de'), saved.next);
+
+        expect(other.commands).toEqual([]);
+    });
+
     it('reports the tag type keys and a click on a look-alike\'s label from its own frame only, in their shape', async () => {
         const onKey = vi.fn();
         const onLookAlikeClick = vi.fn();

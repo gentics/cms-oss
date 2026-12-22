@@ -29,8 +29,9 @@ import type { Plugin } from 'vite';
  * the page's template, as the CMS renders a template without tags.
  * With `genaixMe` (the Design Studio, while the dev server has no GenAIx, `genaixDevProxy`) it answers
  * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes,
- * and the Studio's check with GenAIx (`releaseDesignPlan`, not used while the check is a mock): one design session
- * with an authorized CMS credential and its design plan, whose `release` always passes.
+ * the Studio's check with GenAIx (`releaseDesignPlan`, not used while the check is a mock) and its save of tag types
+ * (`buildDecomposition`): one design session with an authorized CMS credential and its design plan, whose `release`
+ * always passes, and whose every message starts a run that has completed at once.
  * Every other `/rest` call still has no CMS behind it.
  */
 export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): Plugin {
@@ -186,8 +187,9 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                     capabilities: { workflows: ['design_create'], upload_max_bytes: 26214400, models: [] },
                 });
 
-                // The Studio's check with GenAIx (`releaseDesignPlan`): the user's design session of every set, `dev-design`, holds a
-                // CMS credential, so none is created, and its design plan `dev-plan` passes every `release`.
+                // The Studio's check (`releaseDesignPlan`) and build (`buildDecomposition`) with GenAIx: the user's design session
+                // of every set, `dev-design`, holds a CMS credential, so none is created; its design plan `dev-plan` passes every
+                // `release`, and the run of every message (`design_action: save`) has completed at once, building nothing.
                 const designPlan = { id: 'dev-plan', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: new Date().toISOString() };
 
                 answer('/rest/proxy/genaix/mcp/connections', 'GET', { items: [{ id: 'dev-cms', connector: 'cms', default: true }] });
@@ -195,6 +197,8 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                 answer('/rest/proxy/genaix/sessions/dev-design', 'GET', { id: 'dev-design', status: 'active', authorizations: [{ connection_id: 'dev-cms', status: 'authorized' }] });
                 answer('/rest/proxy/genaix/sessions/dev-design/plans', 'GET', { items: [designPlan] });
                 answer('/rest/proxy/genaix/sessions/dev-design/plans/dev-plan/transitions', 'POST', { ...designPlan, status: 'released' });
+                answer('/rest/proxy/genaix/sessions/dev-design/messages', 'POST', { message_id: 'dev-message', run_id: 'dev-run', session_id: 'dev-design' });
+                answer('/rest/proxy/genaix/sessions/dev-design/runs/dev-run', 'GET', { id: 'dev-run', status: 'completed', started_at: new Date().toISOString(), step_count: 0 });
             }
 
             // The Design Studio's template sets: the files-private storage of the package `design-studio`, and the

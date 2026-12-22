@@ -72,8 +72,9 @@ function applyName(event: FocusEvent<HTMLInputElement>, kept: string, apply: (na
  * `setcls`: with the mockup's example connection, `setKind`); a list shows its kind. External data lists the fields the
  * service needs, which editors cannot change (mockup `hExternalHTML`): number, name, role (an input field of a type, a
  * submit button or a display; `roleOf`), Required for an input field, and Remove. Layout only says that it stays as it is; content lists its parts (mockup
- * `hInternalHTML`), one row each: number, name, what it may hold (or its fixed value), Editable (off: fixed, keeps
- * the template's text), Required (only while editable) and Remove (not the last part). The foot: "Dissolve “X”"
+ * `hInternalHTML`), one row each: number, name, what it may hold (or its fixed value), while editable its sample (the
+ * template's text at first, shown in the preview; applied on Enter or when leaving the field, empty removes it),
+ * Editable (off: fixed, keeps the template's text), Required (only while editable) and Remove (not the last part). The foot: "Dissolve “X”"
  * (not for a draft, mockup) and "Confirm" while it is a draft or unconfirmed.
  *
  * A part's row and its pin in the page go together (mockup `.hprow`, `hOpenPart`): hovering one marks the other, a
@@ -169,6 +170,19 @@ export function TagTypeSettings({ settings }: TagTypeSettingsProps) {
                             </span>
                         )
                         : <span className={styles.meta}>{partSummary(part)}</span>}
+                    {!role && isEditable && (
+                        <span className={styles.sample}>
+                            <Input
+                                key={`${part.id}:${part.value ?? ''}`}
+                                defaultValue={part.value ?? ''}
+                                placeholder={t('studio.tagTypes.settings.samplePlaceholder')}
+                                aria-label={t('studio.tagTypes.settings.sample')}
+                                title={t('studio.tagTypes.settings.sampleTitle')}
+                                onKeyDown={blurOnEnter}
+                                onBlur={(event) => settings.setPartValue(part.id, event.currentTarget.value)}
+                            />
+                        </span>
+                    )}
                 </span>
                 <span className={styles.tools}>
                     {!isExternal && (

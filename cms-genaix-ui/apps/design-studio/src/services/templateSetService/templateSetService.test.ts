@@ -7,6 +7,8 @@ import { HttpError } from '@shared/services/httpService/httpService';
 import { deflate, zip } from '@/test/zip';
 
 import {
+    BUILD_POLL_INTERVAL_MS,
+    buildDecomposition,
     checkTemplateSet,
     cmsPreviewPage,
     ContentRepositoryRepairError,
@@ -30,6 +32,7 @@ import {
     saveTemplateSet,
     staticPage,
     templateFile,
+    TemplateSetBuildError,
     TemplateSetChangedError,
     TemplateSetCheckError,
     TemplateSetConflictError,
@@ -1232,6 +1235,64 @@ describe('fetchSavedPageTypes and saveTemplateSet', () => {
         expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body))).toEqual({ page, nodeId: 41 });
     });
 
+    it('shows the samples of the current revision\'s editable parts in the template\'s tags, found by name (a stopgap)', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+        const tagTypes = [{
+            id: 'tt-1', name: 'Hero', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
+            parts: [{ id: 'p1', name: 'Heading', element: 'h1', field_types: ['string'], editors: 'editable', value: 'Build faster' }],
+        }];
+        const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
+
+        fetchMock.mockImplementation(async (input) => {
+            const url = String(input);
+
+            return url === '/rest/page/preview?branch=12'
+                ? Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } })
+                : url === '/rest/node/41'
+                    ? Response.json({ node: { id: 41, name: 'Website', folderId: 21 } })
+                    : url.endsWith(`/revisions/${openSet.currentRevision}/decomposition.json`)
+                        ? Response.json({ revision_id: openSet.currentRevision, page_types: [], tag_types: tagTypes })
+                        : url === '/rest/template/88/tag?embed=construct&branch=12'
+                            ? Response.json({ items: [heroTag] })
+                            : Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] });
+        });
+
+        await previewSavedTemplate(openSet, 'home', 88);
+
+        expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body)).page.tags).toEqual({
+            hero: { name: 'hero', constructId: 44, active: true, properties: { heading: { type: 'STRING', stringValue: 'Build faster' } } },
+        });
+    });
+
+    it('shows the samples of the tag types it is given, unsaved, without reading the revision\'s', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+        const tagTypes = [{
+            id: 'tt-1', name: 'Hero', kind: 'content' as const, reusable: false, confirmed: true, source: 'hand' as const,
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
+            parts: [{ id: 'p1', name: 'Heading', element: 'h1', editors: 'editable' as const, value: 'Unsaved' }],
+        }];
+        const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
+
+        fetchMock.mockImplementation(async (input) => {
+            const url = String(input);
+
+            return url === '/rest/page/preview?branch=12'
+                ? Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } })
+                : url === '/rest/node/41'
+                    ? Response.json({ node: { id: 41, name: 'Website', folderId: 21 } })
+                    : url === '/rest/template/88/tag?embed=construct&branch=12'
+                        ? Response.json({ items: [heroTag] })
+                        : Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] });
+        });
+
+        await previewSavedTemplate(openSet, 'home', 88, tagTypes);
+
+        expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body)).page.tags.hero.properties)
+            .toEqual({ heading: { type: 'STRING', stringValue: 'Unsaved' } });
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('decomposition.json'))).toBe(false);
+    });
+
     it('does not save a set again, nor one without a node', async () => {
         const fetchMock = stubSaveCms(setFiles([{ page_type: 'home', template: { type: 'existing', template_id: 88 } }]));
 
@@ -1611,5 +1672,111 @@ describe('saveTagTypes', () => {
 
         await expect(saveTagTypes(openSet, tagTypes)).rejects.toThrow();
         expect(await uploads(fetchMock)).toEqual([]);
+    });
+});
+
+describe('buildDecomposition', () => {
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'decomposed', versionCount: 3, pageCount: 2, updatedAt: new Date('2026-12-22T00:00:00Z'), nodeId: 41, currentRevision: 'r0003-cccc', variant: 'imported' };
+    const genaix = '/rest/proxy/genaix';
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.mocked(ensureSessionCmsAuthorization).mockReset();
+    });
+
+    // GenAIx behind the CMS proxy: the user's design session `s1`, a message there answered by `message`, and its run
+    // `run1` read as `runs` says, one after the other (the last one again once they are used up).
+    function stubGenaix(runs: object[], message = () => Response.json({ message_id: 'm1', run_id: 'run1', session_id: 's1' }, { status: 202 })) {
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            const { pathname } = new URL(String(input), 'http://cms');
+            const method = init?.method ?? 'GET';
+
+            if (method === 'GET' && pathname === `${genaix}/sessions`) {
+                return Response.json({ items: [{ id: 's1' }], next_cursor: null });
+            }
+
+            if (method === 'POST' && pathname === `${genaix}/sessions/s1/messages`) {
+                return message();
+            }
+
+            if (method === 'GET' && pathname === `${genaix}/sessions/s1/runs/run1`) {
+                return Response.json({ id: 'run1', started_at: '2026-12-22T08:00:00Z', step_count: 1, ...(runs.length > 1 ? runs.shift() : runs[0]) });
+            }
+
+            return new Response(null, { status: 404 });
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    const runReads = (fetchMock: ReturnType<typeof stubGenaix>) => fetchMock.mock.calls.filter(([url]) => String(url) === `${genaix}/sessions/s1/runs/run1`).length;
+
+    it('sends the fixed trigger save with the revision in the user\'s design session, and resolves once its run has completed', async () => {
+        vi.useFakeTimers();
+        const fetchMock = stubGenaix([{ status: 'queued' }, { status: 'running' }, { status: 'completed' }]);
+        let isDone = false;
+        const done = buildDecomposition(openSet, 'r0003-cccc').then(() => {
+            isDone = true;
+        });
+
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        expect(isDone).toBe(false);
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        await done;
+
+        const message = fetchMock.mock.calls.find(([url, init]) => String(url) === `${genaix}/sessions/s1/messages` && init?.method === 'POST');
+
+        expect(JSON.parse(String(message?.[1]?.body))).toEqual({ parts: [{ type: 'design_action', action: 'save', revision_id: 'r0003-cccc' }] });
+        expect(runReads(fetchMock)).toBe(3);
+        expect(ensureSessionCmsAuthorization).toHaveBeenCalledWith('s1');
+    });
+
+    it('throws GenAIx\'s reason when the run fails', async () => {
+        const problem = { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Template home is locked.' };
+
+        stubGenaix([{ status: 'failed', error: problem }]);
+
+        const error = await buildDecomposition(openSet, 'r0003-cccc').catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(TemplateSetBuildError);
+        expect(error).toMatchObject({ status: 'failed', problem });
+    });
+
+    it.each(['cancelled', 'waiting_for_input'])('throws when the run ends %s, as the Studio cannot answer a question', async (status) => {
+        stubGenaix([{ status }]);
+
+        await expect(buildDecomposition(openSet, 'r0003-cccc')).rejects.toMatchObject({ name: 'TemplateSetBuildError', status, problem: undefined });
+    });
+
+    it('reads no run when GenAIx refuses the message, and says nothing was taken', async () => {
+        const fetchMock = stubGenaix([{ status: 'completed' }], () => Response.json(
+            { type: 'about:blank', title: 'Invalid', status: 422, genaix_code: 'design_action_invalid' },
+            { status: 422 },
+        ));
+        const onSent = vi.fn();
+
+        await expect(buildDecomposition(openSet, 'r0003-cccc', onSent)).rejects.toMatchObject({ status: 422 });
+        expect(runReads(fetchMock)).toBe(0);
+        expect(onSent).not.toHaveBeenCalled();
+    });
+
+    it('says once GenAIx has taken the message, before it reads the run', async () => {
+        vi.useFakeTimers();
+        const fetchMock = stubGenaix([{ status: 'running' }, { status: 'completed' }]);
+        let readsWhenSent = -1;
+        const onSent = vi.fn(() => {
+            readsWhenSent = runReads(fetchMock);
+        });
+        const done = buildDecomposition(openSet, 'r0003-cccc', onSent);
+
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        await done;
+
+        expect(onSent).toHaveBeenCalledOnce();
+        expect(readsWhenSent).toBe(0);
+        expect(runReads(fetchMock)).toBe(2);
     });
 });

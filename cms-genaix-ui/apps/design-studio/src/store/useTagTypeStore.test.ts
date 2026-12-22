@@ -62,6 +62,21 @@ describe('useTagTypeStore', () => {
         expect(useTagTypeStore.getState().tagTypes).toBe(changed);
     });
 
+    it('discards unsaved changes: the tag types as last saved, the settings closed', () => {
+        const { load, change, saved, openSettings, discard } = useTagTypeStore.getState();
+        const savedOnes = [tagType('tt-2')];
+
+        load('12', 'r0001-ab12', loaded);
+        change(savedOnes);
+        saved('r0002-cd34', savedOnes);
+        change([tagType('tt-3')]);
+        openSettings('tt-3');
+        discard();
+
+        expect(useTagTypeStore.getState()).toMatchObject({ setId: '12', revisionId: 'r0002-cd34', tagTypes: savedOnes, openTagTypeId: null });
+        expect(selectIsDirty(useTagTypeStore.getState())).toBe(false);
+    });
+
     it('opens a tag type\'s settings; closing a draft discards it, which reopen undoes, as long as nothing changed since', () => {
         const { load, change, openSettings, closeSettings, reopen } = useTagTypeStore.getState();
         const created = [...loaded, { ...tagType('tt-2'), name: 'Hero', confirmed: false }];

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TagType, TagTypePart } from '@/helper/tagTypeStructure/tagTypeStructure';
 
-import { canRemovePart, canSetKind, confirm, EXAMPLE_INTEGRATION, removePart, rename, renamePart, roleOf, setKind, setPartEditors, setPartRole, setReusable } from './tagTypeSettings';
+import { canRemovePart, canSetKind, confirm, differsOnlySamples, EXAMPLE_INTEGRATION, removePart, rename, renamePart, roleOf, setKind, setPartEditors, setPartRole, setPartValue, setReusable } from './tagTypeSettings';
 
 // A teaser on two pages: heading and image; the image is missing on the news page.
 const teaser: TagType = {
@@ -105,12 +105,42 @@ describe('tag type settings', () => {
         expect(renamePart(tagTypes, 'tt-1', 'p1', ' ')).toBe(tagTypes);
     });
 
-    it('sets who may change a part: fixed keeps the template\'s text (60 characters at most), editable and required drop it', () => {
+    it('sets who may change a part: fixed keeps the template\'s text (60 characters at most), editable and required keep it as their sample', () => {
         const fixed = setPartEditors(tagTypes, 'tt-1', 'p1', 'fixed', `  ${'New '.repeat(20)}`);
+        const part = { id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'] };
 
-        expect(fixed[0].parts?.[0]).toEqual({ id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'fixed', value: 'New '.repeat(15).trim() });
-        expect(setPartEditors(fixed, 'tt-1', 'p1', 'required')[0].parts?.[0]).toEqual({ id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'required' });
-        expect(setPartEditors(fixed, 'tt-1', 'p1', 'editable')[0].parts?.[0]).not.toHaveProperty('value');
+        expect(fixed[0].parts?.[0]).toEqual({ ...part, editors: 'fixed', value: 'New '.repeat(15).trim() });
+        // Made editable again: the whole text of the template, else the fixed value.
+        expect(setPartEditors(fixed, 'tt-1', 'p1', 'editable', `  ${'New '.repeat(20)}`)[0].parts?.[0]).toEqual({ ...part, editors: 'editable', value: 'New '.repeat(20).trim() });
+        expect(setPartEditors(fixed, 'tt-1', 'p1', 'required')[0].parts?.[0]).toEqual({ ...part, editors: 'required', value: 'New '.repeat(15).trim() });
+
+        // Between editable and required the sample stays, whatever the template says.
+        const sample = setPartValue(tagTypes, 'tt-1', 'p1', 'Opening hours');
+
+        expect(setPartEditors(sample, 'tt-1', 'p1', 'required', 'Template text')[0].parts?.[0]).toEqual({ ...part, editors: 'required', value: 'Opening hours' });
+        expect(setPartEditors(tagTypes, 'tt-1', 'p1', 'required')[0].parts?.[0]).toEqual({ ...part, editors: 'required' });
+    });
+
+    it('tells a change of editable parts\' samples only from one GenAIx builds', () => {
+        const sample = setPartValue(tagTypes, 'tt-1', 'p1', 'Opening hours');
+        const fixed = setPartEditors(tagTypes, 'tt-1', 'p1', 'fixed', 'Fixed text');
+
+        expect(differsOnlySamples(tagTypes, sample)).toBe(true);
+        expect(differsOnlySamples(tagTypes, rename(sample, 'tt-1', 'Other'))).toBe(false);
+        expect(differsOnlySamples(tagTypes, fixed)).toBe(false);
+        expect(differsOnlySamples(fixed, setPartEditors(tagTypes, 'tt-1', 'p1', 'fixed', 'Other text'))).toBe(false);
+    });
+
+    it('sets the sample of an editable part, trimmed; empty removes it, a fixed part keeps its value', () => {
+        const part = { id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'editable' };
+        const sample = setPartValue(tagTypes, 'tt-1', 'p1', '  Opening hours ');
+
+        expect(sample[0].parts?.[0]).toEqual({ ...part, value: 'Opening hours' });
+        expect(setPartValue(sample, 'tt-1', 'p1', '   ')[0].parts?.[0]).toEqual(part);
+
+        const fixed = setPartEditors(tagTypes, 'tt-1', 'p1', 'fixed', 'New in our shop');
+
+        expect(setPartValue(fixed, 'tt-1', 'p1', 'Other')[0].parts?.[0]).toMatchObject({ editors: 'fixed', value: 'New in our shop' });
     });
 
     it('removes a part from the tag type and from its places\' missing parts, but not the last one', () => {

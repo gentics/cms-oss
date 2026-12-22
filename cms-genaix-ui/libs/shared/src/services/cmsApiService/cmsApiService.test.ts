@@ -32,6 +32,7 @@ import {
     listCmsPackageFiles,
     listCmsTemplateObjectProperties,
     listCmsTemplates,
+    listCmsTemplateTags,
     loadCmsFolderNodeId,
     loadCmsMasterNodeId,
     loadCmsNode,
@@ -976,6 +977,21 @@ describe('listCmsTemplateObjectProperties', () => {
 
         await expect(listCmsTemplateObjectProperties()).resolves.toEqual([{ id: 7, keyword: 'object.templateName', constructId: 5 }]);
         expect(fetchMock).toHaveBeenCalledWith('/rest/objectproperty?type=template', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+});
+
+describe('listCmsTemplateTags', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists a template\'s tags with their constructs, in the branch if given, and none when the CMS names none', async () => {
+        const tag = { name: 'tagtyp_1', constructId: 44, construct: { id: 44, name: 'Tagtyp 1', parts: [{ keyword: 'text', name: 'Text', type: 'STRING', editable: true }] } };
+        const fetchMock = stubFetchSequence(Response.json({ items: [tag] }), Response.json({}));
+
+        await expect(listCmsTemplateTags(13, '4')).resolves.toEqual([tag]);
+        await expect(listCmsTemplateTags(13)).resolves.toEqual([]);
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/rest/template/13/tag?embed=construct&branch=4', '/rest/template/13/tag?embed=construct']);
     });
 });
 

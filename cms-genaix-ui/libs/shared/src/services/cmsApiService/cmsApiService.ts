@@ -891,11 +891,59 @@ export async function createCmsTemplate(draft: CmsTemplateDraft, branch?: string
     return template;
 }
 
-/** An unsaved page to render (`previewCmsPage`): its name, its folder and the template it is rendered with. */
+/** A part of a construct (`rest/model/Part.java`), as far as a preview reads it: `type` is a property type, e.g. `STRING`. */
+export interface CmsConstructPart {
+    keyword: string;
+    name?: string;
+    nameI18n?: Record<string, string>;
+    type: string;
+    editable?: boolean;
+}
+
+/** A construct (`rest/model/Construct.java`), as far as a preview reads it. */
+export interface CmsConstruct {
+    id: number;
+    keyword?: string;
+    name?: string;
+    nameI18n?: Record<string, string>;
+    parts?: CmsConstructPart[];
+}
+
+/** A tag of a template (`rest/model/TemplateTag.java`) with its construct. */
+export interface CmsTemplateTag {
+    name: string;
+    constructId: number;
+    construct?: CmsConstruct;
+}
+
+/**
+ * The tags of the template `id` with their constructs, in the branch `branch` if given:
+ * `GET /rest/template/{id}/tag?embed=construct` (`rest/resource/TemplateResource.java`, `listTags`).
+ */
+export async function listCmsTemplateTags(id: number, branch?: string, signal?: AbortSignal): Promise<CmsTemplateTag[]> {
+    const params = new URLSearchParams({ embed: 'construct', ...(branch === undefined ? {} : { branch }) });
+    const { items } = await httpRequest<{ items?: CmsTemplateTag[] }>(`/rest/template/${id}/tag?${params}`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/** A tag of an unsaved page (`rest/model/Tag.java`): its properties by part keyword, each with a text value. */
+export interface CmsPagePreviewTag {
+    name: string;
+    constructId: number;
+    active: boolean;
+    properties: Record<string, { type: string; stringValue: string }>;
+}
+
+/**
+ * An unsaved page to render (`previewCmsPage`): its name, its folder, the template it is rendered with and, if given,
+ * tags by name, which the CMS creates on the page for the preview (`ModelBuilder.getPage`).
+ */
 export interface CmsPagePreviewDraft {
     name: string;
     folderId: number;
     templateId: number;
+    tags?: Record<string, CmsPagePreviewTag>;
 }
 
 /** The route `previewCmsPage` posts to, in the branch `branch` if given. */

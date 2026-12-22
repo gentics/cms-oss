@@ -1,17 +1,21 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useToast } from '@shared/components/ui/use-toast';
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
-import { buildTemplateDocument } from '@/helper/designPage/designPage';
+import { buildTemplateDocument, pageInAnyRevision, type TemplateDocument } from '@/helper/designPage/designPage';
+import { sampleKey } from '@/helper/previewTags/previewTags';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
 import {
+    buildDecomposition,
     checkTemplateSet,
     cmsPreviewPage,
     deleteTemplateSet,
+    type DesignTemplate,
     fetchDecomposition,
     fetchSavedPageTypes,
     fetchSetTemplates,
@@ -28,9 +32,9 @@ import {
     saveTagTypes,
     saveTemplateSet,
     type TemplateSet,
-    TemplateSetChangedError,
     TemplateSetNameTakenError,
 } from '@/services/templateSetService/templateSetService';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 /** Query keys of the template sets. */
 export const templateSetKeys = {
@@ -44,8 +48,13 @@ export const templateSetKeys = {
     document: (id: string, path: string) => ['template-sets', 'set', id, 'document', path] as const,
     /** The CMS's rendering of a set's saved templates, for the frame (`cmsDocument`). */
     cmsDocuments: (id: string) => ['template-sets', 'set', id, 'cms-document'] as const,
-    /** The CMS's rendering of the saved template `templateId` with the files of the page file `path`. */
-    cmsDocument: (id: string, path: string, templateId: number) => ['template-sets', 'set', id, 'cms-document', templateId, path] as const,
+    /**
+     * The CMS's rendering of the saved template `templateId` with the files of the page file `path`, in whatever
+     * revision (`pageInAnyRevision`: what the CMS renders does not change with a revision of the design files; it is
+     * read again after a save that changes it, `useSaveTemplateSet`), showing the samples `samples` (`sampleKey`;
+     * `null`: those of the set's current revision).
+     */
+    cmsDocument: (id: string, path: string, templateId: number, samples: string | null = null) => ['template-sets', 'set', id, 'cms-document', templateId, pageInAnyRevision(path), samples] as const,
     /** Any file of a set, e.g. a page's stylesheet or image. */
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
     /** The page types of a revision of a set that its first save gave a CMS template (`fetchSavedPageTypes`). */
@@ -84,9 +93,20 @@ export function useTemplateSet(id: string) {
 export function useSetTemplates(id: string, revisionId: string, variant: string | null) {
     return useQuery({
         queryKey: templateSetKeys.templates(id, revisionId, variant),
+        // A save moves the set to a new revision: its templates before stay until the new one's are read, so the canvas
+        // keeps the open template instead of showing the overview meanwhile.
+        placeholderData: (previous: DesignTemplate[] | undefined, previousQuery) => previousQuery?.queryKey[2] === id && previousQuery.queryKey[5] === variant ? previous : undefined,
         queryFn: ({ signal }) => (variant === null ? [] : fetchSetTemplates(id, revisionId, variant, signal)),
         meta: { errorMessageKey: 'studio.canvas.loadFailed' },
     });
+}
+
+// Whether the query `key` is a page (`document`, `cmsDocument`) of the set `id` that shows the page file `path`, in
+// whatever revision.
+function isSamePage(key: readonly unknown[], id: string, path: string) {
+    const page = key[3] === 'document' ? key[4] : key[3] === 'cms-document' ? key[5] : null;
+
+    return key[2] === id && typeof page === 'string' && pageInAnyRevision(page) === pageInAnyRevision(path);
 }
 
 /**
@@ -97,13 +117,20 @@ export function useSetTemplates(id: string, revisionId: string, variant: string 
  *
  * With `cmsTemplate`, the page type's CMS template the set's first save created, the page is the CMS's rendering of an
  * unsaved page with it instead (`previewSavedTemplate`, `cmsPreviewPage`), its files those of the portal implementation
- * in the set's branch. It is read again after the next save (`useSaveTemplateSet`).
+ * in the set's branch. It is read again after the next save (`useSaveTemplateSet`), and whenever a sample of the
+ * tag types worked on changes (`sampleKey`, decided 2026-12-22): it shows them unsaved, and the page before stays
+ * until the new one is rendered.
  */
 export function useTemplateDocument(id: string, path: string, cmsTemplate?: SavedPageType) {
     const queryClient = useQueryClient();
+    // The samples of the open set's tag types; `null` for another set, whose preview shows its current revision's.
+    const samples = useTagTypeStore((state) => cmsTemplate && state.setId === id ? sampleKey(state.tagTypes) : null);
 
     return useQuery({
-        queryKey: cmsTemplate ? templateSetKeys.cmsDocument(id, path, cmsTemplate.templateId) : templateSetKeys.document(id, path),
+        queryKey: cmsTemplate ? templateSetKeys.cmsDocument(id, path, cmsTemplate.templateId, samples) : templateSetKeys.document(id, path),
+        // While the same page loads again (other samples, another revision, the CMS's rendering after the first save),
+        // the page before stays.
+        placeholderData: (previous: TemplateDocument | undefined, previousQuery) => previousQuery && isSamePage(previousQuery.queryKey, id, path) ? previous : undefined,
         queryFn: async ({ signal }) => {
             if (cmsTemplate) {
                 const set = await queryClient.fetchQuery({ queryKey: templateSetKeys.set(id), queryFn: ({ signal: setSignal }) => fetchTemplateSet(id, setSignal) });
@@ -112,7 +139,9 @@ export function useTemplateDocument(id: string, path: string, cmsTemplate?: Save
                     throw new Error(`Design Studio: the template set ${id} does not exist.`);
                 }
 
-                const { html, loadFile } = cmsPreviewPage(await previewSavedTemplate(set, cmsTemplate.pageType, cmsTemplate.templateId), set, path);
+                const store = useTagTypeStore.getState();
+                const tagTypes = samples !== null && store.setId === id ? store.tagTypes : undefined;
+                const { html, loadFile } = cmsPreviewPage(await previewSavedTemplate(set, cmsTemplate.pageType, cmsTemplate.templateId, tagTypes), set, path);
 
                 return buildTemplateDocument(html, path, loadFile);
             }
@@ -199,34 +228,108 @@ export function useSavedPageTypes(id: string, revisionId: string) {
     });
 }
 
+/** What `useSaveTemplateSet` saves. */
+export interface SaveTemplateSetVariables {
+    /** The set as opened, at the revision the tag types were loaded from or last saved to. */
+    set: OpenTemplateSet;
+    /** The changed tag types, saved first as a new revision (`saveTagTypes`); `null`: none changed. */
+    tagTypes: TagType[] | null;
+    /** The set is not in the CMS yet: the Studio's first save follows (`saveTemplateSet`), then the repair. */
+    isFirstSave: boolean;
+    /** GenAIx builds the revision saved last (`buildDecomposition`): its tag types changed, or were not built yet. */
+    build: boolean;
+}
+
+/** What `useSaveTemplateSet` saved. */
+export interface SaveTemplateSetResult {
+    /** The set's current revision afterwards. */
+    revisionId: string;
+    /** The page types the first save created a CMS template for; `null` without a first save. */
+    saved: SavedPageType[] | null;
+    /** Why the repair after the first save failed; `null` if it did not, or there was none. */
+    repairError: unknown;
+    /** Why GenAIx did not build the revision; `null` if it did, or was not asked. */
+    buildError: unknown;
+}
+
 /**
- * The first save of a set (`saveTemplateSet`, the open set as the variable), then the repair of its node's content
- * repository (`repairTemplateSetContentRepository`), so that the portal has what the save wrote; pending until both are
- * done. A failed repair does not undo the save: it resolves as `repairError`. Once saved, the set is at the revision
- * the save wrote, whose saved page types hold what it created, the set and the list are read again, and so are the
- * CMS's renderings of its templates. The caller shows the outcome: a `TemplateSetSaveError` names what is missing, a
- * `TemplateSetConflictError` that another writer moved the set on.
+ * Saves the open set, as the one "Save" does (decided with ioflair 2026-12-21; `10-design-studio.md` §2.1), each step
+ * only where needed and on the revision the one before wrote; pending until all are done:
+ *
+ * 1. The changed tag types as a new revision (`saveTagTypes`); the tag types are saved from then on (`useTagTypeStore`).
+ * 2. The Studio's first save (`saveTemplateSet`), then the repair of the node's content repository
+ *    (`repairTemplateSetContentRepository`), so that the portal has what it wrote.
+ * 3. GenAIx builds the revision in the branch (`buildDecomposition`).
+ *
+ * What the steps wrote stays when a later one fails: a failed repair or build does not undo the save, it resolves as
+ * `repairError` or `buildError`; a failed first save is thrown (a `TemplateSetSaveError` names what is missing, a
+ * `TemplateSetConflictError` that another writer moved the set on, so does a `TemplateSetChangedError` from step 1).
+ * Afterwards the set and the list are read again, and so are the CMS's renderings of its templates.
+ *
+ * `isSending`: the save still has to send something itself, and would be cut off if the page were left: from the start
+ * until GenAIx has taken the build (step 3), or to the end without one. While GenAIx builds, the Studio only reads.
  */
 export function useSaveTemplateSet() {
     const queryClient = useQueryClient();
+    const [isHandedOver, setHandedOver] = useState(false);
 
-    return useMutation({
-        mutationFn: async (set: OpenTemplateSet) => {
-            const { revisionId, saved } = await saveTemplateSet(set);
-            const repairError = await repairTemplateSetContentRepository(set).then(() => null, (error: unknown) => error);
+    const mutation = useMutation({
+        onMutate: () => setHandedOver(false),
+        mutationFn: async ({ set, tagTypes, isFirstSave, build }: SaveTemplateSetVariables): Promise<SaveTemplateSetResult> => {
+            let current = set;
+            let saved: SavedPageType[] | null = null;
+            let repairError: unknown = null;
+            let buildError: unknown = null;
+            const moveTo = (revisionId: string) => {
+                current = { ...current, currentRevision: revisionId, versionCount: current.versionCount + 1, updatedAt: new Date() };
+                queryClient.setQueryData(templateSetKeys.set(set.id), current);
+            };
 
-            return { revisionId, saved, repairError };
+            // The tag types worked on are this set's, unless another set was opened meanwhile, whose must stay as they are.
+            const isOpen = () => [null, set.id].includes(useTagTypeStore.getState().setId);
+
+            if (tagTypes) {
+                const revisionId = await saveTagTypes(current, tagTypes);
+
+                if (isOpen()) {
+                    useTagTypeStore.getState().saved(revisionId, tagTypes);
+                }
+                moveTo(revisionId);
+            }
+
+            if (isFirstSave) {
+                const result = await saveTemplateSet(current);
+
+                repairError = await repairTemplateSetContentRepository(current).then(() => null, (error: unknown) => error);
+                saved = result.saved;
+                queryClient.setQueryData(templateSetKeys.saved(set.id, result.revisionId), saved);
+
+                // The first save copies the tag types into its revision unchanged.
+                if (isOpen() && useTagTypeStore.getState().revisionId === current.currentRevision) {
+                    useTagTypeStore.getState().saved(result.revisionId, useTagTypeStore.getState().savedTagTypes);
+                }
+
+                moveTo(result.revisionId);
+            }
+
+            if (build) {
+                buildError = await buildDecomposition(current, current.currentRevision, () => setHandedOver(true)).then(() => null, (error: unknown) => error);
+            }
+
+            return { revisionId: current.currentRevision, saved, repairError, buildError };
         },
-        onSuccess: ({ revisionId, saved }, set) => {
-            queryClient.setQueryData(templateSetKeys.saved(set.id, revisionId), saved);
-            const moved: OpenTemplateSet = { ...set, currentRevision: revisionId, versionCount: set.versionCount + 1, updatedAt: new Date() };
-
-            queryClient.setQueryData(templateSetKeys.set(set.id), moved);
+        onSettled: (_result, _error, { set, isFirstSave, build }) => {
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
-            void queryClient.invalidateQueries({ queryKey: templateSetKeys.cmsDocuments(set.id) });
+
+            // Only what wrote to the CMS changes its rendering; a save of tag types alone, unbuilt, does not.
+            if (isFirstSave || build) {
+                void queryClient.invalidateQueries({ queryKey: templateSetKeys.cmsDocuments(set.id) });
+            }
         },
     });
+
+    return { ...mutation, isSending: mutation.isPending && !isHandedOver };
 }
 
 /**
@@ -265,28 +368,5 @@ export function useDecomposition(id: string, revisionId: string, isEnabled = tru
         enabled: isEnabled,
         staleTime: Infinity,
         meta: { errorMessageKey: 'studio.tagTypes.loadFailed' },
-    });
-}
-
-/**
- * Saves tag types as a new revision of a set (`saveTagTypes`, variables: the set as opened and the tag types),
- * resolving its id. Then the set and the list are read again, so the set opens on its new revision. A notification if
- * it fails; another revision made current meanwhile (`TemplateSetChangedError`) has its own message.
- */
-export function useSaveTagTypes() {
-    const queryClient = useQueryClient();
-
-    return useMutation({
-        mutationFn: ({ set, tagTypes }: { set: OpenTemplateSet; tagTypes: TagType[] }) => saveTagTypes(set, tagTypes),
-        onSuccess: (_revisionId, { set }) => {
-            void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
-            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
-        },
-        onError: (error) => {
-            useErrorNotificationStore.getState().addError({
-                messageKey: 'studio.tagTypes.saveFailed',
-                detailKey: error instanceof TemplateSetChangedError ? 'studio.tagTypes.changedMeanwhile' : errorMessageKey(error),
-            });
-        },
     });
 }

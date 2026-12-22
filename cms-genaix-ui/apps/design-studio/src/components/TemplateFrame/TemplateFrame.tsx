@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useThemeStore } from '@shared/store/useThemeStore';
 
+import { pageInAnyRevision } from '@/helper/designPage/designPage';
 import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameFocus, type FrameGroup, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
 import type { SavedPageType } from '@/services/templateSetService/templateSetService';
@@ -221,6 +222,26 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
         }
     }, [focus]);
 
+    // The selection by the elements' selectors, which a page loaded again keeps (its ids are new): when the same page
+    // loads again (after a save, `pageInAnyRevision`), its elements of the same selectors are selected once it reports
+    // them. Not on another page.
+    const elementsRef = useRef<FrameElement[]>([]);
+    const selectedRef = useRef<string[]>([]);
+    const restoreRef = useRef<string[]>([]);
+    const shownRef = useRef<{ document: unknown; page: string } | null>(null);
+
+    useLayoutEffect(() => {
+        // Only for a new page; the path alone changes while the page before is kept (`useTemplateDocument`).
+        if (!templateDocument || templateDocument === shownRef.current?.document) {
+            return;
+        }
+
+        const page = pageInAnyRevision(path);
+
+        restoreRef.current = page === shownRef.current?.page ? selectedRef.current : [];
+        shownRef.current = { document: templateDocument, page };
+    }, [templateDocument, path]);
+
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
         if (!templateDocument) {
@@ -293,13 +314,23 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
             }
 
             if (isSelectionMessage(data)) {
+                selectedRef.current = data.ids.flatMap((id) => elementsRef.current.find((element) => element.id === id)?.selector ?? []);
                 onSelection?.({ count: data.count, canSelectParent: data.canSelectParent, rect: data.rect, viewport: data.viewport, ids: data.ids });
             } else if (typeof data !== 'object' || data === null || !('type' in data)) {
                 return;
             } else if (data.type === KEY && 'key' in data && isFrameKey(data.key)) {
                 onKey?.(data.key);
             } else if (data.type === TREE && 'elements' in data && Array.isArray(data.elements) && data.elements.every(isFrameElement)) {
-                onElements?.(data.elements.map(({ id, parentId, tag, kind, text, hasBackground, selector, className }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground, selector, className })));
+                const elements = data.elements.map(({ id, parentId, tag, kind, text, hasBackground, selector, className }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground, selector, className }));
+                const restore = restoreRef.current.flatMap((selector) => elements.find((element) => element.selector === selector)?.id ?? []);
+
+                elementsRef.current = elements;
+                restoreRef.current = [];
+                onElements?.(elements);
+
+                if (restore.length > 0) {
+                    frameWindow.postMessage({ type: COMMAND, command: 'select', ids: restore }, '*');
+                }
             } else if (data.type === HOVER && 'id' in data && (data.id === null || isId(data.id))) {
                 onHover?.(data.id);
             } else if (data.type === LOOK_ALIKE && 'id' in data && isId(data.id)) {

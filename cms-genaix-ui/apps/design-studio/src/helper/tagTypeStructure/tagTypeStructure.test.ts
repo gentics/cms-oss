@@ -74,6 +74,13 @@ describe('tag types', () => {
         expect(group([], home, [card1[1], card2[1]], names).tagTypes[0].parts?.map((part) => part.name)).toEqual(['heading', 'heading 2']);
     });
 
+    it('gives each part the element\'s text as its sample, none to an element without text', () => {
+        const heading = { ...title, text: '  Opening hours ' };
+
+        expect(group([], { ...home, elements: home.elements.map((entry) => entry === title ? heading : entry) }, [heading], names).tagTypes[0].parts)
+            .toEqual([{ id: 'p1', name: 'heading', element: ':scope', field_types: ['string', 'text'], editors: 'editable', value: 'Opening hours' }]);
+    });
+
     it('makes plain wrappers a layout-only tag type, and a container with a background image a part', () => {
         expect(group([], home, [footer], names).tagTypes[0]).toMatchObject({ kind: 'layout_only', parts: [], spots: [{ selector: 'body > footer' }] });
 

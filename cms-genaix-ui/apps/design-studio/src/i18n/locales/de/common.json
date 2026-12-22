@@ -88,10 +88,16 @@
             "hidePanel": "Bereich ausblenden"
         },
         "save": {
+            "glow": {
+                "saving": "Deine Änderungen werden gespeichert",
+                "building": "GenAIx übernimmt und speichert deine Änderungen",
+                "hint": "Du kannst währenddessen weiterarbeiten."
+            },
             "action": "Speichern",
             "actionTitle": "Im CMS speichern (Strg+S)",
             "done_one": "{{count}} Template im CMS gespeichert",
             "done_other": "{{count}} Templates im CMS gespeichert",
+            "savedTitle": "Template-Set gespeichert",
             "failed": "Das Template-Set konnte nicht gespeichert werden.",
             "conflict": "Jemand anderes hat das Set inzwischen gespeichert. Lade die Seite neu und speichere erneut.",
             "conflictWritten": "Jemand anderes hat das Set inzwischen gespeichert, deshalb wurde deine Speicherung nicht zur aktuellen Version. Lade die Seite neu.",
@@ -100,6 +106,13 @@
             "repaired": "Das Portal ist aktualisiert.",
             "repairFailed": "Gespeichert, aber das Portal konnte nicht aktualisiert werden.",
             "repairNoResult": "Das CMS hat keinen Grund genannt.",
+            "built": "GenAIx hat die Tagtypen im CMS angelegt.",
+            "buildFailed": "Gespeichert, aber GenAIx konnte die Tagtypen nicht im CMS anlegen. Speichere erneut, um es noch einmal zu versuchen.",
+            "buildEnded": {
+                "failed": "GenAIx hat keinen Grund genannt.",
+                "cancelled": "Das Anlegen wurde abgebrochen.",
+                "waiting_for_input": "GenAIx wartet auf eine Antwort, die das Design Studio nicht geben kann."
+            },
             "problems": {
                 "alreadySaved": "Das Template-Set ist schon gespeichert.",
                 "noNode": "Das Template-Set hat keinen CMS-Node.",
@@ -141,6 +154,17 @@
             "failed": "Das Template-Set konnte nicht veröffentlicht werden.",
             "conflicts": "Es gibt Konflikte mit dem CMS, nichts wurde veröffentlicht: {{conflicts}}",
             "repairFailed": "Veröffentlicht, aber das Portal konnte nicht aktualisiert werden."
+        },
+        "leave": {
+            "title": "Ungespeicherte Änderungen",
+            "description": "Deine Änderungen an den Tag-Typen sind noch nicht gespeichert.",
+            "busyDescription": "Deine Änderungen an den Tag-Typen sind noch nicht gespeichert. Speichern kannst du sie, sobald GenAIx das letzte Speichern umgesetzt hat.",
+            "sendingTitle": "Wird noch gesendet",
+            "sendingDescription": "Das Studio sendet deine Änderungen noch. Sobald alles gesendet ist, geht es weiter; was GenAIx danach umsetzt, läuft ohne das Studio weiter.",
+            "discard": "Änderungen verwerfen",
+            "cancel": "Abbrechen",
+            "save": "Speichern",
+            "sending": "Wird gesendet …"
         },
         "canvas": {
             "templates": "Templates",
@@ -241,7 +265,6 @@
                 "takenOut_one": "{{count}} Element herausgenommen",
                 "takenOut_other": "{{count}} Elemente herausgenommen",
                 "dissolved": "„{{name}}“ aufgelöst",
-                "saved": "Tagtypen gespeichert",
                 "discarded": "„{{name}}“ verworfen – nicht bestätigt"
             },
             "kind": {
@@ -256,12 +279,7 @@
             "placeName": "{{name}} {{n}}",
             "spots_one": "{{count}} Stelle",
             "spots_other": "{{count}} Stellen",
-            "save": "Speichern",
-            "saveTitle": "Die Tagtypen als neue Version speichern",
-            "unsaved": "Nicht gespeichert",
             "loadFailed": "Die Tagtypen konnten nicht geladen werden.",
-            "saveFailed": "Die Tagtypen konnten nicht gespeichert werden.",
-            "changedMeanwhile": "Jemand hat das Set inzwischen gespeichert. Laden Sie es neu, um diese Version zu sehen.",
             "edit": "Einstellungen des Tagtyps öffnen",
             "settings": {
                 "label": "Einstellungen von „{{name}}“",
@@ -306,6 +324,9 @@
                 "editable": "Bearbeitbar",
                 "required": "Pflicht",
                 "fixed": "Fest",
+                "sample": "Beispielwert",
+                "samplePlaceholder": "Beispielwert für die Vorschau",
+                "sampleTitle": "Wird in der Vorschau gezeigt, bis Redakteure es befüllen. Anfangs der Text aus dem importierten Template.",
                 "removePart": "Teil entfernen",
                 "lastPart": "Der letzte Teil kann nicht entfernt werden. Stattdessen auf „Nur Layout“ umstellen.",
                 "confirm": "Bestätigen",

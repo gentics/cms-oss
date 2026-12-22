@@ -22,7 +22,7 @@ Dieses Dokument beschreibt das Aussehen der Workspace-UI: Farben, Schrift, Abst�
 
 - **Ruhiges Werkzeug, keine Marketing-Seite.** Das Interface wirkt wie eine IDE: feste Spalten, klare 1-px-Linien, dichte, aber luftige Listen. Die bunte Fläche ist die **Vorschau der Website**, nicht die Arbeitsoberfläche drumherum.
 - **Weiß trägt.** Arbeitsflächen, Chat, Panels, Karten und Formulare sind weiß (`--bg-surface`). Getönte Flächen (`--bg-subtle`) gibt es nur klein: Hover, Chips, Kopfzeilen von Chat-Karten, Fußleisten. Einzige große Ausnahme: der Inhalt des Aufgaben-Drawers unter seinem Kopf, damit sich die weißen Aufgaben-Karten abheben.
-- **Blau heißt: interaktiv.** Azure/Akzent markieren nur Aktion, Auswahl, Fokus und Verweise. Blau ist nie Dekoration und nie Fließtext.
+- **Blau heißt: interaktiv.** Azure/Akzent markieren nur Aktion, Auswahl, Fokus und Verweise. Blau ist nie Dekoration und nie Fließtext. Einzige Ausnahme: der Speichern-Glow des Design Studios (§12, Entscheidung 2026-12-22).
 - **Hierarchie über Größe und Farbe, nicht über Gewicht.** Es gibt nur Regular 400 und Medium 500.
 - **Eins nach dem anderen.** Ein Schritt ist sichtbar, der Rest wartet. Keine Erklär- oder Hinweiszeilen unter Bausteinen: Labels und Zustände sprechen für sich.
 - **Bewegung ist kurz und hat eine Richtung.** Dinge steigen leicht auf oder erscheinen an Ort und Stelle. Nichts springt oder federt (Ausnahme: das Erfolgs-Häkchen).
@@ -280,7 +280,7 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 ## 10. Bewegung
 
 - **Kurve:** `cubic-bezier(.2, .8, .2, 1)` für alles, was erscheint oder sich bewegt.
-- **Dauer:** Zustandswechsel 120–140 ms · Popover/Menü 160 ms · Nachricht/Karte 240–260 ms · Dashboard-Einstieg 340 ms, gestaffelt um je 30–40 ms · Vorschau-Spalte ein-/ausfahren 420 ms.
+- **Dauer:** Zustandswechsel 120–140 ms · Popover/Menü 160 ms · Nachricht/Karte 240–260 ms · Dashboard-Einstieg 340 ms, gestaffelt um je 30–40 ms · Vorschau-Spalte ein-/ausfahren 420 ms · ein Schwung des Speichern-Glows 16 s (`--duration-glow`, endlos, auf der an beiden Enden weichen Kurve `--easing-glow`, §12).
 - **Muster:** `rise` (7 px nach oben + einblenden) für Nachrichten und Listen, `pop` (5 px + Skalierung .985) für Popover und Karten, `drop` (−8 px) für Sheets, die von oben fallen, und Toasts. Drawer: 24 px von links, der Aufgaben-Drawer 24 px von rechts.
 - **Drücken:** Buttons skalieren beim Drücken auf `.97` (`--press-scale`) und beim Loslassen zurück, 120–140 ms mit der Kurve oben. Kein Federn.
 - **Erfolg:** Häkchen-Marke skaliert von .6 auf 1 (`cubic-bezier(.2,1.4,.4,1)`, 500 ms). Die einzige federnde Bewegung.
@@ -354,6 +354,8 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 **Erfolg nach dem Veröffentlichen:** Marke 72 px, Radius 24 px, `--success-bg`/`--success`, Ring `8px rgba(success,.06)`; Überschrift `--font-size-2xl`; darunter die Eingabe für eine neue Session.
 
 ---
+
+**Speichern-Glow (Design Studio, Ausnahme von §2, §13 und §14; Entscheidung 2026-12-22):** Solange „Speichern“ läuft, morpht der Button (View Transition, `--duration-card`, `--easing`) in den Glow an der Stelle des Buttons, über der Template-Leiste, aber unter der Topbar (auch während des Morphs); danach morpht der Glow in den nächsten Button des Ablaufs. Zwei weiche, leuchtende Verläufe, die sich langsam und gleichmäßig bewegen, jeder auf eigene Weise (`--duration-glow`, `--easing-glow`; je Eigenschaft eine eigene Animation mit eigener Dauer): nur aus den Tokens `--interactive`, einem tieferen, kräftigen Blau (`--interactive` mit einem Viertel `--fg-primary`) und Weiß (`--fg-on-solid`) in verschiedenen Alphas, weichgezeichnet. Darüber, direkt hinter dem Text, zwei Lichter aus `--bg-surface` mit Deckkraft .7 und weichen Kanten, die sich jedes auf eigene Weise leicht bewegen, damit der Text lesbar bleibt. Keine Pille und kein Schleier: der Inhalt liegt direkt auf dem Glow; die „Denkt“-Punkte (§8), ein Status (`--fg-primary`, 500) und darunter eine Hinweiszeile (`--fg-secondary`), dass man weiterarbeiten kann. Klicks gehen durch den Glow hindurch. Bei reduzierter Bewegung steht der Verlauf still, und der Glow erscheint ohne Morph.
 
 ## 13. Texte (Ton)
 

@@ -1,3 +1,4 @@
+import { type ShouldBlockFn, useBlocker } from '@tanstack/react-router';
 import { ArrowLeftIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, FileTextIcon, GitMergeIcon, LayoutGridIcon, LoaderCircleIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SaveIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,18 +10,22 @@ import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { CmsBranchMergeConflictError } from '@shared/services/cmsApiService/cmsApiService';
 
 import { CheckResultDialog } from '@/components/CheckResultDialog/CheckResultDialog';
+import { LeaveSetDialog } from '@/components/LeaveSetDialog/LeaveSetDialog';
+import { SavingGlow } from '@/components/SavingGlow/SavingGlow';
 import { TagTypeChoice } from '@/components/TagTypeChoice/TagTypeChoice';
 import { TagTypeTools } from '@/components/TagTypeTools/TagTypeTools';
 import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
 import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/helper/frameEditing/frameEditing';
+import { morph, SAVE_MORPH_NAME } from '@/helper/saveMorph/saveMorph';
+import { differsOnlySamples } from '@/helper/tagTypeSettings/tagTypeSettings';
 import { expandEverywhere, tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
 import { useCloseTagTypeSettings } from '@/hooks/useTagTypeSettings';
 import { useCheckTemplateSet, useDecomposition, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateSet } from '@/hooks/useTemplateSetQueries';
-import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetCheckError, type TemplateSetCheckResult, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
+import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetBuildError, TemplateSetChangedError, TemplateSetCheckError, type TemplateSetCheckResult, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
-import { useTagTypeStore } from '@/store/useTagTypeStore';
+import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
 
 import styles from './TemplateCanvas.module.css';
 
@@ -99,8 +104,13 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     // again clears the mutation's data.
     const [refusal, setRefusal] = useState<Extract<TemplateSetCheckResult, { passed: false }> | null>(null);
     const toast = useToast();
-    // Saved once: the first save is done; saving again is not built yet (GPU-2808).
+    // Saved once: the Studio's first save is done; later saves are the tag types' (`useSaveTemplateSet`).
     const isSaved = (savedPageTypes?.length ?? 0) > 0;
+    // The tag types changed since loaded or saved, and the revision they were loaded from or last saved to.
+    const isDirty = useTagTypeStore(selectIsDirty);
+    const tagTypeRevision = useTagTypeStore((state) => state.revisionId);
+    // A revision saved, but not built by GenAIx (its build failed): "Save" asks GenAIx again. Kept until the canvas goes.
+    const [unbuilt, setUnbuilt] = useState<string | null>(null);
     // The page type's CMS template once the set is saved: the canvas then shows the CMS's rendering of it (decided
     // 2026-12-17), until then the imported page. Pages are shown only once it is known whether the set is saved.
     const cmsTemplate = (key: string) => savedPageTypes?.find((entry) => entry.pageType === key);
@@ -209,28 +219,73 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         return true;
     }
 
-    // The first save: the set's templates become CMS templates and portal templates in its branch, and a new revision
-    // records them; then the node's content repository is repaired, so that the portal has them; the button spins until
-    // both are done. Then the canvas shows the CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
-    const canSave = Boolean(set && savedPageTypes && !isSaved && !saveSet.isPending);
+    // The one "Save" (decided with ioflair 2026-12-21; `useSaveTemplateSet`): the changed tag types as a new revision,
+    // the Studio's first save of the set into the CMS with the repair of the content repository, and GenAIx's build of
+    // the tag types in the branch, each where needed; the button spins until all are done. Then the canvas shows the
+    // CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
+    const needsSave = !isSaved || isDirty || unbuilt !== null;
+    const canSave = Boolean(set && savedPageTypes && needsSave && !saveSet.isPending);
     // The flow's buttons (decided 2026-12-22): one that cannot be clicked is not shown; one that is running stays, turning
-    // its icon. They take turns, so one is shown at a time, always as the primary button.
-    const canCheck = Boolean(set && isSaved && !isChecked && !publishSet.isPending);
-    const canPublish = Boolean(set && isSaved && isChecked && !saveSet.isPending);
-    const showSave = canSave || saveSet.isPending;
-    const showCheck = canCheck || checkSet.isPending;
-    const showPublish = canPublish || publishSet.isPending;
+    // its icon. They take turns, so one is shown at a time, always as the primary button. Whatever is not saved, or not
+    // built, is saved before it is checked; nothing while a save, GenAIx's build included, is still running.
+    const canCheck = Boolean(set && isSaved && !needsSave && !isChecked && !saveSet.isPending && !publishSet.isPending);
+    const canPublish = Boolean(set && isSaved && !needsSave && isChecked && !saveSet.isPending);
+    // While a save runs, the flow's button has morphed into the glow over the canvas (design.md §12 "Speichern-Glow",
+    // decided 2026-12-22), and the glow into the next button once it is done: `isGlowing` follows the save in a view
+    // transition (`morph`), and no button of the flow is shown while it is on.
+    const [isGlowing, setGlowing] = useState(false);
+
+    useEffect(() => {
+        if (saveSet.isPending !== isGlowing) {
+            morph(() => setGlowing(saveSet.isPending));
+        }
+    }, [saveSet.isPending, isGlowing]);
+
+    const showSave = (canSave || saveSet.isPending) && !isGlowing;
+    const showCheck = (canCheck || checkSet.isPending) && !isGlowing;
+    const showPublish = (canPublish || publishSet.isPending) && !isGlowing;
+
+    // Leaving the set (another page, back, a reload, closing the tab) asks first while tag types are unsaved or the
+    // Studio still sends, which leaving would cut off (`LeaveSetDialog`, decided 2026-12-22); a reload or closing the
+    // tab gets only the browser's own question. Once GenAIx has taken a save, nothing holds the user any more.
+    const isSending = saveSet.isSending || publishSet.isPending;
+    const leaveHolds = useRef({ isDirty, isSending });
+
+    useEffect(() => {
+        leaveHolds.current = { isDirty, isSending };
+    });
+
+    const holdsLeaving = useCallback(() => leaveHolds.current.isDirty || leaveHolds.current.isSending, []);
+    // Only leaving the set's page: its own tabs and widths are no navigation.
+    const shouldBlockLeaving = useCallback<ShouldBlockFn>(({ current, next }) => current.pathname !== next.pathname && holdsLeaving(), [holdsLeaving]);
+    const leaving = useBlocker({ shouldBlockFn: shouldBlockLeaving, enableBeforeUnload: holdsLeaving, withResolver: true });
+
+    // Goes on once nothing holds the user any more: the changes are saved and sent, or discarded.
+    useEffect(() => {
+        if (leaving.status === 'blocked' && !isDirty && !isSending) {
+            leaving.proceed();
+        }
+    }, [leaving, isDirty, isSending]);
 
     function save() {
         if (!set || !canSave) {
             return;
         }
 
-        saveSet.mutate(set, {
-            onSuccess: ({ saved, repairError }) => {
+        const { tagTypes: current, savedTagTypes } = useTagTypeStore.getState();
+        const isFirstSave = !isSaved;
+        // GenAIx builds changed tag types, those it has not built yet, and those a set has before its first save; not
+        // a change of samples only, which only the preview shows (decided 2026-12-22).
+        const build = (isDirty && !differsOnlySamples(savedTagTypes, current)) || unbuilt !== null || (isFirstSave && current.length > 0);
+
+        saveSet.mutate({ set: { ...set, currentRevision: tagTypeRevision ?? revisionId }, tagTypes: isDirty ? current : null, isFirstSave, build }, {
+            onSuccess: ({ revisionId: savedRevision, saved, repairError, buildError }) => {
+                // What was checked has changed.
+                checkSet.reset();
+                setUnbuilt(buildError ? savedRevision : null);
                 toast.add({
-                    title: t('studio.save.done', { count: saved.length }),
-                    description: repairError ? undefined : t('studio.save.repaired'),
+                    title: saved ? t('studio.save.done', { count: saved.length }) : t('studio.save.savedTitle'),
+                    description: [saved && !repairError ? t('studio.save.repaired') : '', build && !buildError ? t('studio.save.built') : ''].filter(Boolean).join(' ') || undefined,
                     type: 'success',
                 });
 
@@ -238,12 +293,17 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                     console.warn('Design Studio: the content repository could not be repaired after the save.', repairError);
                     toast.add({ title: t('studio.save.repairFailed'), description: repairProblem(repairError), type: 'error' });
                 }
+
+                if (buildError) {
+                    console.warn('Design Studio: GenAIx did not build the saved template set.', buildError);
+                    toast.add({ title: t('studio.save.buildFailed'), description: buildProblem(buildError), type: 'error' });
+                }
             },
             onError: (error) => toast.add({
                 title: t('studio.save.failed'),
                 description: error instanceof TemplateSetConflictError
                     ? t(error.revisionId === null ? 'studio.save.conflict' : 'studio.save.conflictWritten', { revision: error.revisionId })
-                    : t(error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error)),
+                    : t(error instanceof TemplateSetChangedError ? 'studio.save.conflict' : error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error)),
                 type: 'error',
             }),
         });
@@ -317,6 +377,16 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         }
 
         return t(error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error));
+    }
+
+    // Why GenAIx did not build a saved set: its own reason, else how its run ended; a set without a node or design plan
+    // has no design session (`TemplateSetCheckError`).
+    function buildProblem(error: unknown): string {
+        if (error instanceof TemplateSetBuildError) {
+            return error.problem?.detail ?? t(`studio.save.buildEnded.${error.status === 'cancelled' || error.status === 'waiting_for_input' ? error.status : 'failed'}`);
+        }
+
+        return t(error instanceof TemplateSetCheckError ? `studio.check.problems.${error.problem}` : errorMessageKey(error));
     }
 
     // Ctrl+S (⌘S on a Mac) saves, wherever the focus is in the Studio, and never opens the browser's "Save page"; it
@@ -557,50 +627,58 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 {templates.length > 0 && (
                     <div className={styles.actions}>
                         {showCheck && (
-                            <Button
-                                variant="primary"
-                                size={isPhone ? 'icon-lg' : 'default'}
-                                aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action') : undefined}
-                                title={t('studio.check.actionTitle')}
-                                aria-busy={checkSet.isPending}
-                                disabled={checkSet.isPending}
-                                onClick={() => check()}
-                            >
-                                {checkSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <CircleCheckIcon size={14} />}
-                                {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action')}
-                            </Button>
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action') : undefined}
+                                    title={t('studio.check.actionTitle')}
+                                    aria-busy={checkSet.isPending}
+                                    disabled={checkSet.isPending}
+                                    onClick={() => check()}
+                                >
+                                    {checkSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <CircleCheckIcon size={14} />}
+                                    {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action')}
+                                </Button>
+                            </span>
                         )}
                         {showPublish && (
-                            <Button
-                                variant="primary"
-                                size={isPhone ? 'icon-lg' : 'default'}
-                                aria-label={isPhone ? t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action') : undefined}
-                                title={t('studio.publish.actionTitle')}
-                                aria-busy={publishSet.isPending}
-                                disabled={publishSet.isPending}
-                                onClick={publish}
-                            >
-                                {publishSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <GitMergeIcon size={14} />}
-                                {!isPhone && t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action')}
-                            </Button>
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action') : undefined}
+                                    title={t('studio.publish.actionTitle')}
+                                    aria-busy={publishSet.isPending}
+                                    disabled={publishSet.isPending}
+                                    onClick={publish}
+                                >
+                                    {publishSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <GitMergeIcon size={14} />}
+                                    {!isPhone && t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action')}
+                                </Button>
+                            </span>
                         )}
                         {showSave && (
-                            <Button
-                                variant="primary"
-                                size={isPhone ? 'icon-lg' : 'default'}
-                                aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action') : undefined}
-                                title={t('studio.save.actionTitle')}
-                                aria-busy={saveSet.isPending}
-                                disabled={saveSet.isPending}
-                                onClick={save}
-                            >
-                                {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
-                                {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action')}
-                            </Button>
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action') : undefined}
+                                    title={t('studio.save.actionTitle')}
+                                    aria-busy={saveSet.isPending}
+                                    disabled={saveSet.isPending}
+                                    onClick={save}
+                                >
+                                    {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
+                                    {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action')}
+                                </Button>
+                            </span>
                         )}
                     </div>
                 )}
             </div>
+
+            {isGlowing && <SavingGlow isBuilding={saveSet.variables?.build ?? false} />}
 
             {/* A click beside the page clears the selection (mockup: a click in the preview on no element), or closes the tag type's place. */}
             <div
@@ -770,6 +848,14 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 isPending={checkSet.isPending}
                 onAcknowledge={() => check(refusal?.acknowledgeable)}
                 onClose={() => setRefusal(null)}
+            />
+            <LeaveSetDialog
+                isOpen={leaving.status === 'blocked' && (isDirty || isSending)}
+                isSending={isSending}
+                canSave={canSave}
+                onSave={save}
+                onDiscard={() => useTagTypeStore.getState().discard()}
+                onCancel={() => leaving.reset?.()}
             />
         </div>
     );

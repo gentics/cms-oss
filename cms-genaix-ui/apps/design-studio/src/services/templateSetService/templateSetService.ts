@@ -1,11 +1,12 @@
 import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import i18n from '@shared/i18n';
-import { createSession, GenaixApiError, listPlans, listSessions, transitionPlan } from '@shared/services/apiService/apiService';
-import type { Check, DesignDecomposition, DesignRevisionPart } from '@shared/services/apiService/genaix/types';
+import { createSession, GenaixApiError, getRun, listPlans, listSessions, postMessage, transitionPlan } from '@shared/services/apiService/apiService';
+import type { Check, DesignDecomposition, DesignRevisionPart, Problem, RunStatus } from '@shared/services/apiService/genaix/types';
 import {
     type CmsBranch,
     type CmsPackageStorage,
     type CmsPagePreviewDraft,
+    type CmsPagePreviewTag,
     createCmsBranch,
     createCmsTemplate,
     deleteCmsBranch,
@@ -15,6 +16,7 @@ import {
     listCmsNodePortalImplementations,
     listCmsPackageFiles,
     listCmsTemplateObjectProperties,
+    listCmsTemplateTags,
     loadCmsNode,
     loadCmsPackageFile,
     loadCmsPackageFileBlob,
@@ -28,6 +30,7 @@ import {
 import { HttpError } from '@shared/services/httpService/httpService';
 
 import { replacePageReferences, resolveDesignPath } from '@/helper/designPage/designPage';
+import { previewTags } from '@/helper/previewTags/previewTags';
 import { type TemplateImport, zipRoot } from '@/helper/templateImport/templateImport';
 import { readZipFiles } from '@/helper/zipEntries/zipEntries';
 
@@ -964,17 +967,20 @@ export interface SavedTemplatePreview {
 /**
  * An unsaved page of the set `set` with the CMS template `templateId` its first save created for
  * the page type `pageType`, rendered by the CMS in the set's branch (`previewCmsPage`), in the node's root folder. The
- * CMS renders the template's source, which is the imported page (`saveTemplateSet`); the portal is not asked.
+ * CMS renders the template's source, the imported page (`saveTemplateSet`) with the tags GenAIx built into it; the
+ * portal is not asked. The page's tags show the samples of the tag types' editable parts (`previewTags`, a stopgap
+ * matching by name): of `tagTypes`, the ones worked on, saved or not (decided 2026-12-22), else of the set's current
+ * revision; if they cannot be read, the page has none and the tags render empty.
  */
-export async function previewSavedTemplate(set: OpenTemplateSet, pageType: string, templateId: number): Promise<SavedTemplatePreview> {
+export async function previewSavedTemplate(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<SavedTemplatePreview> {
     const { nodeId } = set;
 
     if (nodeId === null) {
         throw new TemplateSetSaveError('noNode');
     }
 
-    const [node, portals] = await Promise.all([loadCmsNode(nodeId), listCmsNodePortalImplementations(nodeId)]);
-    const page: CmsPagePreviewDraft = { name: `${set.name} · ${pageType}`, folderId: node.folderId, templateId };
+    const [node, portals, tags] = await Promise.all([loadCmsNode(nodeId), listCmsNodePortalImplementations(nodeId), samplePreviewTags(set, pageType, templateId, tagTypes)]);
+    const page: CmsPagePreviewDraft = { name: `${set.name} · ${pageType}`, folderId: node.folderId, templateId, ...(Object.keys(tags).length > 0 ? { tags } : {}) };
     const html = await previewCmsPage(page, nodeId, set.id);
 
     return {
@@ -982,6 +988,22 @@ export async function previewSavedTemplate(set: OpenTemplateSet, pageType: strin
         portalImplementationId: portals.length === 1 ? portals[0]!.id : null,
         staticDir: `${PORTAL_STATIC_DIR}/${set.id}`,
     };
+}
+
+// The tags that show the samples in the preview of `pageType` (`previewTags`); none if they cannot be read.
+async function samplePreviewTags(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<Record<string, CmsPagePreviewTag>> {
+    try {
+        const [types, templateTags] = await Promise.all([
+            tagTypes ?? fetchDecomposition(set.id, set.currentRevision).then((decomposition) => decomposition.tag_types),
+            listCmsTemplateTags(templateId, set.id),
+        ]);
+
+        return previewTags(types, pageType, templateTags);
+    } catch (error) {
+        console.warn('Design Studio: the preview\'s sample values could not be read.', error);
+
+        return {};
+    }
 }
 
 /** The content repository's repair after a save (`repairTemplateSetContentRepository`) ended with `error`; `result` is its log. */
@@ -1111,6 +1133,55 @@ async function designSessionId(set: OpenTemplateSet): Promise<string> {
     });
 
     return created.id;
+}
+
+/** How long a save waits before it asks GenAIx again whether its build has ended (`buildDecomposition`). */
+export const BUILD_POLL_INTERVAL_MS = 2000;
+
+/**
+ * GenAIx's run that was to build a revision of a set ended without building it: `status` as it ended (`failed`,
+ * `cancelled`, or `waiting_for_input`, a question the Studio cannot answer), `problem` GenAIx's reason, if it gave one.
+ */
+export class TemplateSetBuildError extends Error {
+    readonly status: RunStatus;
+    readonly problem: Problem | undefined;
+
+    constructor(status: RunStatus, problem: Problem | undefined) {
+        super(`Design Studio: GenAIx did not build the template set (run ${status}).`);
+        this.name = 'TemplateSetBuildError';
+        this.status = status;
+        this.problem = problem;
+    }
+}
+
+/**
+ * Has GenAIx build the revision `revisionId` of the set in its branch: tag types, templates and portal templates as
+ * its `decomposition.json` says (`10-design-studio.md` §2.1, decided with ioflair 2026-12-21: saving a decomposition is
+ * GenAIx's, manual or proposed alike). A message with the fixed trigger `design_action: save` in the user's design
+ * session (`designSessionId`); the trigger is the designer's acceptance, so the run asks no `confirm`. Resolves once
+ * the run has `completed`, asking for it every `BUILD_POLL_INTERVAL_MS` (`getRun`, the contract's polling fallback);
+ * a run that ends otherwise, or waits for an answer, is a `TemplateSetBuildError`. `onSent` is called once GenAIx has
+ * taken the message: from then on the Studio only reads, and GenAIx builds whether it is still asked or not.
+ */
+export async function buildDecomposition(set: OpenTemplateSet, revisionId: string, onSent?: () => void): Promise<void> {
+    const sessionId = await designSessionId(set);
+    const { run_id: runId } = await postMessage(sessionId, { parts: [{ type: 'design_action', action: 'save', revision_id: revisionId }] });
+
+    onSent?.();
+
+    for (;;) {
+        const run = await getRun(sessionId, runId);
+
+        if (run.status === 'completed') {
+            return;
+        }
+
+        if (run.status === 'failed' || run.status === 'cancelled' || run.status === 'waiting_for_input') {
+            throw new TemplateSetBuildError(run.status, run.error);
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, BUILD_POLL_INTERVAL_MS));
+    }
 }
 
 /** How long the mocked check of a set takes (`checkTemplateSet`). */

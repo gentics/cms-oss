@@ -82,6 +82,9 @@
   --duration-cursor-blink: 1s;
   /* §8 "Lädt": one sweep of the skeleton shimmer. */
   --duration-skeleton: 1.1s;
+  /* §12 "Speichern-Glow" (Design Studio): one swing of the glow's moving blues, on a curve smooth at both ends. */
+  --duration-glow: 16s;
+  --easing-glow: cubic-bezier(0.37, 0, 0.63, 1);
   --press-scale: 0.97;
   /* §10 "Erfolg": the success mark scales from .6 to 1, the one springing movement. */
   --easing-success: cubic-bezier(0.2, 1.4, 0.4, 1);
@@ -178,6 +181,13 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* View transitions (the Design Studio's Save morphing into its glow) are pseudo-elements of the root. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
   }
 }
 

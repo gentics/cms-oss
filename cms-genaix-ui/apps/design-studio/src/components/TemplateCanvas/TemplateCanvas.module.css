@@ -1,5 +1,7 @@
 /* The canvas of a set: the template tabs, below them the stage over the rest of the height. */
 .canvas {
+  /* The saving glow (`SavingGlow`) sits over its top right. */
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -31,6 +33,11 @@
   margin-left: auto;
   padding-left: 6px;
   background: var(--bg-surface);
+}
+
+/* The flow's button (Save, Check, Publish), which morphs into the saving glow and back (`SavingGlow`). */
+.flowButton {
+  display: flex;
 }
 
 /* Saving and repairing: the icon turns until both are done. */

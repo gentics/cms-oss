@@ -6,8 +6,8 @@ import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
  * The tag types of the open set's current revision while they are worked on (`helper/tagTypeStructure`), shared by the canvas
  * (the selection bar, the frames in the page) and the panel (the Tag types list, Save). Loaded from the revision's
  * `decomposition.json` (`useDecomposition`); every change keeps the tag types before it, so a toast can undo it.
- * Changed (`isDirty`) until they are saved (`saved`) or another revision is loaded. Unsaved changes are lost when the
- * page is left or reloaded.
+ * Changed (`isDirty`) until they are saved (`saved`), discarded (`discard`) or another revision is loaded. Leaving the
+ * set with unsaved changes asks first (`LeaveSetDialog`); a reload or closing the tab gets the browser's own question.
  *
  * It also holds the tag type whose settings the panel shows (`openTagTypeId`) and, for one just created, the draft: the tag
  * types before it was created (mockup `hDraft`). Closing the settings of a draft without confirming it discards it,
@@ -42,6 +42,8 @@ interface TagTypeState {
     change: (tagTypes: TagType[]) => () => boolean;
     /** They were saved as the revision `revisionId`. */
     saved: (revisionId: string, tagTypes: TagType[]) => void;
+    /** Drops the unsaved changes: the tag types as last loaded or saved, the settings closed. */
+    discard: () => void;
     /**
      * Opens the settings of the tag type `id`, at its place `regionId`; with `before`, as a draft created from those
      * tag types (split off from the tag type named `from`).
@@ -107,6 +109,8 @@ export const useTagTypeStore = create<TagTypeState>((set, get) => ({
     },
 
     saved: (revisionId, tagTypes) => set({ revisionId, savedTagTypes: tagTypes }),
+
+    discard: () => set((state) => ({ tagTypes: state.savedTagTypes, ...closed })),
 
     openSettings: (id, { before, from, regionId } = {}) => set({
         ...closed,

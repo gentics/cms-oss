@@ -12,7 +12,9 @@ import styles from './StudioLayout.module.css';
 export function StudioLayout() {
     return (
         <div className={styles.layout}>
-            <Topbar />
+            <div className={styles.topbar}>
+                <Topbar />
+            </div>
             <div className={styles.page}>
                 <Outlet />
             </div>

@@ -1,15 +1,13 @@
-import { ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, ComponentIcon, DatabaseIcon, type LucideIcon, SaveIcon, SquareDashedIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, ComponentIcon, DatabaseIcon, type LucideIcon, SquareDashedIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
-import { useToast } from '@shared/components/ui/use-toast';
 
 import { absolute, isOnPage, type PageView, type TagType, type TagTypeSpot } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
-import { useSaveTagTypes, useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import { useEditingStore } from '@/store/useEditingStore';
-import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 import styles from './TagTypeList.module.css';
 
@@ -24,8 +22,8 @@ const ICONS: Record<TagType['kind'], LucideIcon> = { content: ComponentIcon, lay
  * (its heading, else its first text or link, else "<tag type> <n>"); a click opens the tag type's settings at that
  * place ("exactly that tag, with its settings").
  * Hovering a tag type's row lets all its places glow in the page, hovering a place only that one (mockup `.grp.hov`,
- * `useEditingStore.hoveredRegionIds`); so does the focus. Above them "Save", while they changed since loaded or saved
- * (`SaveTagTypes`).
+ * `useEditingStore.hoveredRegionIds`); so does the focus. Changed tag types are saved with the set's "Save" above the
+ * canvas (`TemplateCanvas`).
  */
 export function TagTypeList() {
     const { t } = useTranslation();
@@ -34,7 +32,6 @@ export function TagTypeList() {
     const setHoveredRegions = useEditingStore((state) => state.setHoveredRegions);
     const { openTagType } = useTagTypeActions();
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
-    const setId = useTagTypeStore((state) => state.setId);
     const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
     const view: PageView = { pageType: templateKey ?? '', elements };
     const listed = listedTagTypes(tagTypes, view);
@@ -123,7 +120,6 @@ export function TagTypeList() {
 
     return (
         <div className={styles.list}>
-            {setId !== null && <SaveTagTypes setId={setId} />}
             {listed.length === 0
                 ? <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>
                 : <ul className={styles.items} aria-label={t('studio.tagTypes.list')}>{listed.map(row)}</ul>}
@@ -149,44 +145,4 @@ function listedTagTypes(tagTypes: TagType[], view: PageView) {
     ]);
 
     return [...ordered.filter((tagType) => !tagType.confirmed), ...ordered.filter((tagType) => tagType.confirmed)];
-}
-
-/**
- * "Save" while the tag types changed (`selectIsDirty`): saves them as a new revision of the set, started from the
- * revision they were loaded from or last saved to (`useSaveTagTypes`); then a toast. A failure is a notification.
- */
-function SaveTagTypes({ setId }: { setId: string }) {
-    const { t } = useTranslation();
-    const toast = useToast();
-    const { data: set } = useTemplateSet(setId);
-    const isDirty = useTagTypeStore(selectIsDirty);
-    const revisionId = useTagTypeStore((state) => state.revisionId);
-    const save = useSaveTagTypes();
-
-    if (!isDirty || !set || revisionId === null) {
-        return null;
-    }
-
-    function handleSave() {
-        const { tagTypes, saved } = useTagTypeStore.getState();
-
-        if (set && revisionId !== null) {
-            save.mutate({ set: { ...set, currentRevision: revisionId }, tagTypes }, {
-                onSuccess: (newRevision) => {
-                    saved(newRevision, tagTypes);
-                    toast.add({ title: t('studio.tagTypes.toast.saved'), type: 'success' });
-                },
-            });
-        }
-    }
-
-    return (
-        <div className={styles.save}>
-            <span className={styles.meta}>{t('studio.tagTypes.unsaved')}</span>
-            <Button variant="primary" size="sm" title={t('studio.tagTypes.saveTitle')} disabled={save.isPending} onClick={handleSave}>
-                <SaveIcon size={14} />
-                {t('studio.tagTypes.save')}
-            </Button>
-        </div>
-    );
 }

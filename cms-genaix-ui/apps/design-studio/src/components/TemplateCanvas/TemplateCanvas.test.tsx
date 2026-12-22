@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,10 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWrapper } from '@shared/test/renderWithProviders';
 
 import type { FrameElement, FrameGroup } from '@/helper/frameEditing/frameEditing';
+import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
+import { renderWithRouter } from '@/test/renderWithRouter';
 
 import { TemplateCanvas } from './TemplateCanvas';
 
@@ -59,7 +62,7 @@ function stubCms(names = Object.keys(files), decomposition?: object) {
 
 async function renderCanvas() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const result = render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { wrapper: createWrapper(queryClient) });
+    const result = renderWithRouter(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { queryClient });
 
     await screen.findAllByRole('tab');
 
@@ -259,7 +262,7 @@ describe('TemplateCanvas', () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
         stubCms();
-        render(
+        renderWithRouter(
             <>
                 <TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />
                 <aside aria-label="Panel">
@@ -267,7 +270,7 @@ describe('TemplateCanvas', () => {
                     <div role="separator" aria-label="Resize" aria-valuenow={380} tabIndex={0} />
                 </aside>
             </>,
-            { wrapper: createWrapper(queryClient) },
+            { queryClient },
         );
         await user.click(await screen.findByRole('button', { name: 'Open home' }));
 
@@ -606,7 +609,7 @@ describe('TemplateCanvas', () => {
         stubCms([]);
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-        render(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { wrapper: createWrapper(queryClient) });
+        renderWithRouter(<TemplateCanvas setId="12" revisionId="r0002-7f3a" variant="imported" />, { queryClient });
 
         expect(await screen.findByText('This version has no templates yet.')).toBeInTheDocument();
         expect(screen.queryByRole('tab')).not.toBeInTheDocument();
@@ -985,9 +988,10 @@ describe('TemplateCanvas saving', () => {
      * uploaded and lists and serves it. Every write succeeds; templates are created with ids from 88 up; the repair
      * answers `repair` once it resolves; the merge of branch 12 has `merge`'s conflicts (`409`) or succeeds. Behind its
      * GenAIx proxy the user has the design session `s1` of the set with the design plan `p1`, whose `release` (the check)
-     * answers `release`, given the request's body. Returns the requests, as `METHOD url`.
+     * answers `release`, given the request's body; a message there (the build, `design_action: save`) is passed to
+     * `message` and starts the run `run1`, which has ended as `run` says. Returns the requests, as `METHOD url`.
      */
-    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] }, release = released }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] }; release?: (body: unknown) => Response | Promise<Response> } = {}) {
+    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] }, release = released, message = () => {}, run = () => ({ status: 'completed' }) }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] }; release?: (body: unknown) => Response | Promise<Response>; message?: (body: unknown) => unknown; run?: () => object } = {}) {
         const requests: string[] = [];
         const stored = new Map<string, string>([
             ['branches/12/design/design.json', JSON.stringify({
@@ -1071,6 +1075,16 @@ describe('TemplateCanvas saving', () => {
                 return release(JSON.parse(String(init.body)));
             }
 
+            if (url === '/rest/proxy/genaix/sessions/s1/messages' && init?.method === 'POST') {
+                await message(JSON.parse(String(init.body)));
+
+                return Response.json({ message_id: 'm1', run_id: 'run1', session_id: 's1' }, { status: 202 });
+            }
+
+            if (url === '/rest/proxy/genaix/sessions/s1/runs/run1') {
+                return Response.json({ id: 'run1', started_at: '2026-12-22T08:00:00Z', step_count: 1, ...run() });
+            }
+
             if (url === '/rest/page/preview?branch=12' && init?.method === 'POST') {
                 const { page } = JSON.parse(String(init.body)) as { page: { templateId: number } };
 
@@ -1095,11 +1109,14 @@ describe('TemplateCanvas saving', () => {
     }
 
     async function renderSet() {
-        render(<CanvasOfSet />, { wrapper: createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } })) });
+        const result = renderWithRouter(<CanvasOfSet />, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) });
+
         await screen.findAllByRole('tab');
+
+        return result;
     }
 
-    it('saves the set to the CMS once, repairs the content repository while the button spins, then shows the CMS\'s rendering', async () => {
+    it('saves the set to the CMS once, repairs the content repository while the button has turned into the saving glow, then shows the CMS\'s rendering', async () => {
         let finishRepair!: (answer: object) => void;
         const requests = stubSaveCms({ repair: new Promise((resolve) => {
             finishRepair = resolve;
@@ -1114,8 +1131,9 @@ describe('TemplateCanvas saving', () => {
         await user.click(button);
 
         await waitFor(() => expect(requests).toContain('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
-        expect(screen.getByRole('button', { name: 'Saving …' })).toHaveAttribute('aria-busy', 'true');
-        expect(screen.getByRole('button', { name: 'Saving …' })).toBeDisabled();
+        // The button has turned into the glow over the canvas (decided 2026-12-22); GenAIx builds nothing here.
+        expect(screen.getByRole('status')).toHaveTextContent('Saving your changesYou can keep working meanwhile.');
+        expect(screen.queryByRole('button', { name: /^Sav/ })).not.toBeInTheDocument();
         expect(requests.findLastIndex((request) => request.startsWith('POST /rest/template?'))).toBeLessThan(requests.indexOf('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
         expect(screen.queryByText('3 templates saved to the CMS')).not.toBeInTheDocument();
 
@@ -1184,6 +1202,178 @@ describe('TemplateCanvas saving', () => {
 
         expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
         expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    });
+
+    // A tag type on home, as the page's operations make one.
+    const intro: TagType = {
+        id: 'tt-1', name: 'Intro', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+        spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }], parts: [],
+    };
+    const savedHome = [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }];
+
+    // Changes the tag types once they are loaded, as an operation in the page does.
+    async function changeTagTypes(tagTypes: TagType[]) {
+        await waitFor(() => expect(useTagTypeStore.getState().revisionId).not.toBeNull());
+        act(() => {
+            useTagTypeStore.getState().change(tagTypes);
+        });
+    }
+
+    it('saves changed tag types with the one Save above the canvas: a new revision, which GenAIx then builds; then the check', async () => {
+        const messages: unknown[] = [];
+        const requests = stubSaveCms({ pageTypes: savedHome, message: (body) => messages.push(body) });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([intro]);
+
+        expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('Template set saved')).toBeInTheDocument();
+        expect(screen.getByText('GenAIx has built the tag types in the CMS.')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+        const revision = useTagTypeStore.getState().revisionId!;
+        const decomposition = JSON.parse(await (await fetch(`${root}/branches/12/design/revisions/${revision}/decomposition.json`)).text()) as { tag_types: unknown; page_types: unknown };
+
+        expect(revision).toMatch(/^r0003-[0-9a-f]{4}$/);
+        expect(decomposition).toMatchObject({ tag_types: [intro], page_types: savedHome });
+        expect(messages).toEqual([{ parts: [{ type: 'design_action', action: 'save', revision_id: revision }] }]);
+        // Saved before GenAIx is asked to build it; the Studio's own first save is not repeated.
+        expect(requests.findLastIndex((request) => request === `POST ${root}/branches/12/design/`)).toBeLessThan(requests.indexOf('POST /rest/proxy/genaix/sessions/s1/messages'));
+        expect(requests.some((request) => request.startsWith('POST /rest/template'))).toBe(false);
+    });
+
+    it('offers no check while GenAIx still builds what was saved', async () => {
+        let status = 'running';
+        let polls = 0;
+
+        stubSaveCms({
+            pageTypes: savedHome,
+            run: () => {
+                polls += 1;
+
+                return { status };
+            },
+        });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([intro]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(polls).toBe(1));
+        // Saved, but not built yet: the glow says GenAIx is at work, and there is nothing to check.
+        expect(screen.getByRole('status')).toHaveTextContent('GenAIx is applying and saving your changes');
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+
+        status = 'completed';
+        expect(await screen.findByRole('button', { name: 'Check (mock)' }, { timeout: 4000 })).toBeEnabled();
+        expect(screen.queryByText('GenAIx is applying and saving your changes')).not.toBeInTheDocument();
+    });
+
+    it('saves a change of samples only without GenAIx: a new revision, nothing built', async () => {
+        const messages: unknown[] = [];
+        const heading = { id: 'p1', name: 'Heading', element: ':scope', editors: 'editable' as const };
+
+        stubSaveCms({ pageTypes: savedHome, message: (body) => messages.push(body) });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([{ ...intro, parts: [heading] }]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        expect(messages).toHaveLength(1);
+
+        await changeTagTypes([{ ...intro, parts: [{ ...heading, value: 'Welcome' }] }]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(messages).toHaveLength(1);
+
+        const revision = useTagTypeStore.getState().revisionId!;
+        const decomposition = JSON.parse(await (await fetch(`${root}/branches/12/design/revisions/${revision}/decomposition.json`)).text()) as { tag_types: TagType[] };
+
+        expect(revision).toMatch(/^r0004-[0-9a-f]{4}$/);
+        expect(decomposition.tag_types[0]!.parts).toEqual([{ ...heading, value: 'Welcome' }]);
+    });
+
+    it('keeps the tag types saved when GenAIx does not build them, and has GenAIx build the same revision with the next Save', async () => {
+        const messages: unknown[] = [];
+        let status = 'failed';
+        const requests = stubSaveCms({
+            pageTypes: savedHome,
+            message: (body) => messages.push(body),
+            run: () => (status === 'failed' ? { status, error: { type: 'about:blank', title: 'Failed', status: 409, detail: 'Template home is locked.' } } : { status }),
+        });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([intro]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('Saved, but GenAIx could not build the tag types in the CMS. Save again to retry.')).toBeInTheDocument();
+        expect(screen.getByText('Template home is locked.')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+
+        const revision = useTagTypeStore.getState().revisionId!;
+        const uploads = requests.filter((request) => request === `POST ${root}/branches/12/design/`).length;
+
+        status = 'completed';
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('GenAIx has built the tag types in the CMS.')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(messages).toEqual([
+            { parts: [{ type: 'design_action', action: 'save', revision_id: revision }] },
+            { parts: [{ type: 'design_action', action: 'save', revision_id: revision }] },
+        ]);
+        // No new revision for the second try.
+        expect(requests.filter((request) => request === `POST ${root}/branches/12/design/`)).toHaveLength(uploads);
+    });
+
+    it('saves changed tag types of a set not in the CMS yet first, then the set into the CMS, then has GenAIx build them', async () => {
+        const messages: { parts: { revision_id: string }[] }[] = [];
+        const requests = stubSaveCms({ message: (body) => messages.push(body as { parts: { revision_id: string }[] }) });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await changeTagTypes([intro]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+
+        const revision = messages[0]!.parts[0]!.revision_id;
+        const decomposition = JSON.parse(await (await fetch(`${root}/branches/12/design/revisions/${revision}/decomposition.json`)).text()) as { tag_types: unknown; page_types: unknown[] };
+
+        // The tag types' revision r0003, the first save's r0004 on top of it, which GenAIx builds.
+        expect(revision).toMatch(/^r0004-[0-9a-f]{4}$/);
+        expect(useTagTypeStore.getState().revisionId).toBe(revision);
+        expect(decomposition.tag_types).toEqual([intro]);
+        expect(decomposition.page_types).toHaveLength(3);
+        expect(requests.some((request) => /^POST .*\/revisions\/r0003-[0-9a-f]{4}\/$/.test(request))).toBe(true);
+        expect(requests.findLastIndex((request) => request.startsWith('POST /rest/template'))).toBeLessThan(requests.indexOf('POST /rest/proxy/genaix/sessions/s1/messages'));
+    });
+
+    it('has GenAIx build nothing on a first save without tag types', async () => {
+        const requests = stubSaveCms();
+        const user = userEvent.setup();
+
+        await renderSet();
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
+        expect(screen.queryByText('GenAIx has built the tag types in the CMS.')).not.toBeInTheDocument();
+        expect(requests.some((request) => request.includes('/rest/proxy/genaix/'))).toBe(false);
     });
 
     // Clicks "Check" and waits until it has passed (GenAIx's `release`, as `stubSaveCms` answers it).
@@ -1391,6 +1581,117 @@ describe('TemplateCanvas saving', () => {
         expect(await screen.findByText('The template set could not be saved.')).toBeInTheDocument();
         expect(screen.getByText('Someone else has saved the set in the meantime. Reload the page and save again.')).toBeInTheDocument();
         expect(requests.filter((request) => request.startsWith('POST /rest/template') || request.startsWith('PUT /rest/portalimplementations'))).toEqual([]);
+    });
+
+    describe('leaving the set', () => {
+        // The canvas stays mounted at the root, so leaving is a way to another set's page.
+        const leave = (router: ReturnType<typeof renderWithRouter>['router']) => act(() => {
+            void router.navigate({ to: '/sets/$setId', params: { setId: '13' } });
+        });
+
+        it('lets the set be left without a question when nothing is unsaved', async () => {
+            stubSaveCms({ pageTypes: savedHome });
+            const { router } = await renderSet();
+
+            await screen.findByRole('button', { name: 'Check (mock)' });
+            leave(router);
+
+            await waitFor(() => expect(router.state.location.pathname).toBe('/sets/13'));
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+
+        it('asks before the set is left with unsaved tag types: Cancel stays with them, Discard leaves without them', async () => {
+            const requests = stubSaveCms({ pageTypes: savedHome });
+            const user = userEvent.setup();
+            const { router } = await renderSet();
+
+            await screen.findByRole('button', { name: 'Check (mock)' });
+            await changeTagTypes([intro]);
+            leave(router);
+            await user.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Cancel' }));
+
+            await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+            expect(router.state.location.pathname).toBe('/');
+            expect(useTagTypeStore.getState().tagTypes).toEqual([intro]);
+
+            leave(router);
+            await user.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Discard changes' }));
+
+            await waitFor(() => expect(router.state.location.pathname).toBe('/sets/13'));
+            expect(useTagTypeStore.getState().tagTypes).toEqual([]);
+            expect(requests.some((request) => request.startsWith('POST') && request.includes('/revisions/r0003-'))).toBe(false);
+        });
+
+        it('saves from the question and leaves once everything is sent', async () => {
+            const messages: unknown[] = [];
+            const user = userEvent.setup();
+
+            stubSaveCms({ pageTypes: savedHome, message: (body) => {
+                messages.push(body);
+            } });
+            const { router } = await renderSet();
+            const sentWhenLeft: number[] = [];
+
+            router.history.subscribe(() => sentWhenLeft.push(messages.length));
+            await screen.findByRole('button', { name: 'Check (mock)' });
+            await changeTagTypes([intro]);
+            leave(router);
+            await user.click(within(await screen.findByRole('dialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Save' }));
+
+            await waitFor(() => expect(router.state.location.pathname).toBe('/sets/13'));
+            // Left only once GenAIx had taken the build.
+            expect(sentWhenLeft).toEqual([1]);
+            expect(useTagTypeStore.getState().revisionId).toMatch(/^r0003-[0-9a-f]{4}$/);
+        });
+
+        it('waits for a save still sending, and lets the user go once GenAIx has taken it, while it still builds', async () => {
+            let take!: () => void;
+            const taken = new Promise<void>((resolve) => {
+                take = resolve;
+            });
+            let status = 'running';
+            const requests = stubSaveCms({ pageTypes: savedHome, message: () => taken, run: () => ({ status }) });
+            const user = userEvent.setup();
+            const { router } = await renderSet();
+
+            await screen.findByRole('button', { name: 'Check (mock)' });
+            await changeTagTypes([intro]);
+            await user.click(await screen.findByRole('button', { name: 'Save' }));
+            await waitFor(() => expect(requests).toContain('POST /rest/proxy/genaix/sessions/s1/messages'));
+            leave(router);
+
+            const dialog = await screen.findByRole('dialog', { name: 'Still sending' });
+
+            expect(within(dialog).getByRole('button', { name: 'Sending …' })).toBeDisabled();
+            expect(within(dialog).queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument();
+            expect(router.state.location.pathname).toBe('/');
+
+            act(() => take());
+
+            await waitFor(() => expect(router.state.location.pathname).toBe('/sets/13'));
+            expect(screen.getByRole('status')).toHaveTextContent('GenAIx is applying and saving your changes');
+
+            status = 'completed';
+            await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), { timeout: 4000 });
+        });
+
+        it('lets the browser ask before a reload or closing the tab while tag types are unsaved', async () => {
+            stubSaveCms({ pageTypes: savedHome });
+            const rootRoute = createRootRoute({ component: () => <><CanvasOfSet /><Outlet /></> });
+            const router = createRouter({ routeTree: rootRoute.addChildren([createRoute({ getParentRoute: () => rootRoute, path: '/', component: () => null })]), history: createHashHistory() });
+            const Wrapper = createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+            const unload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+            render(<Wrapper><RouterProvider router={router} /></Wrapper>);
+            await screen.findByRole('button', { name: 'Check (mock)' });
+            expect(unload()).toBe(false);
+
+            await changeTagTypes([intro]);
+            await waitFor(() => expect(unload()).toBe(true));
+
+            act(() => useTagTypeStore.getState().discard());
+            await waitFor(() => expect(unload()).toBe(false));
+        });
     });
 
     it('says what is missing when the set cannot be saved', async () => {

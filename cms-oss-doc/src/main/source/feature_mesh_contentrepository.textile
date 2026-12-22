@@ -168,6 +168,10 @@ The fields in the schemas are defined by the tagmap entries of the _Mesh Content
 NOTE: When a new Mesh ContentRepository is created, it will have some default tagmap entries. Some of them are Reserved and cannot be modified or removed, because they are
 absolutely necessary.
 
+NOTE: When a new tagmap entry is added, repairing the ContentRepository only updates the schemas in Mesh. Existing objects must be republished
+(using the maintenance dialog) for all Nodes and channels, so that the new field will be filled.
+See "Publishing new Tagmap Entries":admin_contentrepositories.html#publishing-new-tagmap-entries for details.
+
 h5. Rendering Page Content
 
 Per default, the tagmap will contain a tagmap entry for pages with mapname *content* and empty tagname. This tagmap entry is used for publishing the

@@ -1,0 +1,16 @@
+{
+  "version": "6.6.5",
+  "date": "22.12.2026",
+  "changeLogEntryFileNames": [
+    "9194.SUP-20538.bugfix",
+    "9190.SUP-20544.bugfix",
+    "9159.SUP-20479.bugfix",
+    "9180.SUP-20383.bugfix",
+    "9173.SUP-20523.bugfix",
+    "9146.SUP-20487.bugfix"
+  ],
+  "genericProperties": {
+    "alohaeditor-date": "03.12.2026",
+    "alohaeditor-version": "2.1.23"
+  }
+}

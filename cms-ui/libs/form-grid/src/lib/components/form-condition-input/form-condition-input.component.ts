@@ -9,6 +9,7 @@ import {
     ConditionChipValue,
     createConditionChipValue,
 } from '@gentics/ui-core';
+import { UNIQUE_ID_GLUE } from '../../models';
 
 /** The condition types which can currently be edited with this input. */
 const CONDITION_EQUALS = 'equals';
@@ -78,25 +79,38 @@ export class FormConditionInputComponent extends BaseFormElementComponent<FormCo
     public readonly schema = input.required<FormSchema>();
     public readonly element = input.required<FormElement>();
     public readonly elementMap = input.required<Record<string, FormElement>>();
+    /** ID of the aggregate the element is in. Any other value (root container ID or `null`) means the root level. */
+    public readonly contextId = input<string | null>(null);
 
     /** Only used to re-compute the translated labels whenever the language changes. */
     private readonly language = toSignal(this.i18n.onLanguageChange(), {
         initialValue: this.i18n.getCurrentLanguage(),
     });
 
-    /** All other controls of the form, which the condition may refer to. */
+    /**
+     * All other controls of the form, which the condition may refer to:
+     * The root level controls, and for elements within an aggregate also the controls of the same aggregate.
+     */
     public readonly sources = computed<ChipSource[]>(() => {
         this.language();
         const elementMap = this.elementMap();
         const ownId = this.element()?.id;
+        const rootProperties = this.schema()?.properties || {};
+        const contextId = this.contextId();
+        const aggregateProperties = (contextId != null ? rootProperties[contextId]?.properties : null) || {};
 
-        return Object.keys(this.schema()?.properties || {})
+        const toSources = (keys: string[], prefix: string): ChipSource[] => keys
             // Can't have itself as an option
-            .filter((key) => key !== ownId && elementMap[key] != null)
+            .filter((key) => key !== ownId && elementMap[`${prefix}${key}`] != null)
             .map((key) => ({
                 id: key,
-                label: this.i18n.fromObject(elementMap[key].label) || key,
+                label: this.i18n.fromObject(elementMap[`${prefix}${key}`].label) || key,
             }));
+
+        return [
+            ...toSources(Object.keys(rootProperties), ''),
+            ...toSources(Object.keys(aggregateProperties), `${contextId}${UNIQUE_ID_GLUE}`),
+        ];
     });
 
     public readonly conditions = computed<ChipCondition[]>(() => {

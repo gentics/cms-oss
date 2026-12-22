@@ -16,6 +16,7 @@ import { FormCondition, FormElement, FormSchema } from '@gentics/cms-models';
 import { GenticsUICoreModule } from '@gentics/ui-core';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { FormGridModule } from '../../form-grid.module';
+import { UNIQUE_ID_GLUE } from '../../models';
 
 function element(id: string, label: string): FormElement {
     return {
@@ -39,6 +40,37 @@ const SCHEMA: FormSchema = {
         email: { type: 'string' },
         company: { type: 'string' },
         phone: { type: 'string' },
+    },
+};
+
+/** Elements of a form with two aggregates, keyed by the unique element ID (like the form-grid builds it). */
+const AGGREGATE_ELEMENT_MAP: Record<string, FormElement> = {
+    email: element('email', 'Email address'),
+    persons: { ...element('persons', 'Persons'), type: 'aggregate' },
+    [`persons${UNIQUE_ID_GLUE}firstName`]: element('firstName', 'First name'),
+    [`persons${UNIQUE_ID_GLUE}lastName`]: element('lastName', 'Last name'),
+    addresses: { ...element('addresses', 'Addresses'), type: 'aggregate' },
+    [`addresses${UNIQUE_ID_GLUE}street`]: element('street', 'Street'),
+};
+
+const AGGREGATE_SCHEMA: FormSchema = {
+    key: 'test',
+    version: '1',
+    properties: {
+        email: { type: 'string' },
+        persons: {
+            type: 'aggregate',
+            properties: {
+                firstName: { type: 'string' },
+                lastName: { type: 'string' },
+            },
+        },
+        addresses: {
+            type: 'aggregate',
+            properties: {
+                street: { type: 'string' },
+            },
+        },
     },
 };
 
@@ -72,6 +104,7 @@ function width($el: JQuery<HTMLElement>): number {
             [schema]="schema"
             [element]="element"
             [elementMap]="elementMap"
+            [contextId]="contextId"
             [disabled]="disabled"
             [value]="value"
             (valueChange)="handleChange($event)"
@@ -91,6 +124,9 @@ class TestComponent {
 
     @Input()
     public elementMap: Record<string, FormElement> = ELEMENT_MAP;
+
+    @Input()
+    public contextId: string | null = null;
 
     @Input()
     public disabled = false;
@@ -272,6 +308,60 @@ describe('FormConditionInputComponent', () => {
         mount({ elementMap: { email: ELEMENT_MAP['email'] } });
 
         cy.get(QUERY_SELECT_TRIGGER).should('have.attr', 'disabled');
+    });
+
+    describe('aggregates', () => {
+        it('offers the root controls and the other controls of the same aggregate to an element within an aggregate', () => {
+            mount({
+                schema: AGGREGATE_SCHEMA,
+                elementMap: AGGREGATE_ELEMENT_MAP,
+                element: AGGREGATE_ELEMENT_MAP[`persons${UNIQUE_ID_GLUE}firstName`],
+                contextId: 'persons',
+            });
+
+            cy.get(QUERY_SELECT_TRIGGER).click();
+            selectOption('email').should('contain.text', 'Email address');
+            selectOption('persons').should('contain.text', 'Persons');
+            selectOption('addresses').should('contain.text', 'Addresses');
+            selectOption('lastName').should('contain.text', 'Last name');
+            // Neither the element itself, nor controls of other aggregates
+            selectOption('firstName').should('not.exist');
+            selectOption('street').should('not.exist');
+        });
+
+        it('stores only the control ID when selecting a control of the same aggregate', () => {
+            mount({
+                schema: AGGREGATE_SCHEMA,
+                elementMap: AGGREGATE_ELEMENT_MAP,
+                element: AGGREGATE_ELEMENT_MAP[`persons${UNIQUE_ID_GLUE}firstName`],
+                contextId: 'persons',
+            });
+
+            cy.get(QUERY_SELECT_TRIGGER).click();
+            selectOption('lastName').click();
+
+            cy.get(SPY_VALUE_CHANGE).should('have.been.calledWith', {
+                source: { control: 'lastName' },
+                equals: '',
+            });
+            cy.get(`${QUERY_CHIP} [data-action="select-source"]`).should('contain.text', 'Last name');
+        });
+
+        it('does not offer controls within aggregates to a root level element', () => {
+            mount({
+                schema: AGGREGATE_SCHEMA,
+                elementMap: AGGREGATE_ELEMENT_MAP,
+                element: AGGREGATE_ELEMENT_MAP['email'],
+                contextId: 'root-container-id',
+            });
+
+            cy.get(QUERY_SELECT_TRIGGER).click();
+            selectOption('persons').should('exist');
+            selectOption('addresses').should('exist');
+            selectOption('firstName').should('not.exist');
+            selectOption('lastName').should('not.exist');
+            selectOption('street').should('not.exist');
+        });
     });
 
     it('shows unsupported conditions and allows to remove them', () => {

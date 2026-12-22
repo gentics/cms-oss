@@ -163,6 +163,12 @@
   gap: 2px;
 }
 
+/* An editable part's sample, below what it may hold. */
+.sample {
+  display: block;
+  margin-top: 4px;
+}
+
 /* The field's role (mockup `.pmeta`): its icon in line with the name's text (1 px border + 4 px padding of the field). */
 .role {
   display: flex;

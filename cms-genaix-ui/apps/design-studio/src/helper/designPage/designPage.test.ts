@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildTemplateDocument, findPageReferences, findStylesheetReferences, replacePageReferences, replaceStylesheetReferences, resolveDesignPath, revisionRoot } from './designPage';
+import { buildTemplateDocument, findPageReferences, findStylesheetReferences, pageInAnyRevision, replacePageReferences, replaceStylesheetReferences, resolveDesignPath, revisionRoot } from './designPage';
 
 const root = 'design/revisions/r0002-7f3a/';
 const page = `${root}pages/home.de.html`;
@@ -21,6 +21,14 @@ describe('resolveDesignPath', () => {
         for (const reference of ['https://fonts.example/a.css', '//cdn.example/a.js', 'data:image/png;base64,AA', 'blob:x', 'mailto:a@b.c', '/static/a.css', '#top', '', '  ', '../../base/a.css', '../../../../../x', '..']) {
             expect(resolveDesignPath(page, reference, root)).toBeNull();
         }
+    });
+});
+
+describe('pageInAnyRevision', () => {
+    it('names a page file in whatever revision, and leaves a path outside the revisions as it is', () => {
+        expect(pageInAnyRevision('branches/12/design/revisions/r0003-cccc/variants/imported/pages/home.de.html')).toBe('branches/12/design/revisions/*/variants/imported/pages/home.de.html');
+        expect(pageInAnyRevision('design/revisions/r0002-aaaa/pages/home.html')).toBe('design/revisions/*/pages/home.html');
+        expect(pageInAnyRevision('pages/home.html')).toBe('pages/home.html');
     });
 });
 

@@ -1,22 +1,31 @@
-import { ArrowLeftIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LayoutGridIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SmartphoneIcon, XIcon } from 'lucide-react';
+import { type ShouldBlockFn, useBlocker } from '@tanstack/react-router';
+import { ArrowLeftIcon, ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, FileTextIcon, GitMergeIcon, LayoutGridIcon, LoaderCircleIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SaveIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
+import { useToast } from '@shared/components/ui/use-toast';
+import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
+import { CmsBranchMergeConflictError } from '@shared/services/cmsApiService/cmsApiService';
 
+import { CheckResultDialog } from '@/components/CheckResultDialog/CheckResultDialog';
+import { LeaveSetDialog } from '@/components/LeaveSetDialog/LeaveSetDialog';
+import { SavingGlow } from '@/components/SavingGlow/SavingGlow';
 import { TagTypeChoice } from '@/components/TagTypeChoice/TagTypeChoice';
 import { TagTypeTools } from '@/components/TagTypeTools/TagTypeTools';
 import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
 import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/helper/frameEditing/frameEditing';
+import { morph, SAVE_MORPH_NAME } from '@/helper/saveMorph/saveMorph';
+import { differsOnlySamples } from '@/helper/tagTypeSettings/tagTypeSettings';
 import { expandEverywhere, tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
 import { useCloseTagTypeSettings } from '@/hooks/useTagTypeSettings';
-import { useDecomposition, useSetTemplates } from '@/hooks/useTemplateSetQueries';
-import { linkedTemplate, templateFile } from '@/services/templateSetService/templateSetService';
+import { useCheckTemplateSet, useDecomposition, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateSet } from '@/hooks/useTemplateSetQueries';
+import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetBuildError, TemplateSetChangedError, TemplateSetCheckError, type TemplateSetCheckResult, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
-import { useTagTypeStore } from '@/store/useTagTypeStore';
+import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
 
 import styles from './TemplateCanvas.module.css';
 
@@ -84,6 +93,27 @@ interface TemplateCanvasProps {
 export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: TemplateCanvasProps) {
     const { t, i18n } = useTranslation();
     const { data: templates = [], isSuccess } = useSetTemplates(setId, revisionId, variant);
+    const { data: set } = useTemplateSet(setId);
+    const { data: savedPageTypes, isFetched: isSavedKnown } = useSavedPageTypes(setId, revisionId);
+    const saveSet = useSaveTemplateSet();
+    const checkSet = useCheckTemplateSet();
+    const publishSet = usePublishTemplateSet();
+    // The flow is save, check, publish (`10-design-studio.md` §2.1): publishing needs a passed check, and a publish uses it up.
+    const isChecked = checkSet.data?.passed === true;
+    // A refused check, shown in a dialog until it is closed or its warnings are acknowledged; kept here, as checking
+    // again clears the mutation's data.
+    const [refusal, setRefusal] = useState<Extract<TemplateSetCheckResult, { passed: false }> | null>(null);
+    const toast = useToast();
+    // Saved once: the Studio's first save is done; later saves are the tag types' (`useSaveTemplateSet`).
+    const isSaved = (savedPageTypes?.length ?? 0) > 0;
+    // The tag types changed since loaded or saved, and the revision they were loaded from or last saved to.
+    const isDirty = useTagTypeStore(selectIsDirty);
+    const tagTypeRevision = useTagTypeStore((state) => state.revisionId);
+    // A revision saved, but not built by GenAIx (its build failed): "Save" asks GenAIx again. Kept until the canvas goes.
+    const [unbuilt, setUnbuilt] = useState<string | null>(null);
+    // The page type's CMS template once the set is saved: the canvas then shows the CMS's rendering of it (decided
+    // 2026-12-17), until then the imported page. Pages are shown only once it is known whether the set is saved.
+    const cmsTemplate = (key: string) => savedPageTypes?.find((entry) => entry.pageType === key);
     // The open template's key; `null`: the overview.
     const [openKey, setKey] = useState<string | null>(null);
     // The place in the open template the link that led to it names; none when it was opened another way.
@@ -188,6 +218,191 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
 
         return true;
     }
+
+    // The one "Save" (decided with ioflair 2026-12-21; `useSaveTemplateSet`): the changed tag types as a new revision,
+    // the Studio's first save of the set into the CMS with the repair of the content repository, and GenAIx's build of
+    // the tag types in the branch, each where needed; the button spins until all are done. Then the canvas shows the
+    // CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
+    const needsSave = !isSaved || isDirty || unbuilt !== null;
+    const canSave = Boolean(set && savedPageTypes && needsSave && !saveSet.isPending);
+    // The flow's buttons (decided 2026-12-22): one that cannot be clicked is not shown; one that is running stays, turning
+    // its icon. They take turns, so one is shown at a time, always as the primary button. Whatever is not saved, or not
+    // built, is saved before it is checked; nothing while a save, GenAIx's build included, is still running.
+    const canCheck = Boolean(set && isSaved && !needsSave && !isChecked && !saveSet.isPending && !publishSet.isPending);
+    const canPublish = Boolean(set && isSaved && !needsSave && isChecked && !saveSet.isPending);
+    // While a save runs, the flow's button has morphed into the glow over the canvas (design.md §12 "Speichern-Glow",
+    // decided 2026-12-22), and the glow into the next button once it is done: `isGlowing` follows the save in a view
+    // transition (`morph`), and no button of the flow is shown while it is on.
+    const [isGlowing, setGlowing] = useState(false);
+
+    useEffect(() => {
+        if (saveSet.isPending !== isGlowing) {
+            morph(() => setGlowing(saveSet.isPending));
+        }
+    }, [saveSet.isPending, isGlowing]);
+
+    const showSave = (canSave || saveSet.isPending) && !isGlowing;
+    const showCheck = (canCheck || checkSet.isPending) && !isGlowing;
+    const showPublish = (canPublish || publishSet.isPending) && !isGlowing;
+
+    // Leaving the set (another page, back, a reload, closing the tab) asks first while tag types are unsaved or the
+    // Studio still sends, which leaving would cut off (`LeaveSetDialog`, decided 2026-12-22); a reload or closing the
+    // tab gets only the browser's own question. Once GenAIx has taken a save, nothing holds the user any more.
+    const isSending = saveSet.isSending || publishSet.isPending;
+    const leaveHolds = useRef({ isDirty, isSending });
+
+    useEffect(() => {
+        leaveHolds.current = { isDirty, isSending };
+    });
+
+    const holdsLeaving = useCallback(() => leaveHolds.current.isDirty || leaveHolds.current.isSending, []);
+    // Only leaving the set's page: its own tabs and widths are no navigation.
+    const shouldBlockLeaving = useCallback<ShouldBlockFn>(({ current, next }) => current.pathname !== next.pathname && holdsLeaving(), [holdsLeaving]);
+    const leaving = useBlocker({ shouldBlockFn: shouldBlockLeaving, enableBeforeUnload: holdsLeaving, withResolver: true });
+
+    // Goes on once nothing holds the user any more: the changes are saved and sent, or discarded.
+    useEffect(() => {
+        if (leaving.status === 'blocked' && !isDirty && !isSending) {
+            leaving.proceed();
+        }
+    }, [leaving, isDirty, isSending]);
+
+    function save() {
+        if (!set || !canSave) {
+            return;
+        }
+
+        const { tagTypes: current, savedTagTypes } = useTagTypeStore.getState();
+        const isFirstSave = !isSaved;
+        // GenAIx builds changed tag types, those it has not built yet, and those a set has before its first save; not
+        // a change of samples only, which only the preview shows (decided 2026-12-22).
+        const build = (isDirty && !differsOnlySamples(savedTagTypes, current)) || unbuilt !== null || (isFirstSave && current.length > 0);
+
+        saveSet.mutate({ set: { ...set, currentRevision: tagTypeRevision ?? revisionId }, tagTypes: isDirty ? current : null, isFirstSave, build }, {
+            onSuccess: ({ revisionId: savedRevision, saved, repairError, buildError }) => {
+                // What was checked has changed.
+                checkSet.reset();
+                setUnbuilt(buildError ? savedRevision : null);
+                toast.add({
+                    title: saved ? t('studio.save.done', { count: saved.length }) : t('studio.save.savedTitle'),
+                    description: [saved && !repairError ? t('studio.save.repaired') : '', build && !buildError ? t('studio.save.built') : ''].filter(Boolean).join(' ') || undefined,
+                    type: 'success',
+                });
+
+                if (repairError) {
+                    console.warn('Design Studio: the content repository could not be repaired after the save.', repairError);
+                    toast.add({ title: t('studio.save.repairFailed'), description: repairProblem(repairError), type: 'error' });
+                }
+
+                if (buildError) {
+                    console.warn('Design Studio: GenAIx did not build the saved template set.', buildError);
+                    toast.add({ title: t('studio.save.buildFailed'), description: buildProblem(buildError), type: 'error' });
+                }
+            },
+            onError: (error) => toast.add({
+                title: t('studio.save.failed'),
+                description: error instanceof TemplateSetConflictError
+                    ? t(error.revisionId === null ? 'studio.save.conflict' : 'studio.save.conflictWritten', { revision: error.revisionId })
+                    : t(error instanceof TemplateSetChangedError ? 'studio.save.conflict' : error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error)),
+                type: 'error',
+            }),
+        });
+    }
+
+    // The check before publishing (GenAIx's checks, `checkTemplateSet`); the button spins until it is done. A refusal
+    // opens the dialog with the failing checks; `acknowledge` checks again with the warnings acknowledged.
+    function check(acknowledge?: string[]) {
+        if (!set) {
+            return;
+        }
+
+        checkSet.mutate({ set, acknowledge }, {
+            onSuccess: (result) => {
+                setRefusal(result.passed ? null : result);
+
+                if (result.passed) {
+                    toast.add({ title: t('studio.check.done'), description: t('studio.check.doneHint'), type: 'success' });
+                } else if (result.checks.length === 0) {
+                    // Refused without naming a check, so the dialog has nothing to show.
+                    toast.add({ title: t('studio.check.refused.title'), type: 'error' });
+                }
+            },
+            onError: (error) => {
+                console.warn('Design Studio: the template set could not be checked.', error);
+                setRefusal(null);
+                toast.add({
+                    title: t('studio.check.failed'),
+                    description: t(error instanceof TemplateSetCheckError ? `studio.check.problems.${error.problem}` : errorMessageKey(error)),
+                    type: 'error',
+                });
+            },
+        });
+    }
+
+    // Publishes the set (the Studio's task, agreed with ioflair 2026-12-21): merges its branch into the default branch, so
+    // that its templates are in the CMS, then repairs the content repository; the button spins until both are done. Conflicts are listed in the toast.
+    // Once merged, the set must be checked again before the next publish.
+    function publish() {
+        if (!set) {
+            return;
+        }
+
+        publishSet.mutate(set, {
+            onSuccess: ({ repairError }) => {
+                checkSet.reset();
+                toast.add({ title: t('studio.publish.done'), description: repairError ? undefined : t('studio.save.repaired'), type: 'success' });
+
+                if (repairError) {
+                    console.warn('Design Studio: the content repository could not be repaired after the merge.', repairError);
+                    toast.add({ title: t('studio.publish.repairFailed'), description: repairProblem(repairError), type: 'error' });
+                }
+            },
+            onError: (error) => {
+                console.warn('Design Studio: the branch could not be merged.', error);
+                toast.add({
+                    title: t('studio.publish.failed'),
+                    description: error instanceof CmsBranchMergeConflictError
+                        ? t('studio.publish.conflicts', { conflicts: error.conflicts.map((conflict) => `${conflict.type ?? '?'} ${conflict.keyword ?? conflict.id ?? ''} (${conflict.reason ?? '?'})`).join(', ') })
+                        : t(errorMessageKey(error)),
+                    type: 'error',
+                });
+            },
+        });
+    }
+
+    // What went wrong with the repair: the start of the check's log, what is missing, or the request's error.
+    function repairProblem(error: unknown): string {
+        if (error instanceof ContentRepositoryRepairError) {
+            return error.result.length > REPAIR_RESULT_MAX_LENGTH ? `${error.result.slice(0, REPAIR_RESULT_MAX_LENGTH)}…` : error.result || t('studio.save.repairNoResult');
+        }
+
+        return t(error instanceof TemplateSetSaveError ? `studio.save.problems.${error.problem}` : errorMessageKey(error));
+    }
+
+    // Why GenAIx did not build a saved set: its own reason, else how its run ended; a set without a node or design plan
+    // has no design session (`TemplateSetCheckError`).
+    function buildProblem(error: unknown): string {
+        if (error instanceof TemplateSetBuildError) {
+            return error.problem?.detail ?? t(`studio.save.buildEnded.${error.status === 'cancelled' || error.status === 'waiting_for_input' ? error.status : 'failed'}`);
+        }
+
+        return t(error instanceof TemplateSetCheckError ? `studio.check.problems.${error.problem}` : errorMessageKey(error));
+    }
+
+    // Ctrl+S (⌘S on a Mac) saves, wherever the focus is in the Studio, and never opens the browser's "Save page"; it
+    // does nothing while the set cannot be saved. A key pressed in a template's frame stays in the frame.
+    useEffect(() => {
+        function handleSaveKey(event: KeyboardEvent) {
+            if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                save();
+            }
+        }
+
+        document.addEventListener('keydown', handleSaveKey);
+
+        return () => document.removeEventListener('keydown', handleSaveKey);
+    });
 
     // A key the page passed on, as its frame has the focus.
     function handleFrameKey(key: FrameKey) {
@@ -374,6 +589,25 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
     }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand, actions, focused, closeTagTypeSettings]);
 
+    // Editing, Desktop and Mobile: in the floating title of an open template on a desktop (decided 2026-12-22), else
+    // floating on their own, top right (on a phone bottom right), also while a tag type's settings replace the title.
+    const viewsInTitle = Boolean(open) && !focused && !isPhone;
+    const viewButtons = (
+        <>
+            {open && (
+                <Button variant="ghost" size="icon" aria-label={t('studio.canvas.editOn')} title={t(isEditing ? 'studio.canvas.editOff' : 'studio.canvas.editOn')} aria-pressed={isEditing} onClick={toggleEditing}>
+                    <PencilIcon size={16} />
+                </Button>
+            )}
+            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.desktop')} title={t('studio.canvas.desktop')} aria-pressed={!isMobile} onClick={() => showWidth(false)}>
+                <MonitorIcon size={16} />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.mobile')} title={t('studio.canvas.mobile')} aria-pressed={isMobile} onClick={() => showWidth(true)}>
+                <SmartphoneIcon size={16} />
+            </Button>
+        </>
+    );
+
     return (
         <div className={styles.canvas}>
             <div className={styles.bar}>
@@ -389,7 +623,62 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                         ))}
                     </TabsList>
                 </Tabs>
+                {/* Save sits with the templates, right (mockup `.pv-acts`, `#saveBtn`): icon and label, the icon alone on a phone. */}
+                {templates.length > 0 && (
+                    <div className={styles.actions}>
+                        {showCheck && (
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action') : undefined}
+                                    title={t('studio.check.actionTitle')}
+                                    aria-busy={checkSet.isPending}
+                                    disabled={checkSet.isPending}
+                                    onClick={() => check()}
+                                >
+                                    {checkSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <CircleCheckIcon size={14} />}
+                                    {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action')}
+                                </Button>
+                            </span>
+                        )}
+                        {showPublish && (
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action') : undefined}
+                                    title={t('studio.publish.actionTitle')}
+                                    aria-busy={publishSet.isPending}
+                                    disabled={publishSet.isPending}
+                                    onClick={publish}
+                                >
+                                    {publishSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <GitMergeIcon size={14} />}
+                                    {!isPhone && t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action')}
+                                </Button>
+                            </span>
+                        )}
+                        {showSave && (
+                            <span className={styles.flowButton} style={{ viewTransitionName: SAVE_MORPH_NAME }}>
+                                <Button
+                                    variant="primary"
+                                    size={isPhone ? 'icon-lg' : 'default'}
+                                    aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action') : undefined}
+                                    title={t('studio.save.actionTitle')}
+                                    aria-busy={saveSet.isPending}
+                                    disabled={saveSet.isPending}
+                                    onClick={save}
+                                >
+                                    {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
+                                    {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action')}
+                                </Button>
+                            </span>
+                        )}
+                    </div>
+                )}
             </div>
+
+            {isGlowing && <SavingGlow isBuilding={saveSet.variables?.build ?? false} />}
 
             {/* A click beside the page clears the selection (mockup: a click in the preview on no element), or closes the tag type's place. */}
             <div
@@ -442,7 +731,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                         </Button>
                                     </div>
                                     <div className={styles.thumb}>
-                                        <TemplateFrame setId={setId} name={template.key} path={path} variant="thumbnail" />
+                                        {isSavedKnown && <TemplateFrame setId={setId} name={template.key} path={path} cmsTemplate={cmsTemplate(template.key)} variant="thumbnail" />}
                                     </div>
                                 </div>
                             );
@@ -476,10 +765,16 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                         <span className={styles.backLabel}>{t('studio.canvas.allTemplates')}</span>
                                     </Button>
                                 </span>
-                                <div className={styles.current}>
+                                <div className={viewsInTitle ? `${styles.current} ${styles.currentWithViews}` : styles.current}>
                                     <FileTextIcon size={16} className={styles.currentIcon} aria-hidden="true" />
                                     {open.key}
                                     <span className={styles.position}>{index + 1}/{templates.length}</span>
+                                    {viewsInTitle && (
+                                        <>
+                                            <span className={styles.divider} aria-hidden="true" />
+                                            {viewButtons}
+                                        </>
+                                    )}
                                 </div>
                                 {templates.length > 1 && (
                                     <>
@@ -497,70 +792,77 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                 )}
                             </>
                         )}
-                        <TemplateFrame
-                            key={open.key}
-                            setId={setId}
-                            name={open.key}
-                            path={templateFile(open, i18n.language)}
-                            isMobile={isMobile}
-                            onLink={followLink}
-                            anchor={anchor}
-                            isEditing={isEditing}
-                            onSelection={setSelection}
-                            onKey={handleFrameKey}
-                            onElements={setElements}
-                            onHover={setHovered}
-                            command={command}
-                            groups={actions.groups}
-                            onLookAlikeClick={actions.linkLookAlike}
-                            onTagTypeClick={actions.openSettingsAt}
-                            focus={actions.focus}
-                            onPartClick={actions.openPart}
-                            onPartHover={actions.hoverPart}
-                            onFocusClose={closeTagTypeSettings}
-                        >
-                            {hasSelection && selection?.rect && actions.choice && (
-                                <TagTypeChoice actions={actions} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom, true)} />
-                            )}
-                            {hasSelection && selection?.rect && !actions.choice && (
-                                <div role="toolbar" aria-label={t('studio.selection.count', { count: selection.count })} className={styles.selection} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom)}>
-                                    <span className={styles.selectionCount} aria-hidden="true">{selection.count}</span>
-                                    <TagTypeTools actions={actions} />
-                                    {selection.canSelectParent && (
-                                        <Button variant="ghost" size="icon" aria-label={t('studio.selection.parent')} title={t('studio.selection.parent')} onClick={() => send('parent')}>
-                                            <ArrowUpIcon size={16} />
+                        {isSavedKnown && (
+                            <TemplateFrame
+                                key={open.key}
+                                setId={setId}
+                                name={open.key}
+                                path={templateFile(open, i18n.language)}
+                                cmsTemplate={cmsTemplate(open.key)}
+                                isMobile={isMobile}
+                                onLink={followLink}
+                                anchor={anchor}
+                                isEditing={isEditing}
+                                onSelection={setSelection}
+                                onKey={handleFrameKey}
+                                onElements={setElements}
+                                onHover={setHovered}
+                                command={command}
+                                groups={actions.groups}
+                                onLookAlikeClick={actions.linkLookAlike}
+                                onTagTypeClick={actions.openSettingsAt}
+                                focus={actions.focus}
+                                onPartClick={actions.openPart}
+                                onPartHover={actions.hoverPart}
+                                onFocusClose={closeTagTypeSettings}
+                            >
+                                {hasSelection && selection?.rect && actions.choice && (
+                                    <TagTypeChoice actions={actions} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom, true)} />
+                                )}
+                                {hasSelection && selection?.rect && !actions.choice && (
+                                    <div role="toolbar" aria-label={t('studio.selection.count', { count: selection.count })} className={styles.selection} style={selectionBarPlace(selection.rect, selection.viewport, shownZoom)}>
+                                        <span className={styles.selectionCount} aria-hidden="true">{selection.count}</span>
+                                        <TagTypeTools actions={actions} />
+                                        {selection.canSelectParent && (
+                                            <Button variant="ghost" size="icon" aria-label={t('studio.selection.parent')} title={t('studio.selection.parent')} onClick={() => send('parent')}>
+                                                <ArrowUpIcon size={16} />
+                                            </Button>
+                                        )}
+                                        <Button variant="ghost" size="icon" aria-label={t('studio.selection.clear')} title={t('studio.selection.clear')} onClick={() => send('clear')}>
+                                            <XIcon size={16} />
                                         </Button>
-                                    )}
-                                    <Button variant="ghost" size="icon" aria-label={t('studio.selection.clear')} title={t('studio.selection.clear')} onClick={() => send('clear')}>
-                                        <XIcon size={16} />
-                                    </Button>
-                                </div>
-                            )}
-                        </TemplateFrame>
+                                    </div>
+                                )}
+                            </TemplateFrame>
+                        )}
                     </>
                 )}
 
                 {marquee && <div className={styles.marquee} style={marquee} />}
 
-                {templates.length > 0 && (
-                    <div className={styles.widths}>
-                        {open && (
-                            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.editOn')} title={t(isEditing ? 'studio.canvas.editOff' : 'studio.canvas.editOn')} aria-pressed={isEditing} onClick={toggleEditing}>
-                                <PencilIcon size={16} />
-                            </Button>
-                        )}
-                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.desktop')} title={t('studio.canvas.desktop')} aria-pressed={!isMobile} onClick={() => showWidth(false)}>
-                            <MonitorIcon size={16} />
-                        </Button>
-                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.mobile')} title={t('studio.canvas.mobile')} aria-pressed={isMobile} onClick={() => showWidth(true)}>
-                            <SmartphoneIcon size={16} />
-                        </Button>
-                    </div>
-                )}
+                {templates.length > 0 && !viewsInTitle && <div className={styles.widths}>{viewButtons}</div>}
             </div>
+            <CheckResultDialog
+                checks={refusal?.checks ?? []}
+                acknowledgeable={refusal?.acknowledgeable ?? []}
+                isPending={checkSet.isPending}
+                onAcknowledge={() => check(refusal?.acknowledgeable)}
+                onClose={() => setRefusal(null)}
+            />
+            <LeaveSetDialog
+                isOpen={leaving.status === 'blocked' && (isDirty || isSending)}
+                isSending={isSending}
+                canSave={canSave}
+                onSave={save}
+                onDiscard={() => useTagTypeStore.getState().discard()}
+                onCancel={() => leaving.reset?.()}
+            />
         </div>
     );
 }
+
+// How much of the repair's log a toast shows; the console gets all of it.
+const REPAIR_RESULT_MAX_LENGTH = 300;
 
 // Where the selection bar floats in the frame (mockup `hPlaceSelBar`): above the selection, below it when there is no
 // room above, inside the frame's edges; at the selection's left edge, or at its right edge when it lies in the right

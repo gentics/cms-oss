@@ -7,7 +7,7 @@ import { cn } from './utils';
 
 // design.md §12 "Toast": `--bg-solid`, white text, `--corner-lg`, `--elevation-toast`, icon `#7FC7EA`, optional
 // action `rgba(255,255,255,.14)` / hover `.26`. Error toast: `--error-bg`, edge and text in `--error`.
-// §11: top right, max. 520 px. §10: `drop`.
+// §11: top right, max. 520 px; an app may start them lower (`top`), below its own bars. §10: `drop`.
 
 /** Toast types. Status is never shown by colour alone (§3.3): each type has its own icon. */
 type ToastType = 'info' | 'success' | 'error';
@@ -77,11 +77,15 @@ function ToastList() {
     });
 }
 
+/** How far from the top of the window toasts start by default, in px (`top-16`). */
+const TOAST_TOP = 16;
+
 /**
  * Provides toasts to `children` and renders them. Show one with `useToast().add({ title, type })`
- * from `./use-toast`.
+ * from `./use-toast`. `top` is how far from the top of the window they start, in px, so that an app
+ * can keep them off the bars whose buttons they would cover.
  */
-function Toaster({ children }: { children: ReactNode }) {
+function Toaster({ children, top = TOAST_TOP }: { children: ReactNode; top?: number }) {
     const { t } = useTranslation();
 
     return (
@@ -91,7 +95,8 @@ function Toaster({ children }: { children: ReactNode }) {
                 <ToastPrimitive.Viewport
                     data-slot="toast-viewport"
                     aria-label={t('ui.notifications')}
-                    className="fixed top-16 right-16 z-50 flex w-[min(520px,calc(100%-32px))] flex-col gap-8 outline-none"
+                    className="fixed right-16 z-50 flex w-[min(520px,calc(100%-32px))] flex-col gap-8 outline-none"
+                    style={{ top }}
                 >
                     <ToastList />
                 </ToastPrimitive.Viewport>

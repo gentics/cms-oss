@@ -90,6 +90,14 @@ export function revisionRoot(pagePath: string): string {
     return /^(?:.*\/)?design\/revisions\/[^/]+\//.exec(pagePath)?.[0] ?? pagePath.slice(0, pagePath.lastIndexOf('/') + 1);
 }
 
+/**
+ * The page file `pagePath` in whatever revision: its revision's id replaced by `*`. A save writes a new revision with
+ * the same files under the same paths, so the canvas shows that page on without reloading it (`useTemplateDocument`).
+ */
+export function pageInAnyRevision(pagePath: string): string {
+    return pagePath.replace(/^((?:.*\/)?design\/revisions\/)[^/]+\//, '$1*/');
+}
+
 /** For a reference: the text to put in its place, or `undefined` to leave it. */
 export type ReferenceReplacer = (reference: string) => string | undefined;
 

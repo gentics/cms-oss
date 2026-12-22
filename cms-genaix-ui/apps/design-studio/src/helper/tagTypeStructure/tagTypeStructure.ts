@@ -180,7 +180,10 @@ function freeName(name: string, taken: Set<string>) {
     return result;
 }
 
-/** One part per element with content, in page order; ids and names go on from `existing`. */
+/**
+ * One part per element with content, in page order; ids and names go on from `existing`. Each is editable, with the
+ * element's text as its `value`: the sample the preview shows until GenAIx renders editors' content (decided 2026-12-22).
+ */
 function partsFor(area: string, elements: FrameElement[], names: TagTypeNames, existing: TagTypePart[]): TagTypePart[] {
     const taken = new Set(existing.map((part) => part.name));
     let number = nextNumber(existing.map((part) => part.id), 'p');
@@ -194,6 +197,7 @@ function partsFor(area: string, elements: FrameElement[], names: TagTypeNames, e
             element: partElement(area, element),
             field_types: [...FIELD_TYPES[kind]],
             editors: 'editable' as const,
+            ...(element.text.trim() ? { value: element.text.trim() } : {}),
         }] : [];
     });
 }

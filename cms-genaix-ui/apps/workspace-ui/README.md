@@ -40,7 +40,7 @@ The client side has one variable of its own, `VITE_GENAIX_API_BASE` (default `/r
 
 ### CMS credential of a session
 
-GenAIx acts on the CMS through MCP, the session agent with read tools and a plan's workflow module with write tools too, so GenAIx needs a CMS API token for a session. Without one a run ends with `auth.required` and `run.failed` (`424` `mcp_authorization_required`). The Workspace registers one token per session, the integrated path of `.claude/contracts/genaix-docs/02-auth-and-context-flow.md` ("Session-scoped authorization"), in `src/helper/sessionAuthorization/sessionAuthorization.ts`:
+GenAIx acts on the CMS through MCP, the session agent with read tools and a plan's workflow module with write tools too, so GenAIx needs a CMS API token for a session. Without one a run ends with `auth.required` and `run.failed` (`424` `mcp_authorization_required`). The Workspace registers one token per session, the integrated path of `.claude/contracts/genaix-docs/02-auth-and-context-flow.md` ("Session-scoped authorization"), in `libs/shared/src/helper/sessionAuthorization/sessionAuthorization.ts`:
 
 - Starting a session: `POST /rest/admin/token` on the CMS (24 hours, `pruneOnExpiry`), then `POST /sessions` with the token in `authorizations`, for the user's default `cms` connection (`GET /mcp/connections`).
 - Every later turn: unless `session.authorizations` holds an `authorized` credential valid for more than 10 more minutes, a new token is created and registered with `PUT /sessions/{session_id}/authorizations/{connection_id}` before the message is posted.

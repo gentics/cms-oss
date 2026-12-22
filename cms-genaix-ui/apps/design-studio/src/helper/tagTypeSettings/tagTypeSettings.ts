@@ -120,6 +120,19 @@ function withoutValue({ value: _value, ...part }: TagTypePart): TagTypePart {
     return part;
 }
 
+// The tag types without their editable parts' samples, which only the preview shows.
+function withoutSamples(tagTypes: TagType[]) {
+    return tagTypes.map((tagType) => tagType.parts ? { ...tagType, parts: tagType.parts.map((part) => part.editors === 'fixed' ? part : withoutValue(part)) } : tagType);
+}
+
+/**
+ * Whether `after` differs from `before` in the samples of editable parts only (`setPartValue`): what GenAIx builds is the
+ * same, so a save of such a change needs no build (decided 2026-12-22).
+ */
+export function differsOnlySamples(before: TagType[], after: TagType[]) {
+    return JSON.stringify(withoutSamples(before)) === JSON.stringify(withoutSamples(after));
+}
+
 /** Renames a part; an empty name keeps the old one. */
 export function renamePart(tagTypes: TagType[], id: string, partId: string, name: string): TagType[] {
     const trimmed = name.trim();
@@ -128,13 +141,35 @@ export function renamePart(tagTypes: TagType[], id: string, partId: string, name
 }
 
 /**
- * Who may change a part (`editors`): `fixed` keeps `value`, the template's text at the part (cut to 60 characters),
- * on every page; `editable` and `required` (editors must fill it) drop a value.
+ * Who may change a part (`editors`), with `text` the template's text at the part. `fixed` takes that text as its
+ * `value` (cut to 60 characters), on every page. `editable` and `required` (editors must fill it) keep their `value` as
+ * the sample the preview shows (decided 2026-12-22; the contract names `value` for `fixed` only, ioflair to confirm):
+ * a fixed part turned editable takes the whole text, else keeps its fixed value; between editable and required the
+ * sample stays as it is.
  */
-export function setPartEditors(tagTypes: TagType[], id: string, partId: string, editors: TagTypePart['editors'], value = ''): TagType[] {
-    return changePart(tagTypes, id, partId, ({ value: _value, ...part }) => editors === 'fixed'
-        ? { ...part, editors, value: value.trim().slice(0, FIXED_VALUE_LENGTH).trimEnd() }
-        : { ...part, editors });
+export function setPartEditors(tagTypes: TagType[], id: string, partId: string, editors: TagTypePart['editors'], text = ''): TagType[] {
+    return changePart(tagTypes, id, partId, ({ value, ...part }) => {
+        if (editors === 'fixed') {
+            return { ...part, editors, value: text.trim().slice(0, FIXED_VALUE_LENGTH).trimEnd() };
+        }
+
+        const sample = part.editors === 'fixed' ? text.trim() || value : value;
+
+        return sample ? { ...part, editors, value: sample } : { ...part, editors };
+    });
+}
+
+/** Sets the sample of an editable or required part (`value`); an empty one removes it. A fixed part keeps its value. */
+export function setPartValue(tagTypes: TagType[], id: string, partId: string, value: string): TagType[] {
+    const trimmed = value.trim();
+
+    return changePart(tagTypes, id, partId, (part) => {
+        if (part.editors === 'fixed') {
+            return part;
+        }
+
+        return trimmed ? { ...part, value: trimmed } : withoutValue(part);
+    });
 }
 
 /** Whether the part can be removed: not the last one, as a tag type with content but no parts goes (`tidy`). */

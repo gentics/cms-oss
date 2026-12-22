@@ -40,6 +40,19 @@ describe('Toast', () => {
         expect(await within(region).findByText('Page deleted')).toBeInTheDocument();
     });
 
+    it('starts 16 px from the top, or where the app asks', async () => {
+        const user = userEvent.setup();
+        const { unmount } = render(<ShowToast />, { wrapper: UiProvider });
+
+        await user.click(screen.getByRole('button', { name: 'Delete' }));
+        expect(screen.getByRole('region', { name: 'Notifications' })).toHaveStyle({ top: '16px' });
+        unmount();
+
+        render(<UiProvider toastTop={98}><ShowToast /></UiProvider>);
+        await user.click(screen.getByRole('button', { name: 'Delete' }));
+        expect(screen.getByRole('region', { name: 'Notifications' })).toHaveStyle({ top: '98px' });
+    });
+
     it('runs its action and can be dismissed with the keyboard', async () => {
         const user = userEvent.setup();
         const onUndo = vi.fn();

@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 
 import { useThemeStore } from '@shared/store/useThemeStore';
 
+import { pageInAnyRevision } from '@/helper/designPage/designPage';
 import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameFocus, type FrameGroup, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
+import type { SavedPageType } from '@/services/templateSetService/templateSetService';
 
 import styles from './TemplateFrame.module.css';
 
@@ -22,6 +24,8 @@ interface TemplateFrameProps {
     name: string;
     /** The page file, in the set's design storage. */
     path: string;
+    /** Once the set is saved: the page type's CMS template, whose rendering by the CMS is shown instead (`useTemplateDocument`). */
+    cmsTemplate?: SavedPageType;
     /** `page`: the template on the canvas. `thumbnail`: small, in the overview, hidden from the keyboard and screen readers. */
     variant?: 'page' | 'thumbnail';
     /** On the canvas: 390 px wide in a device frame (design.md §11 "Vorschau-Bühne"). */
@@ -139,7 +143,8 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * `<iframe sandbox="allow-scripts">` without `allow-same-origin`: it runs with an opaque origin and cannot reach the
  * Studio, the CMS's cookies or its REST API.
  *
- * The page and its files are loaded through the package file API (`useTemplateDocument`). Unlike 12 §6's wording, the
+ * The page and its files are loaded through the package file API (`useTemplateDocument`); once the set is saved
+ * (`cmsTemplate`), the page is the CMS's rendering of its template, with the files of the portal implementation. Unlike 12 §6's wording, the
  * frame makes the `blob:` URLs itself: Chromium refuses a sandboxed frame the `blob:` URLs of the Studio's origin
  * ("Not allowed to load local resource", Chromium 153). The Studio posts the files once the frame says it is ready,
  * and answers only the first such message from its own frame, so a page that navigated its frame elsewhere gets
@@ -153,10 +158,10 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * tag type's settings are open it gets the `focus` to show and reports a part's pin clicked (`onPartClick`) or hovered
  * (`onPartHover`) and a click beside the place (`onFocusClose`). Nothing else of the Studio goes into the frame.
  */
-export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, groups, onLookAlikeClick, onTagTypeClick, focus = null, onPartClick, onPartHover, onFocusClose, children }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, groups, onLookAlikeClick, onTagTypeClick, focus = null, onPartClick, onPartHover, onFocusClose, children }: TemplateFrameProps) {
     const { t } = useTranslation();
     const theme = useThemeStore((state) => state.theme);
-    const { data: templateDocument } = useTemplateDocument(setId, path);
+    const { data: templateDocument } = useTemplateDocument(setId, path, cmsTemplate);
     const frameRef = useRef<HTMLIFrameElement>(null);
     const isThumbnail = variant === 'thumbnail';
     // Sent with the page, which scrolls there once it has loaded; a later one is sent on its own.
@@ -216,6 +221,26 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
             frameRef.current?.contentWindow?.postMessage({ type: FOCUS, focus }, '*');
         }
     }, [focus]);
+
+    // The selection by the elements' selectors, which a page loaded again keeps (its ids are new): when the same page
+    // loads again (after a save, `pageInAnyRevision`), its elements of the same selectors are selected once it reports
+    // them. Not on another page.
+    const elementsRef = useRef<FrameElement[]>([]);
+    const selectedRef = useRef<string[]>([]);
+    const restoreRef = useRef<string[]>([]);
+    const shownRef = useRef<{ document: unknown; page: string } | null>(null);
+
+    useLayoutEffect(() => {
+        // Only for a new page; the path alone changes while the page before is kept (`useTemplateDocument`).
+        if (!templateDocument || templateDocument === shownRef.current?.document) {
+            return;
+        }
+
+        const page = pageInAnyRevision(path);
+
+        restoreRef.current = page === shownRef.current?.page ? selectedRef.current : [];
+        shownRef.current = { document: templateDocument, page };
+    }, [templateDocument, path]);
 
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
@@ -289,13 +314,23 @@ export function TemplateFrame({ setId, name, path, variant = 'page', isMobile = 
             }
 
             if (isSelectionMessage(data)) {
+                selectedRef.current = data.ids.flatMap((id) => elementsRef.current.find((element) => element.id === id)?.selector ?? []);
                 onSelection?.({ count: data.count, canSelectParent: data.canSelectParent, rect: data.rect, viewport: data.viewport, ids: data.ids });
             } else if (typeof data !== 'object' || data === null || !('type' in data)) {
                 return;
             } else if (data.type === KEY && 'key' in data && isFrameKey(data.key)) {
                 onKey?.(data.key);
             } else if (data.type === TREE && 'elements' in data && Array.isArray(data.elements) && data.elements.every(isFrameElement)) {
-                onElements?.(data.elements.map(({ id, parentId, tag, kind, text, hasBackground, selector, className }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground, selector, className })));
+                const elements = data.elements.map(({ id, parentId, tag, kind, text, hasBackground, selector, className }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground, selector, className }));
+                const restore = restoreRef.current.flatMap((selector) => elements.find((element) => element.selector === selector)?.id ?? []);
+
+                elementsRef.current = elements;
+                restoreRef.current = [];
+                onElements?.(elements);
+
+                if (restore.length > 0) {
+                    frameWindow.postMessage({ type: COMMAND, command: 'select', ids: restore }, '*');
+                }
             } else if (data.type === HOVER && 'id' in data && (data.id === null || isId(data.id))) {
                 onHover?.(data.id);
             } else if (data.type === LOOK_ALIKE && 'id' in data && isId(data.id)) {

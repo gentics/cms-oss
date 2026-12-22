@@ -14,12 +14,24 @@ import type { Plugin } from 'vite';
  * and 42, those of the Design Studio's two sets) and a channel of the first.
  * For the Design Studio it serves the files-private storage of the package `design-studio` (`devDesignFiles`): two
  * template sets under `branches/<branch id>/`, listed, read, uploaded and deleted file by file, and lists
- * (`GET /rest/branch`), creates (`POST /rest/branch`, `409` for a name taken) and deletes (`DELETE /rest/branch/{id}`)
- * branches. What is created or deleted stays so until the dev server restarts. The current revision of each set has
+ * (`GET /rest/branch`), creates (`POST /rest/branch`, `409` for a name taken), merges (`POST /rest/branch/{id}/merge`,
+ * changes nothing) and deletes (`DELETE /rest/branch/{id}`) branches. What is created or deleted stays so until the dev server restarts. The current revision of each set has
  * page files (`devPages`) and, in `assets/`, a stylesheet and two SVG images (`devAssets`); every file is served with
  * the type of its extension (`devFileType`).
+ * For the Design Studio's save it answers `GET /rest/node/{41,42}` (both publishing into content repository 1), the
+ * one portal implementation assigned to each (`GET /rest/node/{id}/portalimplementations`; Portal Java for 41, Portal
+ * PHP for 42), the object property
+ * `object.templateName` of templates (`GET /rest/objectproperty`) and the markup language HTML
+ * (`GET /rest/markupLanguage`); it keeps every file written to a portal implementation
+ * (`PUT /rest/portalimplementations/{id}/content/{path}`, per branch) and serves it back (`GET`), repairs content
+ * repository 1 after a short wait (`PUT /rest/contentrepositories/1/structure/repair`), and creates templates
+ * (`POST /rest/template`) with ids from 9001 up, keeping their sources; `POST /rest/page/preview` answers the source of
+ * the page's template, as the CMS renders a template without tags.
  * With `genaixMe` (the Design Studio, while the dev server has no GenAIx, `genaixDevProxy`) it answers
- * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes.
+ * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes,
+ * the Studio's check with GenAIx (`releaseDesignPlan`, not used while the check is a mock) and its save of tag types
+ * (`buildDecomposition`): one design session with an authorized CMS credential and its design plan, whose `release`
+ * always passes, and whose every message starts a run that has completed at once.
  * Every other `/rest` call still has no CMS behind it.
  */
 export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): Plugin {
@@ -56,6 +68,116 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                 responseInfo: { responseCode: 'OK' },
             });
 
+            // What the Design Studio's save reads: the nodes of its sets with their root folders, the portal
+            // implementation of each, the object property that names a page's portal template, and the markup language HTML.
+            for (const [id, name, folderId] of [[41, 'Stadtwerke', 410], [42, 'Messe', 420]] as const) {
+                answer(`/rest/node/${id}`, 'GET', { node: { id, name, folderId, type: 'node', contentRepositoryId: 1 }, responseInfo: { responseCode: 'OK' } });
+                answer(`/rest/node/${id}/portalimplementations`, 'GET', { items: [{ id: id + 100, keyword: `portal-${id}`, name: `${name} Portal`, type: id === 41 ? 'Java' : 'PHP' }], numItems: 1, responseInfo: { responseCode: 'OK' } });
+            }
+
+            answer('/rest/objectproperty', 'GET', { items: [{ id: 7, keyword: 'object.templateName', constructId: 5, type: 10006 }], numItems: 1, responseInfo: { responseCode: 'OK' } });
+            answer('/rest/markupLanguage', 'GET', { items: [{ id: 1, name: 'HTML', extension: 'html', contentType: 'text/html' }], numItems: 1, responseInfo: { responseCode: 'OK' } });
+
+            // The files of the portal implementations, by `<id>/content/<path>?<query>` (the query names the branch): written
+            // with `PUT`, read with `GET`.
+            const portalFiles = new Map<string, Buffer>();
+
+            server.middlewares.use('/rest/portalimplementations', (req, res, next) => {
+                const url = (req.url ?? '/').slice(1);
+                const path = url.split('?')[0]!;
+
+                if (!/^\d+\/content\/.+/.test(path) || (req.method !== 'PUT' && req.method !== 'GET')) {
+                    next();
+
+                    return;
+                }
+
+                if (req.method === 'GET') {
+                    const file = portalFiles.get(url);
+
+                    res.statusCode = file ? 200 : 404;
+                    res.setHeader('Content-Type', file ? devFileType(decodeURIComponent(path)) : 'application/json');
+                    res.end(file ?? JSON.stringify({ messages: [], responseInfo: { responseCode: 'NOTFOUND' } }));
+
+                    return;
+                }
+
+                const chunks: Buffer[] = [];
+
+                req.on('data', (chunk: Buffer) => chunks.push(chunk));
+                req.on('end', () => {
+                    portalFiles.set(url, Buffer.concat(chunks));
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ file: { id: 1 }, responseInfo: { responseCode: 'OK' } }));
+                });
+            });
+
+            // Repairing content repository 1: answered after a short wait, as the CMS answers once it is done.
+            server.middlewares.use('/rest/contentrepositories/1/structure/repair', (req, res, next) => {
+                if (req.method !== 'PUT') {
+                    next();
+
+                    return;
+                }
+
+                setTimeout(() => {
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({
+                        contentRepository: { id: 1, name: 'Dev Mesh', checkStatus: 'ok', checkResult: 'Structure is valid' },
+                        responseInfo: { responseCode: 'OK', responseMessage: 'Successfully repaired ContentRepository' },
+                    }));
+                }, DEV_REPAIR_DELAY_MS);
+            });
+
+            // Creating a template: a new id; its source is kept for the preview.
+            let templateId = 9001;
+            const templateSources = new Map<number, string>();
+
+            server.middlewares.use('/rest/template', (req, res, next) => {
+                if (req.method !== 'POST' || (req.url ?? '/').split('?')[0] !== '/') {
+                    next();
+
+                    return;
+                }
+
+                let body = '';
+
+                req.on('data', (chunk: Buffer) => {
+                    body += chunk.toString();
+                });
+                req.on('end', () => {
+                    const { name = 'Template', source = '' } = (JSON.parse(body) as { template?: { name?: string; source?: string } }).template ?? {};
+                    const id = templateId++;
+
+                    templateSources.set(id, source);
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify({ template: { id, name }, responseInfo: { responseCode: 'OK' } }));
+                });
+            });
+
+            // The preview of an unsaved page: its template's source, or a failure for a template the stub did not create.
+            server.middlewares.use('/rest/page/preview', (req, res, next) => {
+                if (req.method !== 'POST' || (req.url ?? '/').split('?')[0] !== '/') {
+                    next();
+
+                    return;
+                }
+
+                let body = '';
+
+                req.on('data', (chunk: Buffer) => {
+                    body += chunk.toString();
+                });
+                req.on('end', () => {
+                    const source = templateSources.get((JSON.parse(body) as { page?: { templateId?: number } }).page?.templateId ?? 0);
+
+                    res.setHeader('Content-Type', 'application/json');
+                    res.end(JSON.stringify(source === undefined
+                        ? { responseInfo: { responseCode: 'FAILURE', responseMessage: 'Rendering the page preview failed' } }
+                        : { preview: source, responseInfo: { responseCode: 'OK' } }));
+                });
+            });
+
             if (genaixMe) {
                 // A `Me` of the contract (openapi.yaml), with dev values.
                 answer('/rest/proxy/genaix/me', 'GET', {
@@ -64,6 +186,19 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                     mcp_connections: [],
                     capabilities: { workflows: ['design_create'], upload_max_bytes: 26214400, models: [] },
                 });
+
+                // The Studio's check (`releaseDesignPlan`) and build (`buildDecomposition`) with GenAIx: the user's design session
+                // of every set, `dev-design`, holds a CMS credential, so none is created; its design plan `dev-plan` passes every
+                // `release`, and the run of every message (`design_action: save`) has completed at once, building nothing.
+                const designPlan = { id: 'dev-plan', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: new Date().toISOString() };
+
+                answer('/rest/proxy/genaix/mcp/connections', 'GET', { items: [{ id: 'dev-cms', connector: 'cms', default: true }] });
+                answer('/rest/proxy/genaix/sessions', 'GET', { items: [{ id: 'dev-design', status: 'active', labels: [] }], next_cursor: null });
+                answer('/rest/proxy/genaix/sessions/dev-design', 'GET', { id: 'dev-design', status: 'active', authorizations: [{ connection_id: 'dev-cms', status: 'authorized' }] });
+                answer('/rest/proxy/genaix/sessions/dev-design/plans', 'GET', { items: [designPlan] });
+                answer('/rest/proxy/genaix/sessions/dev-design/plans/dev-plan/transitions', 'POST', { ...designPlan, status: 'released' });
+                answer('/rest/proxy/genaix/sessions/dev-design/messages', 'POST', { message_id: 'dev-message', run_id: 'dev-run', session_id: 'dev-design' });
+                answer('/rest/proxy/genaix/sessions/dev-design/runs/dev-run', 'GET', { id: 'dev-run', status: 'completed', started_at: new Date().toISOString(), step_count: 0 });
             }
 
             // The Design Studio's template sets: the files-private storage of the package `design-studio`, and the
@@ -222,6 +357,20 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                     return;
                 }
 
+                // Merging a branch (the Design Studio's test publishing): accepted for an existing branch, which stays.
+                const merged = /^\/([^/]+)\/merge$/.exec(route)?.[1];
+
+                if (req.method === 'POST' && merged) {
+                    if (branches.has(decodeURIComponent(merged))) {
+                        res.setHeader('Content-Type', 'application/json');
+                        res.end(JSON.stringify({ conflicts: [], responseInfo: { responseCode: 'OK' } }));
+                    } else {
+                        notFound(res);
+                    }
+
+                    return;
+                }
+
                 const id = /^\/([^/]+)$/.exec(route)?.[1];
 
                 if (req.method !== 'DELETE' || !id) {
@@ -357,6 +506,9 @@ function devDesignFiles(now: number): Map<string, string> {
 }
 
 // The type a design file is served with, by its extension: the frame needs it for the pages' stylesheets and images.
+// How long the stub's content repository repair takes, so that the Studio's save shows its progress.
+const DEV_REPAIR_DELAY_MS = 1500;
+
 function devFileType(path: string): string {
     const types: Record<string, string> = { html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml' };
 

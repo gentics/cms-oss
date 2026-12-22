@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useToast } from '@shared/components/ui/use-toast';
 
-import { confirm, type ExternalRole, removePart, rename, renamePart, setKind, setPartEditors, setPartRole, setReusable, type SettableKind } from '@/helper/tagTypeSettings/tagTypeSettings';
+import { confirm, type ExternalRole, removePart, rename, renamePart, setKind, setPartEditors, setPartRole, setPartValue, setReusable, type SettableKind } from '@/helper/tagTypeSettings/tagTypeSettings';
 import { absolute, defaultFieldTypes, dissolve, isOnPage, linkAll, lookAlikes, type TagType, type TagTypePart } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
@@ -44,7 +44,8 @@ export function useCloseTagTypeSettings() {
 /**
  * The settings of the tag type the panel shows (`useTagTypeStore.openTagTypeId`; mockup `hInspHTML`), for `TagTypeSettings`:
  * the tag type, whether it is a draft, and its changes (`helper/tagTypeSettings`), each through
- * `useTagTypeStore.change`, so "Save" writes them. A part made fixed takes the open template's text at it as its value.
+ * `useTagTypeStore.change`, so "Save" writes them. A part made fixed takes the open template's text at it as its value;
+ * one made editable again takes it as its sample (`setPartEditors`).
  * Confirm confirms it and closes the settings; confirming a draft says "created" (or "split off") in a toast with
  * "Undo", which takes the tag types back to before it was created. Dissolve dissolves it on the open template, with
  * a toast and "Undo". It also has the part opened by a click on its pin in the page and the one hovered there or in
@@ -145,8 +146,10 @@ export function useTagTypeSettings() {
         setPartEditors: (part: TagTypePart, editors: TagTypePart['editors']) => update((current, id) => {
             const entry = current.find((candidate) => candidate.id === id);
 
-            return setPartEditors(current, id, part.id, editors, editors === 'fixed' && entry ? textAt(entry, part) : '');
+            return setPartEditors(current, id, part.id, editors, entry ? textAt(entry, part) : '');
         }),
+        /** The sample of an editable part, which the preview shows (`value`); empty removes it. */
+        setPartValue: (partId: string, value: string) => update((current, id) => setPartValue(current, id, partId, value)),
         setPartRole: (partId: string, role: ExternalRole) => update((current, id) => setPartRole(current, id, partId, role)),
         removePart: (partId: string) => update((current, id) => removePart(current, id, partId)),
         confirm: () => {

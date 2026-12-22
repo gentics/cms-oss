@@ -1,14 +1,50 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import i18n from '@shared/i18n';
 import { HttpError } from '@shared/services/httpService/httpService';
 
 import { deflate, zip } from '@/test/zip';
 
 import {
-    deleteTemplateSet, fetchDecomposition, fetchSetTemplates, fetchTemplateFile, fetchTemplatePage, fetchTemplateSet, fetchTemplateSets, importTemplateSet, linkedTemplate,
-    saveTagTypes, templateFile, TemplateSetChangedError, TemplateSetNameTakenError,
+    BUILD_POLL_INTERVAL_MS,
+    buildDecomposition,
+    checkTemplateSet,
+    cmsPreviewPage,
+    ContentRepositoryRepairError,
+    deleteTemplateSet,
+    fetchDecomposition,
+    fetchSavedPageTypes,
+    fetchSetTemplates,
+    fetchTemplateFile,
+    fetchTemplatePage,
+    fetchTemplateSet,
+    fetchTemplateSets,
+    importTemplateSet,
+    linkedTemplate,
+    type OpenTemplateSet,
+    portalTemplatePath,
+    previewSavedTemplate,
+    publishTemplateSet,
+    releaseDesignPlan,
+    repairTemplateSetContentRepository,
+    saveTagTypes,
+    saveTemplateSet,
+    staticPage,
+    templateFile,
+    TemplateSetBuildError,
+    TemplateSetChangedError,
+    TemplateSetCheckError,
+    TemplateSetConflictError,
+    TemplateSetNameTakenError,
+    TemplateSetSaveError,
 } from './templateSetService';
+
+// The session's CMS credential has tests of its own (`sessionAuthorization.test.ts`).
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
+    ensureSessionCmsAuthorization: vi.fn(),
+    newSessionCmsAuthorization: vi.fn(),
+}));
 
 function design(name: string, status: string, at: string, revisionCount = 1) {
     const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${i + 1}-aaaa`, previous: i ? `r000${i}-aaaa` : null, label: 'Imported site.zip', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
@@ -914,6 +950,632 @@ describe('importTemplateSet', () => {
     });
 });
 
+describe('staticPage and portalTemplatePath', () => {
+    const pagesRoot = 'branches/12/design/revisions/r0001-aaaa/variants/imported/pages/';
+
+    it('names the template file by the portal type', () => {
+        expect(portalTemplatePath('Java', 'design-12-home')).toBe('templates/design-12-home.hbs');
+        expect(portalTemplatePath('PHP', 'design-12-home')).toBe('views/design-12-home.blade.php');
+    });
+
+    it('points the files of the revision to their copies, keeps links to pages and other URLs, and leaves {{ as it is', () => {
+        const html = '<!DOCTYPE html><html><head><link rel="stylesheet" href="css/site.css"><script src="https://cdn.example.com/a.js"></script></head>'
+            + '<body><img src="img/logo%20a.png" srcset="img/logo%20a.png 1x, img/big.png 2x"><use href="img/icons.svg#arrow"></use><a href="kontakt.html">Kontakt</a><p>{{name}}</p></body></html>';
+        const result = staticPage(html, `${pagesRoot}home.de.html`, pagesRoot, '/static/design/12');
+
+        expect(result).toContain('href="/static/design/12/css/site.css"');
+        expect(result).toContain('src="https://cdn.example.com/a.js"');
+        expect(result).toContain('src="/static/design/12/img/logo%20a.png"');
+        expect(result).toContain('srcset="/static/design/12/img/logo%20a.png 1x, /static/design/12/img/big.png 2x"');
+        expect(result).toContain('href="/static/design/12/img/icons.svg#arrow"');
+        expect(result).toContain('href="kontakt.html"');
+        expect(result).toContain('<p>{{name}}</p>');
+        expect(result.startsWith('<!DOCTYPE html>')).toBe(true);
+    });
+});
+
+describe('fetchSavedPageTypes and saveTemplateSet', () => {
+    const dir = 'branches/12/design';
+    const revisionDir = `${dir}/revisions/r0001-aaaa`;
+    const pages = `${revisionDir}/variants/imported/pages`;
+    const decomposition = { revision_id: 'r0001-aaaa', page_types: [], locked_files: { 'variants/imported/pages/home.de.html': 'sha256:00' }, tag_types: [] };
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+
+    // The files of set 12: two pages, a stylesheet and an image, and the revision's `decomposition.json` (`pageTypes` as
+    // its `page_types`).
+    function setFiles(pageTypes: unknown[] = []): Record<string, Answer> {
+        return {
+            [`${dir}/design.json`]: design('Nordlicht', 'reviewed', '2026-12-18T00:00:00Z'),
+            [`${revisionDir}/decomposition.json`]: { ...decomposition, page_types: pageTypes },
+            [`${pages}/home.de.html`]: '<html><head><link rel="stylesheet" href="css/site.css"></head><body><img src="img/logo.png"><a href="kontakt.html">K</a>{{x}}</body></html>',
+            [`${pages}/kontakt.de.html`]: '<html><head></head><body>Kontakt</body></html>',
+            [`${pages}/css/site.css`]: 'body { background: url(../img/logo.png); }',
+            [`${pages}/img/logo.png`]: 'PNG',
+        };
+    }
+
+    /**
+     * `stubCms` with `files`, plus the CMS's node 41 (root folder 21), the portal implementations `portals` assigned to
+     * it, the object properties `properties` of templates and the markup languages `languages`. Writing a portal
+     * implementation's file answers `200`; creating a template answers ids from 88 up.
+     */
+    function stubSaveCms(files: Record<string, Answer>, {
+        portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }],
+        properties = [{ id: 7, keyword: 'object.templateName', constructId: 5 }],
+        languages = [{ id: 1, name: 'HTML', extension: 'html' }],
+    }: { portals?: object[]; properties?: object[]; languages?: object[] } = {}) {
+        const base = stubCms(files);
+        let templateId = 88;
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            const url = String(input);
+
+            if (url === '/rest/node/41') {
+                return Response.json({ node: { id: 41, name: 'Website', folderId: 21 } });
+            }
+
+            if (url === '/rest/node/41/portalimplementations') {
+                return Response.json({ items: portals });
+            }
+
+            if (url === '/rest/objectproperty?type=template') {
+                return Response.json({ items: properties });
+            }
+
+            if (url === '/rest/markupLanguage') {
+                return Response.json({ items: languages });
+            }
+
+            if (url.startsWith('/rest/portalimplementations/') && init?.method === 'PUT') {
+                return Response.json({ file: { id: 1 } });
+            }
+
+            if (url.startsWith('/rest/template?') && init?.method === 'POST') {
+                return Response.json({ template: { id: templateId++, name: 'x' } });
+            }
+
+            return base(input, init);
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    // What was written to the CMS outside the design files: each PUT and POST to `/rest/portalimplementations` and
+    // `/rest/template`, with its URL.
+    function cmsWrites(fetchMock: ReturnType<typeof stubSaveCms>): string[] {
+        return fetchMock.mock.calls
+            .filter(([url, init]) => /^\/rest\/(portalimplementations|template)/.test(String(url)) && (init?.method === 'PUT' || init?.method === 'POST'))
+            .map(([url, init]) => `${init!.method} ${String(url)}`);
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the page types with an existing template, and none without a decomposition.json', async () => {
+        stubCms(setFiles([{ page_type: 'home', template: { type: 'existing', template_id: 88 } }, { page_type: 'kontakt', template: { type: 'new', name: 'K' } }]));
+
+        await expect(fetchSavedPageTypes('12', 'r0001-aaaa')).resolves.toEqual([{ pageType: 'home', templateId: 88 }]);
+
+        stubCms({});
+
+        await expect(fetchSavedPageTypes('12', 'r0001-aaaa')).resolves.toEqual([]);
+    });
+
+    it('writes the files, the pass-through template and the CMS templates in the branch, then the page types in a new revision', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+
+        const { revisionId, saved } = await saveTemplateSet(openSet);
+
+        expect(revisionId).toMatch(/^r0002-[0-9a-f]{4}$/);
+        expect(saved).toEqual([{ pageType: 'home', templateId: 88 }, { pageType: 'kontakt', templateId: 89 }]);
+
+        expect(cmsWrites(fetchMock)).toEqual([
+            'PUT /rest/portalimplementations/4/content/static/design/12/css/site.css?branch=12',
+            'PUT /rest/portalimplementations/4/content/static/design/12/img/logo.png?branch=12',
+            'PUT /rest/portalimplementations/4/content/templates/design-12-home.hbs?branch=12',
+            'POST /rest/template?branch=12',
+            'PUT /rest/portalimplementations/4/content/templates/design-12-kontakt.hbs?branch=12',
+            'POST /rest/template?branch=12',
+        ]);
+
+        // Each page type's portal template prints the page as the CMS rendered it.
+        for (const pageType of ['home', 'kontakt']) {
+            const hbs = await (fetchMock.mock.calls.find(([url]) => String(url).includes(`design-12-${pageType}.hbs`))![1]!.body as Blob).text();
+
+            expect(hbs).toBe('{{{data.node.fields.content}}}');
+        }
+
+        const templates = fetchMock.mock.calls
+            .filter(([url]) => String(url).startsWith('/rest/template'))
+            .map(([, init]) => JSON.parse(String(init!.body)) as { template: { source: string } });
+        const objectTags = (name: string) => ({ 'object.templateName': { name: 'object.templateName', constructId: 5, active: true, properties: { text: { type: 'STRING', stringValue: name } } } });
+
+        expect(templates[0]).toEqual({
+            template: {
+                name: 'Nordlicht · home',
+                folderId: 21,
+                source: expect.stringContaining('<link rel="stylesheet" href="/static/design/12/css/site.css">'),
+                markupLanguage: { id: 1 },
+                objectTags: objectTags('design-12-home'),
+            },
+        });
+        expect(templates[1]).toMatchObject({ template: { name: 'Nordlicht · kontakt', objectTags: objectTags('design-12-kontakt') } });
+
+        // The template's source is the page, its references pointing to the copies, links to pages and `{{` as they are.
+        expect(templates[0]!.template.source).toContain('src="/static/design/12/img/logo.png"');
+        expect(templates[0]!.template.source).toContain('href="kontakt.html">K</a>{{x}}');
+
+        const written = (await uploads(fetchMock)).find((upload) => upload.path === `${dir}/revisions/${revisionId}/decomposition.json`)!;
+
+        expect(JSON.parse(written.text)).toEqual({
+            ...decomposition,
+            revision_id: revisionId,
+            page_types: [
+                { page_type: 'home', template: { type: 'existing', template_id: 88 } },
+                { page_type: 'kontakt', template: { type: 'existing', template_id: 89 } },
+            ],
+        });
+    });
+
+    it('writes a complete new revision on top of the current one and makes it current, leaving the current one as it was', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+        const before = design('Nordlicht', 'reviewed', '2026-12-18T00:00:00Z');
+
+        const { revisionId } = await saveTemplateSet(openSet);
+        const newDir = `${dir}/revisions/${revisionId}`;
+        const written = await uploads(fetchMock);
+
+        expect(written.filter((upload) => upload.path.startsWith(`${revisionDir}/`))).toEqual([]);
+        expect(written.filter((upload) => upload.path.startsWith(`${newDir}/`)).map((upload) => upload.path).sort()).toEqual([
+            `${newDir}/decomposition.json`,
+            `${newDir}/revision.json`,
+            `${newDir}/variants/imported/pages/css/site.css`,
+            `${newDir}/variants/imported/pages/home.de.html`,
+            `${newDir}/variants/imported/pages/img/logo.png`,
+            `${newDir}/variants/imported/pages/kontakt.de.html`,
+        ]);
+
+        const files = setFiles();
+
+        for (const name of ['home.de.html', 'kontakt.de.html', 'css/site.css', 'img/logo.png']) {
+            expect(written.find((upload) => upload.path === `${newDir}/variants/imported/pages/${name}`)!.text).toBe(files[`${pages}/${name}`]);
+        }
+
+        const revision = { id: revisionId, previous: 'r0001-aaaa', label: 'Saved to the CMS', by: 'ui', at: expect.any(String) as string };
+
+        expect(JSON.parse(written.find((upload) => upload.path === `${newDir}/revision.json`)!.text)).toEqual(revision);
+
+        // design.json is written last, once the revision is complete, with every other member kept.
+        expect(written.at(-1)!.path).toBe(`${dir}/design.json`);
+        expect(JSON.parse(written.at(-1)!.text)).toEqual({ ...before, current_revision: revisionId, revisions: [...before.revisions, revision] });
+    });
+
+    it('throws a TemplateSetConflictError and writes nothing when the set is no longer at the revision it was opened at', async () => {
+        const fetchMock = stubSaveCms({ ...setFiles(), [`${dir}/design.json`]: { ...design('Nordlicht', 'reviewed', '2026-12-18T00:00:00Z'), current_revision: 'r0002-bbbb' } });
+
+        await expect(saveTemplateSet(openSet)).rejects.toMatchObject({ name: 'TemplateSetConflictError', revisionId: null });
+        expect(cmsWrites(fetchMock)).toEqual([]);
+        expect(await uploads(fetchMock)).toEqual([]);
+    });
+
+    it.each([
+        ['before the pointer is moved', 3, false],
+        ['after the pointer is moved', 4, true],
+    ])('throws a TemplateSetConflictError naming the new revision when another writer moves the pointer %s', async (_when, read, isDesignWritten) => {
+        const base = stubSaveCms(setFiles());
+        const other = { ...design('Nordlicht', 'reviewed', '2026-12-18T00:00:00Z'), current_revision: 'r0002-bbbb' };
+        let reads = 0;
+        const fetchMock = vi.fn<typeof fetch>((input, init) => {
+            if (String(input) === `${ROOT}/${dir}/design.json` && (init?.method ?? 'GET') === 'GET' && ++reads >= read) {
+                return Promise.resolve(Response.json(other));
+            }
+
+            return base(input, init);
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        const error = await saveTemplateSet(openSet).catch((thrown: unknown) => thrown);
+
+        expect(error).toBeInstanceOf(TemplateSetConflictError);
+        expect((error as TemplateSetConflictError).revisionId).toMatch(/^r0002-[0-9a-f]{4}$/);
+        expect((await uploads(base)).some((upload) => upload.path === `${dir}/design.json`)).toBe(isDesignWritten);
+    });
+
+    it('writes a Blade view for a portal implementation of Portal PHP', async () => {
+        const fetchMock = stubSaveCms(setFiles(), { portals: [{ id: 4, keyword: 'website', name: 'Website', type: 'PHP' }] });
+
+        await saveTemplateSet(openSet);
+
+        expect(cmsWrites(fetchMock).filter((write) => write.includes('/content/views/') || write.includes('.hbs'))).toEqual([
+            'PUT /rest/portalimplementations/4/content/views/design-12-home.blade.php?branch=12',
+            'PUT /rest/portalimplementations/4/content/views/design-12-kontakt.blade.php?branch=12',
+        ]);
+
+        const viewRequest = fetchMock.mock.calls.find(([url]) => String(url).includes('design-12-home.blade.php'))![1]!;
+        const view = await (viewRequest.body as Blob).text();
+
+        // Written as PHP, as the CMS keeps Blade views.
+        expect(viewRequest.headers).toMatchObject({ 'Content-Type': 'text/x-php' });
+        expect(view).toBe('{!! $node[\'fields\'][\'content\'] !!}');
+    });
+
+    it.each([
+        ['noPortalImplementation', { portals: [] }],
+        ['severalPortalImplementations', { portals: [{ id: 4, keyword: 'a', name: 'A' }, { id: 5, keyword: 'b', name: 'B' }] }],
+        ['noTemplateNameProperty', { properties: [{ id: 8, keyword: 'object.roles', constructId: 6 }] }],
+        ['noHtmlMarkupLanguage', { languages: [{ id: 2, name: 'CSS', extension: 'css' }] }],
+        ['unknownPortalType', { portals: [{ id: 4, keyword: 'website', name: 'Website', type: 'Ruby' }] }],
+    ])('throws %s and writes nothing when the CMS lacks it', async (problem, cms) => {
+        const fetchMock = stubSaveCms(setFiles(), cms);
+
+        await expect(saveTemplateSet(openSet)).rejects.toMatchObject({ name: 'TemplateSetSaveError', problem });
+        expect(cmsWrites(fetchMock)).toEqual([]);
+        expect(await uploads(fetchMock)).toEqual([]);
+    });
+
+    it('renders an unsaved page with a saved template in the branch, in the node\'s root folder', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+
+        const page = { name: 'Nordlicht · home', folderId: 21, templateId: 88 };
+
+        fetchMock.mockImplementation(async (input) => (String(input) === '/rest/page/preview?branch=12'
+            ? Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } })
+            : String(input) === '/rest/node/41'
+                ? Response.json({ node: { id: 41, name: 'Website', folderId: 21 } })
+                : Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] })));
+
+        await expect(previewSavedTemplate(openSet, 'home', 88)).resolves.toEqual({
+            html: '<html>home</html>',
+            portalImplementationId: 4,
+            staticDir: 'static/design/12',
+        });
+        expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body))).toEqual({ page, nodeId: 41 });
+    });
+
+    it('shows the samples of the current revision\'s editable parts in the template\'s tags, found by name (a stopgap)', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+        const tagTypes = [{
+            id: 'tt-1', name: 'Hero', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
+            parts: [{ id: 'p1', name: 'Heading', element: 'h1', field_types: ['string'], editors: 'editable', value: 'Build faster' }],
+        }];
+        const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
+
+        fetchMock.mockImplementation(async (input) => {
+            const url = String(input);
+
+            return url === '/rest/page/preview?branch=12'
+                ? Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } })
+                : url === '/rest/node/41'
+                    ? Response.json({ node: { id: 41, name: 'Website', folderId: 21 } })
+                    : url.endsWith(`/revisions/${openSet.currentRevision}/decomposition.json`)
+                        ? Response.json({ revision_id: openSet.currentRevision, page_types: [], tag_types: tagTypes })
+                        : url === '/rest/template/88/tag?embed=construct&branch=12'
+                            ? Response.json({ items: [heroTag] })
+                            : Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] });
+        });
+
+        await previewSavedTemplate(openSet, 'home', 88);
+
+        expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body)).page.tags).toEqual({
+            hero: { name: 'hero', constructId: 44, active: true, properties: { heading: { type: 'STRING', stringValue: 'Build faster' } } },
+        });
+    });
+
+    it('shows the samples of the tag types it is given, unsaved, without reading the revision\'s', async () => {
+        const fetchMock = stubSaveCms(setFiles());
+        const tagTypes = [{
+            id: 'tt-1', name: 'Hero', kind: 'content' as const, reusable: false, confirmed: true, source: 'hand' as const,
+            spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
+            parts: [{ id: 'p1', name: 'Heading', element: 'h1', editors: 'editable' as const, value: 'Unsaved' }],
+        }];
+        const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
+
+        fetchMock.mockImplementation(async (input) => {
+            const url = String(input);
+
+            return url === '/rest/page/preview?branch=12'
+                ? Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } })
+                : url === '/rest/node/41'
+                    ? Response.json({ node: { id: 41, name: 'Website', folderId: 21 } })
+                    : url === '/rest/template/88/tag?embed=construct&branch=12'
+                        ? Response.json({ items: [heroTag] })
+                        : Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] });
+        });
+
+        await previewSavedTemplate(openSet, 'home', 88, tagTypes);
+
+        expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body)).page.tags.hero.properties)
+            .toEqual({ heading: { type: 'STRING', stringValue: 'Unsaved' } });
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('decomposition.json'))).toBe(false);
+    });
+
+    it('does not save a set again, nor one without a node', async () => {
+        const fetchMock = stubSaveCms(setFiles([{ page_type: 'home', template: { type: 'existing', template_id: 88 } }]));
+
+        await expect(saveTemplateSet(openSet)).rejects.toMatchObject({ problem: 'alreadySaved' });
+        await expect(saveTemplateSet({ ...openSet, nodeId: null })).rejects.toBeInstanceOf(TemplateSetSaveError);
+        expect(cmsWrites(fetchMock)).toEqual([]);
+    });
+});
+
+describe('repairTemplateSetContentRepository and cmsPreviewPage', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+    const pagesRoot = 'branches/12/design/revisions/r0001-aaaa/variants/imported/pages/';
+
+    function stubNode(node: object, repair?: object) {
+        const fetchMock = vi.fn<typeof fetch>(async (input) => (String(input) === '/rest/node/41'
+            ? Response.json({ node: { id: 41, name: 'Website', folderId: 21, ...node } })
+            : Response.json(repair ?? {})));
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    it('repairs the content repository the set\'s node publishes into', async () => {
+        const fetchMock = stubNode({ contentRepositoryId: 3 }, { contentRepository: { id: 3, checkStatus: 'ok', checkResult: '' }, responseInfo: { responseCode: 'OK' } });
+
+        await expect(repairTemplateSetContentRepository(openSet)).resolves.toBeUndefined();
+        expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)).toEqual(['GET /rest/node/41', 'PUT /rest/contentrepositories/3/structure/repair?wait=0']);
+    });
+
+    it('throws the check\'s log when the repair ends with an error', async () => {
+        stubNode({ contentRepositoryId: 3 }, { contentRepository: { id: 3, checkStatus: 'error', checkResult: 'Mesh unreachable' }, responseInfo: { responseCode: 'OK' } });
+
+        const error = await repairTemplateSetContentRepository(openSet).catch((reason: unknown) => reason);
+
+        expect(error).toBeInstanceOf(ContentRepositoryRepairError);
+        expect(error).toMatchObject({ result: 'Mesh unreachable' });
+    });
+
+    it('repairs nothing for a node without a content repository, or a set without a node', async () => {
+        const fetchMock = stubNode({ contentRepositoryId: 0 });
+
+        await expect(repairTemplateSetContentRepository(openSet)).rejects.toMatchObject({ name: 'TemplateSetSaveError', problem: 'noContentRepository' });
+        await expect(repairTemplateSetContentRepository({ ...openSet, nodeId: null })).rejects.toMatchObject({ problem: 'noNode' });
+        expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/rest/node/41']);
+    });
+
+    it('points the CMS rendering\'s static references back to the page\'s directory and loads them from the portal implementation in the branch', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response('body {}', { headers: { 'Content-Type': 'text/css' } }));
+
+        vi.stubGlobal('fetch', fetchMock);
+        const preview = {
+            html: '<link rel="stylesheet" href="/static/design/12/css/site.css"><img src="https://cdn.example.com/a.png"><a href="/other">x</a>',
+            portalImplementationId: 4,
+            staticDir: 'static/design/12',
+        };
+
+        const { html, loadFile } = cmsPreviewPage(preview, openSet, `${pagesRoot}home.de.html`);
+
+        expect(html).toBe('<html><head><link rel="stylesheet" href="./css/site.css"></head><body><img src="https://cdn.example.com/a.png"><a href="/other">x</a></body></html>');
+        expect(cmsPreviewPage(preview, openSet, `${pagesRoot}news/2026.de.html`).html).toContain('href="../css/site.css"');
+        expect(await (await loadFile(`${pagesRoot}css/my site.css`)).text()).toBe('body {}');
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/portalimplementations/4/content/static/design/12/css/my%20site.css?branch=12');
+    });
+
+    it('loads the files from the design storage without a portal implementation', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async () => new Response('body {}', { headers: { 'Content-Type': 'text/css' } }));
+
+        vi.stubGlobal('fetch', fetchMock);
+        const preview = { html: '', portalImplementationId: null, staticDir: 'static/design/12' };
+
+        await cmsPreviewPage(preview, openSet, `${pagesRoot}home.de.html`).loadFile(`${pagesRoot}css/site.css`);
+
+        expect(String(fetchMock.mock.calls[0]![0])).not.toContain('/rest/portalimplementations/');
+    });
+});
+
+describe('publishTemplateSet', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+
+    function stubPublish(merge: Response, repair: object) {
+        const fetchMock = vi.fn<typeof fetch>(async (input) => {
+            const url = String(input);
+
+            if (url === '/rest/branch/12/merge') {
+                return merge;
+            }
+
+            return url === '/rest/node/41' ? Response.json({ node: { id: 41, name: 'Website', folderId: 21, contentRepositoryId: 3 } }) : Response.json(repair);
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    const repaired = { contentRepository: { id: 3, checkStatus: 'ok' }, responseInfo: { responseCode: 'OK' } };
+
+    it('merges the set\'s branch, then repairs the content repository', async () => {
+        const fetchMock = stubPublish(Response.json({ conflicts: [], responseInfo: { responseCode: 'OK' } }), repaired);
+
+        await expect(publishTemplateSet(openSet)).resolves.toEqual({ repairError: null });
+        expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)).toEqual([
+            'POST /rest/branch/12/merge',
+            'GET /rest/node/41',
+            'PUT /rest/contentrepositories/3/structure/repair?wait=0',
+        ]);
+    });
+
+    it('repairs nothing when the merge has conflicts', async () => {
+        const fetchMock = stubPublish(Response.json({ conflicts: [{ type: 'template', id: 88, reason: 'duplicate' }] }, { status: 409 }), repaired);
+
+        await expect(publishTemplateSet(openSet)).rejects.toMatchObject({ name: 'CmsBranchMergeConflictError' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the merge when the repair fails, and resolves the repair\'s error', async () => {
+        stubPublish(Response.json({ conflicts: [] }), { contentRepository: { id: 3, checkStatus: 'error', checkResult: 'Mesh unreachable' }, responseInfo: { responseCode: 'OK' } });
+
+        await expect(publishTemplateSet(openSet)).resolves.toEqual({ repairError: expect.any(ContentRepositoryRepairError) });
+    });
+});
+
+describe('checkTemplateSet', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    it('passes after 2 seconds, without a request (a mock)', async () => {
+        const fetchMock = vi.fn<typeof fetch>();
+        const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+        let result: unknown;
+
+        vi.useFakeTimers();
+        vi.stubGlobal('fetch', fetchMock);
+        void checkTemplateSet(openSet).then((value) => {
+            result = value;
+        });
+
+        await vi.advanceTimersByTimeAsync(1999);
+        expect(result).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(result).toEqual({ passed: true });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('releaseDesignPlan', () => {
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+    const genaix = '/rest/proxy/genaix';
+    const designPlan = { id: 'p1', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: '2026-12-22T08:00:00Z' };
+    const warning = { id: 'design_create/chk-accessibility', label: 'Accessibility', severity: 'warn', blocking: false, message: 'Contrast undecided on rg-hero', source: { type: 'gate' } };
+    const blocking = { id: 'design_create/chk-tag_types', label: 'Tag types', severity: 'fail', blocking: true, message: 'Template home is missing', source: { type: 'gate' } };
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.mocked(ensureSessionCmsAuthorization).mockReset();
+        vi.mocked(newSessionCmsAuthorization).mockReset();
+    });
+
+    // GenAIx behind the CMS proxy: the user's design sessions, the plans of `s1`, and `release` answered by `transition`.
+    function stubGenaix({ sessions = [{ id: 's1' }], plans = [designPlan], transition = () => Response.json({ ...designPlan, status: 'released' }) }: { sessions?: object[]; plans?: object[]; transition?: () => Response } = {}) {
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            const { pathname } = new URL(String(input), 'http://cms');
+            const method = init?.method ?? 'GET';
+
+            if (method === 'GET' && pathname === `${genaix}/sessions`) {
+                return Response.json({ items: sessions, next_cursor: null });
+            }
+
+            if (method === 'POST' && pathname === `${genaix}/sessions`) {
+                return Response.json({ id: 's2' }, { status: 201 });
+            }
+
+            if (method === 'GET' && /\/sessions\/s[12]\/plans$/.test(pathname)) {
+                return Response.json({ items: plans });
+            }
+
+            if (method === 'POST' && /\/sessions\/s[12]\/plans\/p1\/transitions$/.test(pathname)) {
+                return transition();
+            }
+
+            return new Response(null, { status: 404 });
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    function requests(fetchMock: ReturnType<typeof stubGenaix>) {
+        return fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`);
+    }
+
+    function body(fetchMock: ReturnType<typeof stubGenaix>, request: string): unknown {
+        const call = fetchMock.mock.calls.find(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`.startsWith(request));
+
+        return JSON.parse(String(call?.[1]?.body));
+    }
+
+    function refused(checks: object[], acknowledgeable: string[]) {
+        return Response.json(
+            { type: 'about:blank', title: 'Quality gate failed', status: 409, genaix_code: 'quality_gate_failed', failing_checks: checks, failing_gates: [], acknowledgeable_checks: acknowledgeable },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+    }
+
+    it('releases the design plan of the user\'s design session of the set, which passes', async () => {
+        const fetchMock = stubGenaix();
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: true });
+
+        const [listed] = requests(fetchMock);
+        const query = new URL(listed.split(' ')[1], 'http://cms').searchParams;
+
+        expect(query.getAll('label')).toEqual(['design:12']);
+        expect(query.getAll('workflow')).toEqual(['design_create']);
+        expect(query.getAll('status')).toEqual(['active']);
+        expect(ensureSessionCmsAuthorization).toHaveBeenCalledWith('s1');
+        expect(requests(fetchMock).slice(1)).toEqual([`GET ${genaix}/sessions/s1/plans`, `POST ${genaix}/sessions/s1/plans/p1/transitions`]);
+        expect(body(fetchMock, `POST ${genaix}/sessions/s1/plans/p1/transitions`)).toEqual({ action: 'release' });
+    });
+
+    it('creates the design session for the set\'s branch and node when the user has none', async () => {
+        vi.mocked(newSessionCmsAuthorization).mockResolvedValue({ connection_id: 'c1', auth_type: 'bearer', token: 'cmstok', token_name: 'genaix-pending', expires_at: '2026-12-23T08:00:00Z' });
+        const fetchMock = stubGenaix({ sessions: [] });
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: true });
+        expect(body(fetchMock, `POST ${genaix}/sessions`)).toEqual({
+            workflow: 'design_create',
+            title: 'Nordlicht',
+            labels: ['design:12'],
+            context: { node_id: 41, design_target: { branch_id: 12, node_id: 41 }, references: [], guidelines: [], connection_ids: [] },
+            authorizations: [{ connection_id: 'c1', auth_type: 'bearer', token: 'cmstok', token_name: 'genaix-pending', expires_at: '2026-12-23T08:00:00Z' }],
+        });
+        expect(requests(fetchMock)).toContain(`POST ${genaix}/sessions/s2/plans/p1/transitions`);
+        expect(ensureSessionCmsAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('resolves the failing checks and which of them may be acknowledged when the gates refuse', async () => {
+        stubGenaix({ transition: () => refused([blocking, warning], [warning.id]) });
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: false, checks: [blocking, warning], acknowledgeable: [warning.id] });
+    });
+
+    it('sends the acknowledged warnings with the release', async () => {
+        const fetchMock = stubGenaix();
+
+        await expect(releaseDesignPlan(openSet, [warning.id])).resolves.toEqual({ passed: true });
+        expect(body(fetchMock, `POST ${genaix}/sessions/s1/plans/p1/transitions`)).toEqual({ action: 'release', acknowledge_checks: [warning.id] });
+    });
+
+    it('throws every other refusal', async () => {
+        stubGenaix({ transition: () => Response.json({ type: 'about:blank', title: 'Plan closed', status: 409, genaix_code: 'plan_closed' }, { status: 409 }) });
+
+        await expect(releaseDesignPlan(openSet)).rejects.toMatchObject({ name: 'GenaixApiError', genaixCode: 'plan_closed' });
+    });
+
+    it('says so when the session has no design plan left, and releases nothing', async () => {
+        const fetchMock = stubGenaix({ plans: [{ ...designPlan, status: 'discarded' }, { ...designPlan, id: 'p0', workflows: ['content_create'] }] });
+
+        await expect(releaseDesignPlan(openSet)).rejects.toEqual(new TemplateSetCheckError('noDesignPlan'));
+        expect(requests(fetchMock).filter((request) => request.includes('/transitions'))).toEqual([]);
+    });
+
+    it('creates no session for a set without a node', async () => {
+        const fetchMock = stubGenaix({ sessions: [] });
+
+        await expect(releaseDesignPlan({ ...openSet, nodeId: null })).rejects.toEqual(new TemplateSetCheckError('noNode'));
+        expect(requests(fetchMock).filter((request) => request.startsWith('POST'))).toEqual([]);
+        expect(newSessionCmsAuthorization).not.toHaveBeenCalled();
+    });
+});
+
 describe('fetchDecomposition', () => {
     afterEach(() => vi.unstubAllGlobals());
 
@@ -1010,5 +1672,111 @@ describe('saveTagTypes', () => {
 
         await expect(saveTagTypes(openSet, tagTypes)).rejects.toThrow();
         expect(await uploads(fetchMock)).toEqual([]);
+    });
+});
+
+describe('buildDecomposition', () => {
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'decomposed', versionCount: 3, pageCount: 2, updatedAt: new Date('2026-12-22T00:00:00Z'), nodeId: 41, currentRevision: 'r0003-cccc', variant: 'imported' };
+    const genaix = '/rest/proxy/genaix';
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.mocked(ensureSessionCmsAuthorization).mockReset();
+    });
+
+    // GenAIx behind the CMS proxy: the user's design session `s1`, a message there answered by `message`, and its run
+    // `run1` read as `runs` says, one after the other (the last one again once they are used up).
+    function stubGenaix(runs: object[], message = () => Response.json({ message_id: 'm1', run_id: 'run1', session_id: 's1' }, { status: 202 })) {
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            const { pathname } = new URL(String(input), 'http://cms');
+            const method = init?.method ?? 'GET';
+
+            if (method === 'GET' && pathname === `${genaix}/sessions`) {
+                return Response.json({ items: [{ id: 's1' }], next_cursor: null });
+            }
+
+            if (method === 'POST' && pathname === `${genaix}/sessions/s1/messages`) {
+                return message();
+            }
+
+            if (method === 'GET' && pathname === `${genaix}/sessions/s1/runs/run1`) {
+                return Response.json({ id: 'run1', started_at: '2026-12-22T08:00:00Z', step_count: 1, ...(runs.length > 1 ? runs.shift() : runs[0]) });
+            }
+
+            return new Response(null, { status: 404 });
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    const runReads = (fetchMock: ReturnType<typeof stubGenaix>) => fetchMock.mock.calls.filter(([url]) => String(url) === `${genaix}/sessions/s1/runs/run1`).length;
+
+    it('sends the fixed trigger save with the revision in the user\'s design session, and resolves once its run has completed', async () => {
+        vi.useFakeTimers();
+        const fetchMock = stubGenaix([{ status: 'queued' }, { status: 'running' }, { status: 'completed' }]);
+        let isDone = false;
+        const done = buildDecomposition(openSet, 'r0003-cccc').then(() => {
+            isDone = true;
+        });
+
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        expect(isDone).toBe(false);
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        await done;
+
+        const message = fetchMock.mock.calls.find(([url, init]) => String(url) === `${genaix}/sessions/s1/messages` && init?.method === 'POST');
+
+        expect(JSON.parse(String(message?.[1]?.body))).toEqual({ parts: [{ type: 'design_action', action: 'save', revision_id: 'r0003-cccc' }] });
+        expect(runReads(fetchMock)).toBe(3);
+        expect(ensureSessionCmsAuthorization).toHaveBeenCalledWith('s1');
+    });
+
+    it('throws GenAIx\'s reason when the run fails', async () => {
+        const problem = { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Template home is locked.' };
+
+        stubGenaix([{ status: 'failed', error: problem }]);
+
+        const error = await buildDecomposition(openSet, 'r0003-cccc').catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(TemplateSetBuildError);
+        expect(error).toMatchObject({ status: 'failed', problem });
+    });
+
+    it.each(['cancelled', 'waiting_for_input'])('throws when the run ends %s, as the Studio cannot answer a question', async (status) => {
+        stubGenaix([{ status }]);
+
+        await expect(buildDecomposition(openSet, 'r0003-cccc')).rejects.toMatchObject({ name: 'TemplateSetBuildError', status, problem: undefined });
+    });
+
+    it('reads no run when GenAIx refuses the message, and says nothing was taken', async () => {
+        const fetchMock = stubGenaix([{ status: 'completed' }], () => Response.json(
+            { type: 'about:blank', title: 'Invalid', status: 422, genaix_code: 'design_action_invalid' },
+            { status: 422 },
+        ));
+        const onSent = vi.fn();
+
+        await expect(buildDecomposition(openSet, 'r0003-cccc', onSent)).rejects.toMatchObject({ status: 422 });
+        expect(runReads(fetchMock)).toBe(0);
+        expect(onSent).not.toHaveBeenCalled();
+    });
+
+    it('says once GenAIx has taken the message, before it reads the run', async () => {
+        vi.useFakeTimers();
+        const fetchMock = stubGenaix([{ status: 'running' }, { status: 'completed' }]);
+        let readsWhenSent = -1;
+        const onSent = vi.fn(() => {
+            readsWhenSent = runReads(fetchMock);
+        });
+        const done = buildDecomposition(openSet, 'r0003-cccc', onSent);
+
+        await vi.advanceTimersByTimeAsync(BUILD_POLL_INTERVAL_MS);
+        await done;
+
+        expect(onSent).toHaveBeenCalledOnce();
+        expect(readsWhenSent).toBe(0);
+        expect(runReads(fetchMock)).toBe(2);
     });
 });

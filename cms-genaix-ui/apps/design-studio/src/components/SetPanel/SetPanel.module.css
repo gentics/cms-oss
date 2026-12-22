@@ -56,7 +56,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
+  /* As high as the template bar beside it (`TemplateCanvas`, decided 2026-12-22). */
+  height: 52px;
   padding: 0 12px;
   border-bottom: 1px solid var(--border-subtle);
 }

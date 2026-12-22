@@ -250,11 +250,25 @@ describe('TagTypeSettings', () => {
 
         await user.click(within(parts()[0]!).getByRole('button', { name: 'Editable' }));
         await user.click(within(parts()[0]!).getByRole('button', { name: 'Required' }));
-        expect(stored().parts?.[0]).toEqual({ id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'required' });
+        // Editable again, the template's text is its sample.
+        expect(stored().parts?.[0]).toEqual({ id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'], editors: 'required', value: 'New in our shop' });
 
         await user.click(within(parts()[1]!).getByRole('button', { name: 'Remove part' }));
         expect(stored().parts?.map((part) => part.id)).toEqual(['p1']);
         expect(within(parts()[0]!).getByRole('button', { name: 'The last part can’t be removed. Switch to Layout only instead.' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('shows an editable part\'s sample, the template\'s text at first, applies a change when leaving the field, and has none for a fixed part', async () => {
+        const { user } = renderSettings([{ ...teaser, parts: teaser.parts?.map((part) => part.id === 'p1' ? { ...part, value: 'New in our shop' } : part) }]);
+        const sample = within(parts()[0]!).getByRole('textbox', { name: 'Sample value' });
+
+        expect(sample).toHaveValue('New in our shop');
+        await user.clear(sample);
+        await user.type(sample, 'Opening hours{Enter}');
+        expect(stored().parts?.[0]).toMatchObject({ editors: 'editable', value: 'Opening hours' });
+
+        await user.click(within(parts()[0]!).getByRole('button', { name: 'Editable' }));
+        expect(within(parts()[0]!).queryByRole('textbox', { name: 'Sample value' })).not.toBeInTheDocument();
     });
 
     it('confirms and closes; an existing tag type is dissolved on the template, with Undo', async () => {

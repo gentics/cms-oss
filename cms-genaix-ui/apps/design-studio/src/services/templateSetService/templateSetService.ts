@@ -1,9 +1,36 @@
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import i18n from '@shared/i18n';
-import type { DesignDecomposition, DesignRevisionPart } from '@shared/services/apiService/genaix/types';
-import { type CmsBranch, type CmsPackageStorage, createCmsBranch, deleteCmsBranch, deleteCmsPackageFile, listCmsBranches, listCmsPackageFiles, loadCmsPackageFile, loadCmsPackageFileBlob, uploadCmsPackageFiles } from '@shared/services/cmsApiService/cmsApiService';
+import { createSession, GenaixApiError, getRun, listPlans, listSessions, postMessage, transitionPlan } from '@shared/services/apiService/apiService';
+import type { Check, DesignDecomposition, DesignRevisionPart, Problem, RunStatus } from '@shared/services/apiService/genaix/types';
+import {
+    type CmsBranch,
+    type CmsPackageStorage,
+    type CmsPagePreviewDraft,
+    type CmsPagePreviewTag,
+    createCmsBranch,
+    createCmsTemplate,
+    deleteCmsBranch,
+    deleteCmsPackageFile,
+    listCmsBranches,
+    listCmsMarkupLanguages,
+    listCmsNodePortalImplementations,
+    listCmsPackageFiles,
+    listCmsTemplateObjectProperties,
+    listCmsTemplateTags,
+    loadCmsNode,
+    loadCmsPackageFile,
+    loadCmsPackageFileBlob,
+    loadCmsPortalImplementationFile,
+    mergeCmsBranch,
+    previewCmsPage,
+    putCmsPortalImplementationFile,
+    repairCmsContentRepository,
+    uploadCmsPackageFiles,
+} from '@shared/services/cmsApiService/cmsApiService';
 import { HttpError } from '@shared/services/httpService/httpService';
 
-import { resolveDesignPath } from '@/helper/designPage/designPage';
+import { replacePageReferences, resolveDesignPath } from '@/helper/designPage/designPage';
+import { previewTags } from '@/helper/previewTags/previewTags';
 import { type TemplateImport, zipRoot } from '@/helper/templateImport/templateImport';
 import { readZipFiles } from '@/helper/zipEntries/zipEntries';
 
@@ -452,6 +479,9 @@ async function importedFiles(templateImport: TemplateImport): Promise<ImportedFi
  */
 const DECOMPOSITION_FILE = 'decomposition.json';
 
+/** A revision's own record, in its directory (`12-design-studio-files.md` §2). */
+const REVISION_FILE = 'revision.json';
+
 // The design lock of an import: the SHA-256 of each of its files as stored, by its path in the revision's directory, so
 // that GenAIx's checks can prove them unchanged (`DesignDecomposition.locked_files`).
 async function lockedFiles(files: readonly ImportedFile[]): Promise<NonNullable<DesignDecomposition['locked_files']>> {
@@ -548,6 +578,655 @@ export async function importTemplateSet(name: string, nodeId: number, templateIm
     const pageCount = files.filter(({ directory, file }) => directory === pagesDir(IMPORT_VARIANT) && PAGE_FILE.test(file.name)).length;
 
     return { id: branchId, name, status: design.status, versionCount: 1, pageCount, updatedAt: createdAt, nodeId };
+}
+
+/** Why the first save of a set (`saveTemplateSet`) stopped before it wrote anything. */
+export type TemplateSetSaveProblem =
+    | 'alreadySaved'
+    | 'noNode'
+    | 'noTemplates'
+    | 'noPortalImplementation'
+    | 'severalPortalImplementations'
+    | 'noTemplateNameProperty'
+    | 'noHtmlMarkupLanguage'
+    | 'unknownPortalType'
+    | 'noContentRepository';
+
+/** The first save of a set cannot start: `problem` says why. Nothing was written. */
+export class TemplateSetSaveError extends Error {
+    readonly problem: TemplateSetSaveProblem;
+
+    constructor(problem: TemplateSetSaveProblem) {
+        super(`Design Studio: the template set cannot be saved (${problem}).`);
+        this.name = 'TemplateSetSaveError';
+        this.problem = problem;
+    }
+}
+
+/** A page type and the CMS template the set's first save created for it in the set's branch. */
+export interface SavedPageType {
+    pageType: string;
+    templateId: number;
+}
+
+// The `decomposition.json` of the revision `revisionId` of the set `setId`, as far as it can be read: `null` if it does
+// not exist or is no JSON object.
+async function readDecomposition(setId: string, revisionId: string, signal?: AbortSignal): Promise<Record<string, unknown> | null> {
+    let text: string;
+
+    try {
+        text = await loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, `${designDir(setId)}/revisions/${revisionId}/${DECOMPOSITION_FILE}`, signal);
+    } catch (error) {
+        if (error instanceof HttpError && error.status === 404) {
+            return null;
+        }
+
+        throw error;
+    }
+
+    try {
+        const parsed: unknown = JSON.parse(text);
+
+        return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The page types of the revision `revisionId` of the set `setId` that have a CMS template: the entries of its
+ * `decomposition.json`'s `page_types` with an `existing` template, as the set's first save writes them
+ * (`saveTemplateSet`). None if the file is missing or unreadable. Any page type there means the set has been saved.
+ */
+export async function fetchSavedPageTypes(setId: string, revisionId: string, signal?: AbortSignal): Promise<SavedPageType[]> {
+    const pageTypes = (await readDecomposition(setId, revisionId, signal))?.page_types;
+
+    return (Array.isArray(pageTypes) ? pageTypes as unknown[] : []).flatMap((entry) => {
+        const { page_type: pageType, template } = (entry ?? {}) as { page_type?: unknown; template?: { type?: unknown; template_id?: unknown } };
+
+        return typeof pageType === 'string' && template?.type === 'existing' && typeof template.template_id === 'number'
+            ? [{ pageType, templateId: template.template_id }]
+            : [];
+    });
+}
+
+/**
+ * The object property of templates that names the portal template a page is rendered with. It is a default element of
+ * the CMS (`DefaultElements`, construct `textshort`, part `TEMPLATE_NAME_PART`); a Mesh content repository maps it to
+ * the field `templateName`, which names the portal template (`PORTAL_TEMPLATES`).
+ */
+const TEMPLATE_NAME_PROPERTY = 'object.templateName';
+const TEMPLATE_NAME_PART = 'text';
+
+/** The folder of a portal implementation the first save writes the static files to. */
+const PORTAL_STATIC_DIR = 'static/design';
+
+/** The portal a portal implementation is for (`CmsPortalImplementation.type`). */
+export type PortalType = 'Java' | 'PHP';
+
+/**
+ * Where a portal implementation of each type has its templates, and the pass-through template `passThrough`, which
+ * prints the page as the CMS rendered it (decided 2026-12-21 with ioflair, instead of an escaped copy of each page: the
+ * page is in its CMS template only, so the portal shows what the CMS renders from it). The CMS publishes
+ * a page's rendered source into the Mesh field `content` (`MeshPublisher.publishPage`); the template prints it
+ * unescaped. The portal loads that field only if the portal implementation's content fragment asks for it (Portal Java:
+ * `queries/fragments/contentFields.graphql`, whose default lacks it): a prerequisite of the node, not written here.
+ * The template language follows the portal type (decided 2026-12-18). Portal Java renders the Handlebars template
+ * `<templateName>.hbs` (mesh-portal-contenthandler `ContentPathHandler`); Portal PHP uses `templateName` as the name
+ * of a Blade view (`templateNamePath` in a Portal PHP project's `config/portal.php`). In the package of a portal
+ * implementation, Portal Java takes its templates from `templates/` and Portal PHP its views from `views/`; both serve
+ * the files of `static/` under `/static/` (gentics/cmp-portals, branch `ci-devtest`, "Package" in
+ * `portal-java/docs/hugo/content/portal-java/features/portal-implementation.adoc` and
+ * `portal-php/docs/content/portal-php/features/portal-implementation.adoc`).
+ * `mimetype`, if set, is the type the file is written with; without one the CMS detects it from the content, while the
+ * CMS keeps Blade views as `text/x-php`.
+ */
+const PORTAL_TEMPLATES: Record<PortalType, { dir: string; extension: string; mimetype?: string; passThrough: string }> = {
+    Java: { dir: 'templates', extension: '.hbs', passThrough: '{{{data.node.fields.content}}}' },
+    PHP: { dir: 'views', extension: '.blade.php', mimetype: 'text/x-php', passThrough: '{!! $node[\'fields\'][\'content\'] !!}' },
+};
+
+/** The path of the portal template `name` in a portal implementation of the type `type`. */
+export function portalTemplatePath(type: PortalType, name: string): string {
+    return `${PORTAL_TEMPLATES[type].dir}/${name}${PORTAL_TEMPLATES[type].extension}`;
+}
+
+function isPortalType(type: unknown): type is PortalType {
+    return type === 'Java' || type === 'PHP';
+}
+
+/**
+ * The portal template of the page type `pageType` of the set `setId`: prefixed, so that no template of the portal is
+ * replaced, and with the set, so that two sets' branches never create the same file. One per page type although each
+ * is a pass-through for now (decided 2026-12-21): `object.templateName` is set once, by the first save, so a page type
+ * that later needs a template of its own (e.g. for an integration block) gets it by replacing that file.
+ */
+export function portalTemplateName(setId: string, pageType: string): string {
+    return `design-${setId}-${pageType}`;
+}
+
+/**
+ * The page `html` of the page file `pagePath` with each reference to a file below `pagesRoot` (the revision's `pages/`
+ * directory, ending in `/`) pointing to the copy under `staticUrl`; links to pages stay as they are. The page is
+ * serialized again (`replacePageReferences`). It is the source of the page's CMS template.
+ */
+export function staticPage(html: string, pagePath: string, pagesRoot: string, staticUrl: string): string {
+    return replacePageReferences(html, (reference) => {
+        const resolved = resolveDesignPath(pagePath, reference, pagesRoot);
+
+        if (!resolved || /\.html?$/i.test(resolved.path)) {
+            return undefined;
+        }
+
+        return `${staticUrl}/${resolved.path.slice(pagesRoot.length).split('/').map(encodeURIComponent).join('/')}${resolved.hash}`;
+    });
+}
+
+/**
+ * The first save of the template set `set`: what an import becomes in its CMS branch, so that the node's portal
+ * renders a page of each template as the imported page (user decision 2026-12-18, GPU-2808; the contract has GenAIx
+ * build on `design_action: save` instead). Everything is written in the set's branch (`?branch=`):
+ *
+ * 1. Before anything is written, it reads what it needs and throws a `TemplateSetSaveError` if something is missing:
+ *    the node's root folder, the one portal implementation assigned to the node, the object property
+ *    `TEMPLATE_NAME_PROPERTY` of templates and the markup language HTML. A set already saved (`fetchSavedPageTypes`)
+ *    is not saved again.
+ * 2. Every file of the current revision's `pages/` that is no HTML page goes to `PORTAL_STATIC_DIR/<set id>/` of the
+ *    portal implementation, at the same path below it.
+ * 3. For each template, the pass-through template (`PORTAL_TEMPLATES`) goes to the portal implementation as
+ *    `<portalTemplateName>` in the language of its type (`portalTemplatePath`: Handlebars for Portal Java, Blade for
+ *    Portal PHP).
+ * 4. Each template becomes a CMS template `<set name> · <page type>`, linked to the node's root folder, with its page
+ *    (in the UI language else its first, `templateFile`) as its source, its references pointing to those copies
+ *    (`staticPage`), and its portal template's name in `TEMPLATE_NAME_PROPERTY`. The CMS's own preview
+ *    (`previewSavedTemplate`) and the portal both show what the CMS renders from that source.
+ * 5. The revision's `decomposition.json` gets the templates as `page_types` of type `existing`.
+ *
+ * The portal shows the result after the content repository is repaired or published. If a write fails, what was
+ * written before stays in the branch, and the error is thrown.
+ */
+export async function saveTemplateSet(set: OpenTemplateSet): Promise<SavedRevision> {
+    const { id: branch, nodeId, currentRevision, variant } = set;
+
+    if (nodeId === null) {
+        throw new TemplateSetSaveError('noNode');
+    }
+
+    if (variant === null) {
+        throw new TemplateSetSaveError('noTemplates');
+    }
+
+    const revisionDir = `${designDir(branch)}/revisions/${currentRevision}`;
+    const pagesRoot = `${revisionDir}/${pagesDir(variant)}/`;
+    const [design, saved, templates, node, portals, properties, markupLanguages, files] = await Promise.all([
+        readDesignFile(branch),
+        fetchSavedPageTypes(branch, currentRevision),
+        fetchSetTemplates(branch, currentRevision, variant),
+        loadCmsNode(nodeId),
+        listCmsNodePortalImplementations(nodeId),
+        listCmsTemplateObjectProperties(),
+        listCmsMarkupLanguages(),
+        listFilesUnder(pagesRoot.slice(0, -1)),
+    ]);
+    const property = properties.find((candidate) => candidate.keyword === TEMPLATE_NAME_PROPERTY || `object.${candidate.keyword}` === TEMPLATE_NAME_PROPERTY);
+    const html = markupLanguages.find((language) => language.extension.toLowerCase() === 'html');
+
+    if (design.current_revision !== currentRevision) {
+        throw new TemplateSetConflictError(null);
+    }
+
+    if (saved.length > 0) {
+        throw new TemplateSetSaveError('alreadySaved');
+    }
+
+    if (templates.length === 0) {
+        throw new TemplateSetSaveError('noTemplates');
+    }
+
+    if (portals.length === 0) {
+        throw new TemplateSetSaveError('noPortalImplementation');
+    }
+
+    if (portals.length > 1) {
+        throw new TemplateSetSaveError('severalPortalImplementations');
+    }
+
+    if (!property) {
+        throw new TemplateSetSaveError('noTemplateNameProperty');
+    }
+
+    if (!html) {
+        throw new TemplateSetSaveError('noHtmlMarkupLanguage');
+    }
+
+    const portal = portals[0]!;
+    const portalType = portal.type;
+
+    if (!isPortalType(portalType)) {
+        throw new TemplateSetSaveError('unknownPortalType');
+    }
+
+    const staticDir = `${PORTAL_STATIC_DIR}/${branch}`;
+
+    for (const file of files.filter((path) => !/\.html?$/i.test(path))) {
+        await putCmsPortalImplementationFile(portal.id, `${staticDir}/${file.slice(pagesRoot.length)}`, await fetchTemplateFile(file), branch);
+    }
+
+    const { passThrough, mimetype } = PORTAL_TEMPLATES[portalType];
+    const created: SavedPageType[] = [];
+
+    for (const template of templates) {
+        const pagePath = templateFile(template, i18n.language);
+        const name = portalTemplateName(branch, template.key);
+        const page = staticPage(await fetchTemplatePage(pagePath), pagePath, pagesRoot, `/${staticDir}`);
+
+        await putCmsPortalImplementationFile(portal.id, portalTemplatePath(portalType, name), new Blob([passThrough], { type: mimetype }), branch);
+
+        const cmsTemplate = await createCmsTemplate({
+            name: `${set.name} · ${template.key}`,
+            folderId: node.folderId,
+            markupLanguageId: html.id,
+            source: page,
+            textObjectTags: { [TEMPLATE_NAME_PROPERTY]: { constructId: property.constructId, part: TEMPLATE_NAME_PART, text: name } },
+        }, branch);
+
+        created.push({ pageType: template.key, templateId: cmsTemplate.id });
+    }
+
+    const decomposition = await readDecomposition(branch, currentRevision) ?? { tag_types: [] };
+    const pageTypes = created.map(({ pageType, templateId }) => ({ page_type: pageType, template: { type: 'existing', template_id: templateId } }));
+    const revisionId = await writeRevision(branch, currentRevision, SAVE_LABEL, { ...decomposition, page_types: pageTypes });
+
+    return { revisionId, saved: created };
+}
+
+/** What a save wrote: the new current revision of the set, and the page types it created a CMS template for. */
+export interface SavedRevision {
+    revisionId: string;
+    saved: SavedPageType[];
+}
+
+/**
+ * Another writer moved the set's current revision since it was read (`12-design-studio-files.md` §4): the save did not
+ * make its revision current. `revisionId` is the revision it wrote, which stays in `revisions/` unlisted; `null` if the
+ * conflict was found before anything was written.
+ */
+export class TemplateSetConflictError extends Error {
+    readonly revisionId: string | null;
+
+    constructor(revisionId: string | null) {
+        super('Design Studio: the template set was changed by another writer.');
+        this.name = 'TemplateSetConflictError';
+        this.revisionId = revisionId;
+    }
+}
+
+/** The label of a revision a save writes, in `revision.json` and the index of `design.json`. */
+const SAVE_LABEL = 'Saved to the CMS';
+
+/** Who writes the revision a save creates, like an import (`IMPORT_WRITER`). */
+const SAVE_WRITER = IMPORT_WRITER;
+
+// The set's `design.json` as an object, to be written back with every member kept; only `current_revision` and
+// `revisions` are read from it.
+async function readDesignFile(branchId: string): Promise<Partial<DesignFile> & Record<string, unknown>> {
+    const parsed: unknown = JSON.parse(await loadCmsPackageFile(DESIGN_PACKAGE, DESIGN_STORAGE, designFile(branchId)));
+
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error(`Design Studio: ${DESIGN_PACKAGE}/${designFile(branchId)} is no JSON object.`);
+    }
+
+    return parsed as Partial<DesignFile> & Record<string, unknown>;
+}
+
+// A new revision id after the revisions `revisions`: the next number, four digits, and four hex digits, like the
+// import's `r0001-<hex>` (`12-design-studio-files.md` §2).
+function nextRevisionId(revisions: unknown): string {
+    const numbers = (Array.isArray(revisions) ? revisions as { id?: unknown }[] : [])
+        .map((revision) => Number(/^r(\d+)-/.exec(typeof revision?.id === 'string' ? revision.id : '')?.[1]))
+        .filter((number) => Number.isInteger(number));
+
+    return `r${String(Math.max(0, ...numbers) + 1).padStart(4, '0')}-${crypto.randomUUID().slice(0, 4)}`;
+}
+
+/**
+ * Writes a new revision of the set of the branch `branchId` on top of its revision `previous` and makes it current, as
+ * every writer does (`12-design-studio-files.md` §4), and resolves its id:
+ *
+ * 1. A complete new revision directory under a fresh id: every file of `previous`, copied unchanged, with a
+ *    `revision.json` naming `previous` and `decomposition` as its `decomposition.json`.
+ * 2. The pointer in `design.json` is checked: still `previous`.
+ * 3. `design.json` is written with the new revision as current and in its index, every other member kept.
+ * 4. `design.json` is read again: the new revision must be current.
+ *
+ * If step 2 or 4 finds another current revision, a `TemplateSetConflictError` is thrown and the pointer is not moved
+ * (again): the new revision stays unlisted. The storage has no conditional write yet (G3, `12-design-studio-files.md`
+ * §1), so another writer can still slip in between step 2 and 3; step 4 then tells. Every request that fails with a
+ * `502` or a network error is tried again (`retryFailedRequest`), as a revision may have hundreds of files.
+ */
+async function writeRevision(branchId: string, previous: string, label: string, decomposition: Record<string, unknown>): Promise<string> {
+    const revisionsDir = `${designDir(branchId)}/revisions`;
+    const previousDir = `${revisionsDir}/${previous}`;
+    const files = (await listFilesUnder(previousDir)).filter((path) => path !== `${previousDir}/${REVISION_FILE}` && path !== `${previousDir}/${DECOMPOSITION_FILE}`);
+    const before = await readDesignFile(branchId);
+    const id = nextRevisionId(before.revisions);
+    const revisionDir = `${revisionsDir}/${id}`;
+    const revision: DesignRevisionEntry = { id, previous, label, by: SAVE_WRITER, at: new Date().toISOString() };
+    const directories = new Map<string, string[]>();
+
+    for (const file of files) {
+        const directory = file.slice(previousDir.length + 1, file.lastIndexOf('/'));
+
+        directories.set(directory, [...directories.get(directory) ?? [], file]);
+    }
+
+    for (const [directory, paths] of directories) {
+        const copies = await Promise.all(paths.map(async (path) => {
+            const blob = await retryFailedRequest(() => loadCmsPackageFileBlob(DESIGN_PACKAGE, DESIGN_STORAGE, path));
+
+            return new File([blob], path.slice(path.lastIndexOf('/') + 1), { type: blob.type });
+        }));
+
+        await retryFailedRequest(() => uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, directory ? `${revisionDir}/${directory}` : revisionDir, copies));
+    }
+
+    await retryFailedRequest(() => uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, revisionDir, [
+        new File([JSON.stringify(revision, null, 2)], REVISION_FILE, { type: 'application/json' }),
+        new File([JSON.stringify({ ...decomposition, revision_id: id }, null, 2)], DECOMPOSITION_FILE, { type: 'application/json' }),
+    ]));
+
+    const current = await readDesignFile(branchId);
+
+    if (current.current_revision !== previous) {
+        throw new TemplateSetConflictError(id);
+    }
+
+    const revisions = Array.isArray(current.revisions) ? current.revisions : [];
+
+    await retryFailedRequest(() => uploadCmsPackageFiles(DESIGN_PACKAGE, DESIGN_STORAGE, designDir(branchId), [
+        new File([JSON.stringify({ ...current, current_revision: id, revisions: [...revisions, revision] }, null, 2)], 'design.json', { type: 'application/json' }),
+    ]));
+
+    if ((await readDesignFile(branchId)).current_revision !== id) {
+        throw new TemplateSetConflictError(id);
+    }
+
+    return id;
+}
+
+/** An unsaved page rendered by the CMS (`previewSavedTemplate`), with where its static files are. */
+export interface SavedTemplatePreview {
+    /** The page as the CMS rendered it. */
+    html: string;
+    /** The portal implementation assigned to the set's node, where the save wrote the static files; `null` unless exactly one. */
+    portalImplementationId: number | null;
+    /** Where the save wrote the page's static files in that portal implementation, e.g. `static/design/12`. */
+    staticDir: string;
+}
+
+/**
+ * An unsaved page of the set `set` with the CMS template `templateId` its first save created for
+ * the page type `pageType`, rendered by the CMS in the set's branch (`previewCmsPage`), in the node's root folder. The
+ * CMS renders the template's source, the imported page (`saveTemplateSet`) with the tags GenAIx built into it; the
+ * portal is not asked. The page's tags show the samples of the tag types' editable parts (`previewTags`, a stopgap
+ * matching by name): of `tagTypes`, the ones worked on, saved or not (decided 2026-12-22), else of the set's current
+ * revision; if they cannot be read, the page has none and the tags render empty.
+ */
+export async function previewSavedTemplate(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<SavedTemplatePreview> {
+    const { nodeId } = set;
+
+    if (nodeId === null) {
+        throw new TemplateSetSaveError('noNode');
+    }
+
+    const [node, portals, tags] = await Promise.all([loadCmsNode(nodeId), listCmsNodePortalImplementations(nodeId), samplePreviewTags(set, pageType, templateId, tagTypes)]);
+    const page: CmsPagePreviewDraft = { name: `${set.name} · ${pageType}`, folderId: node.folderId, templateId, ...(Object.keys(tags).length > 0 ? { tags } : {}) };
+    const html = await previewCmsPage(page, nodeId, set.id);
+
+    return {
+        html,
+        portalImplementationId: portals.length === 1 ? portals[0]!.id : null,
+        staticDir: `${PORTAL_STATIC_DIR}/${set.id}`,
+    };
+}
+
+// The tags that show the samples in the preview of `pageType` (`previewTags`); none if they cannot be read.
+async function samplePreviewTags(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<Record<string, CmsPagePreviewTag>> {
+    try {
+        const [types, templateTags] = await Promise.all([
+            tagTypes ?? fetchDecomposition(set.id, set.currentRevision).then((decomposition) => decomposition.tag_types),
+            listCmsTemplateTags(templateId, set.id),
+        ]);
+
+        return previewTags(types, pageType, templateTags);
+    } catch (error) {
+        console.warn('Design Studio: the preview\'s sample values could not be read.', error);
+
+        return {};
+    }
+}
+
+/** The content repository's repair after a save (`repairTemplateSetContentRepository`) ended with `error`; `result` is its log. */
+export class ContentRepositoryRepairError extends Error {
+    readonly result: string;
+
+    constructor(result: string) {
+        super('Design Studio: the content repository could not be repaired.');
+        this.name = 'ContentRepositoryRepairError';
+        this.result = result;
+    }
+}
+
+/**
+ * After a save: repairs the structure of the content repository the set's node publishes into
+ * (`repairCmsContentRepository`), which publishes its portal implementations, so that the portal knows what the save
+ * wrote to the branch (user decision 2026-12-18). Resolves once the CMS has finished. A node without a content
+ * repository is a `TemplateSetSaveError` (`noContentRepository`), a repair that ends with another status than `ok` a
+ * `ContentRepositoryRepairError` with the check's log.
+ */
+export async function repairTemplateSetContentRepository(set: OpenTemplateSet): Promise<void> {
+    if (set.nodeId === null) {
+        throw new TemplateSetSaveError('noNode');
+    }
+
+    const { contentRepositoryId } = await loadCmsNode(set.nodeId);
+
+    if (!contentRepositoryId) {
+        throw new TemplateSetSaveError('noContentRepository');
+    }
+
+    const check = await repairCmsContentRepository(contentRepositoryId);
+
+    if (check.checkStatus !== 'ok') {
+        throw new ContentRepositoryRepairError(check.checkResult ?? '');
+    }
+}
+
+/**
+ * The CMS's rendering of a saved template (`previewSavedTemplate`) as the page file `pagePath` of the open set `set`
+ * for the canvas (`buildTemplateDocument`), shown once the set is saved (user decision 2026-12-17). The save wrote the
+ * files of the variant's pages directory to `/<staticDir>/…` (`staticPage`), so a reference there points back to the
+ * same file of the revision, relative to the page, and the files there are loaded from the portal implementation in
+ * the set's branch, as the portal has them; without a portal implementation, from the design files.
+ */
+export function cmsPreviewPage(preview: SavedTemplatePreview, set: OpenTemplateSet, pagePath: string): { html: string; loadFile: (path: string) => Promise<Blob> } {
+    const pagesRoot = `${designDir(set.id)}/revisions/${set.currentRevision}/${pagesDir(set.variant ?? '')}/`;
+    const up = '../'.repeat(pagePath.startsWith(pagesRoot) ? pagePath.slice(pagesRoot.length).split('/').length - 1 : 0);
+    const prefix = `/${preview.staticDir}/`;
+    const { portalImplementationId } = preview;
+    const html = replacePageReferences(preview.html, (reference) => (reference.startsWith(prefix) ? `${up || './'}${reference.slice(prefix.length)}` : undefined));
+    const loadFile = (path: string) => (portalImplementationId !== null && path.startsWith(pagesRoot)
+        ? loadCmsPortalImplementationFile(portalImplementationId, `${preview.staticDir}/${path.slice(pagesRoot.length)}`, set.id)
+        : fetchTemplateFile(path));
+
+    return { html, loadFile };
+}
+
+/**
+ * Publishes a saved set (the Studio's task, agreed with ioflair 2026-12-21) by merging its CMS branch into the default
+ * branch (`mergeCmsBranch`), so that its templates, and the files the save wrote to the portal implementation, are in
+ * the CMS outside the branch; then repairs the node's content repository (`repairTemplateSetContentRepository`), so
+ * that the portal has them too. The contract has GenAIx merge on the plan's `publish`
+ * (`14-design-studio-publishing.md`); the Studio does it instead.
+ * The branch stays, empty, so the set can be saved and published again. A merge with conflicts changes nothing
+ * (`CmsBranchMergeConflictError`); a failed repair does not undo the merge and resolves as `repairError`.
+ */
+export async function publishTemplateSet(set: OpenTemplateSet): Promise<{ repairError: unknown }> {
+    await mergeCmsBranch(set.id);
+
+    return { repairError: await repairTemplateSetContentRepository(set).then(() => null, (error: unknown) => error) };
+}
+
+/** The workflow module of a Design Studio session and its design plan (`10-design-studio.md` §2.1). */
+const DESIGN_WORKFLOW = 'design_create';
+
+/** The label that finds the user's design session of a set: one session per user and set (decided 2026-12-17). */
+export function designSessionLabel(setId: string): string {
+    return `design:${setId}`;
+}
+
+/** Why a set could not be checked before GenAIx was asked. */
+export type TemplateSetCheckProblem = 'noNode' | 'noDesignPlan';
+
+/** A set that cannot be checked: `problem` says why. */
+export class TemplateSetCheckError extends Error {
+    readonly problem: TemplateSetCheckProblem;
+
+    constructor(problem: TemplateSetCheckProblem) {
+        super(`Design Studio: the template set cannot be checked (${problem}).`);
+        this.name = 'TemplateSetCheckError';
+        this.problem = problem;
+    }
+}
+
+/** What a check found: passed, or refused with every failing check and the ids of those that may be acknowledged. */
+export type TemplateSetCheckResult =
+    | { passed: true }
+    | { passed: false; checks: Check[]; acknowledgeable: string[] };
+
+/**
+ * The user's design session of the set, with a CMS credential that is still valid (`ensureSessionCmsAuthorization`):
+ * the active `design_create` session labelled `designSessionLabel`, else a new one for the set's branch and node
+ * (`design_target`, immutable; `03-genaix-api.md` §3.2). GenAIx lists only the caller's sessions, so every user has
+ * their own on the shared branch (`10-design-studio.md` §3.3).
+ */
+async function designSessionId(set: OpenTemplateSet): Promise<string> {
+    const label = designSessionLabel(set.id);
+    const { items: [existing] } = await listSessions({ label: [label], workflow: [DESIGN_WORKFLOW], status: ['active'] }, { limit: 1 });
+
+    if (existing) {
+        await ensureSessionCmsAuthorization(existing.id);
+
+        return existing.id;
+    }
+
+    if (set.nodeId === null) {
+        throw new TemplateSetCheckError('noNode');
+    }
+
+    const created = await createSession({
+        workflow: DESIGN_WORKFLOW,
+        title: set.name,
+        labels: [label],
+        context: { node_id: set.nodeId, design_target: { branch_id: Number(set.id), node_id: set.nodeId }, references: [], guidelines: [], connection_ids: [] },
+        authorizations: [await newSessionCmsAuthorization()],
+    });
+
+    return created.id;
+}
+
+/** How long a save waits before it asks GenAIx again whether its build has ended (`buildDecomposition`). */
+export const BUILD_POLL_INTERVAL_MS = 2000;
+
+/**
+ * GenAIx's run that was to build a revision of a set ended without building it: `status` as it ended (`failed`,
+ * `cancelled`, or `waiting_for_input`, a question the Studio cannot answer), `problem` GenAIx's reason, if it gave one.
+ */
+export class TemplateSetBuildError extends Error {
+    readonly status: RunStatus;
+    readonly problem: Problem | undefined;
+
+    constructor(status: RunStatus, problem: Problem | undefined) {
+        super(`Design Studio: GenAIx did not build the template set (run ${status}).`);
+        this.name = 'TemplateSetBuildError';
+        this.status = status;
+        this.problem = problem;
+    }
+}
+
+/**
+ * Has GenAIx build the revision `revisionId` of the set in its branch: tag types, templates and portal templates as
+ * its `decomposition.json` says (`10-design-studio.md` §2.1, decided with ioflair 2026-12-21: saving a decomposition is
+ * GenAIx's, manual or proposed alike). A message with the fixed trigger `design_action: save` in the user's design
+ * session (`designSessionId`); the trigger is the designer's acceptance, so the run asks no `confirm`. Resolves once
+ * the run has `completed`, asking for it every `BUILD_POLL_INTERVAL_MS` (`getRun`, the contract's polling fallback);
+ * a run that ends otherwise, or waits for an answer, is a `TemplateSetBuildError`. `onSent` is called once GenAIx has
+ * taken the message: from then on the Studio only reads, and GenAIx builds whether it is still asked or not.
+ */
+export async function buildDecomposition(set: OpenTemplateSet, revisionId: string, onSent?: () => void): Promise<void> {
+    const sessionId = await designSessionId(set);
+    const { run_id: runId } = await postMessage(sessionId, { parts: [{ type: 'design_action', action: 'save', revision_id: revisionId }] });
+
+    onSent?.();
+
+    for (;;) {
+        const run = await getRun(sessionId, runId);
+
+        if (run.status === 'completed') {
+            return;
+        }
+
+        if (run.status === 'failed' || run.status === 'cancelled' || run.status === 'waiting_for_input') {
+            throw new TemplateSetBuildError(run.status, run.error);
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, BUILD_POLL_INTERVAL_MS));
+    }
+}
+
+/** How long the mocked check of a set takes (`checkTemplateSet`). */
+export const MOCK_CHECK_DURATION_MS = 2000;
+
+/**
+ * Checks a saved set before it is published. A MOCK again (decided 2026-12-22): it waits `MOCK_CHECK_DURATION_MS` and
+ * always passes, as GenAIx does not run the design checks yet (its `release` answered `503 service_unavailable`, "the
+ * quality gates could not be run"). The check with GenAIx is `releaseDesignPlan`; once GenAIx runs the checks, this
+ * calls it instead.
+ */
+export async function checkTemplateSet(_set: OpenTemplateSet, _acknowledge: string[] = []): Promise<TemplateSetCheckResult> {
+    await new Promise((resolve) => setTimeout(resolve, MOCK_CHECK_DURATION_MS));
+
+    return { passed: true };
+}
+
+/**
+ * Checks a saved set with GenAIx (`10-design-studio.md` §2.1), not used yet (`checkTemplateSet`): the design plan's
+ * `release` in the user's design session (`designSessionId`), which runs the five checks of
+ * `13-design-studio-verification.md` before it answers. A passed check is the approval to publish. A refusal
+ * (`409 quality_gate_failed`) resolves with the failing checks; the non-blocking ones pass once acknowledged, by checking
+ * again with their ids in `acknowledge`. A design plan may be released again, which runs the checks again
+ * (`transitionPlan`). Every other error is thrown.
+ */
+export async function releaseDesignPlan(set: OpenTemplateSet, acknowledge: string[] = []): Promise<TemplateSetCheckResult> {
+    const sessionId = await designSessionId(set);
+    const { items } = await listPlans(sessionId);
+    const plan = items.findLast((item) => item.workflows.includes(DESIGN_WORKFLOW) && item.status !== 'discarded' && item.status !== 'superseded');
+
+    if (!plan) {
+        throw new TemplateSetCheckError('noDesignPlan');
+    }
+
+    try {
+        await transitionPlan(sessionId, plan.id, acknowledge.length > 0 ? { action: 'release', acknowledge_checks: acknowledge } : { action: 'release' });
+
+        return { passed: true };
+    } catch (error) {
+        if (error instanceof GenaixApiError && error.genaixCode === 'quality_gate_failed') {
+            return { passed: false, checks: error.problem?.failing_checks ?? [], acknowledgeable: error.problem?.acknowledgeable_checks ?? [] };
+        }
+
+        throw error;
+    }
 }
 
 /**

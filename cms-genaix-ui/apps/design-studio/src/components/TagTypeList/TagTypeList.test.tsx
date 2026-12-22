@@ -8,20 +8,13 @@ import { createWrapper } from '@shared/test/renderWithProviders';
 import type { FrameElement } from '@/helper/frameEditing/frameEditing';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
-import { type OpenTemplateSet, saveTagTypes } from '@/services/templateSetService/templateSetService';
+import type { OpenTemplateSet } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
 import { TagTypeList } from './TagTypeList';
 
 import '@/i18n';
-
-// The real service, its saving replaced per test.
-vi.mock('@/services/templateSetService/templateSetService', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@/services/templateSetService/templateSetService')>();
-
-    return { ...original, saveTagTypes: vi.fn() };
-});
 
 const element = (id: number, parentId: number | null, tag: string, kind: FrameElement['kind'], selector: string, text = ''): FrameElement => ({ id, parentId, tag, kind, text, hasBackground: false, selector, className: '' });
 
@@ -90,7 +83,6 @@ describe('TagTypeList', () => {
     beforeEach(() => {
         useEditingStore.getState().reset();
         useTagTypeStore.getState().reset();
-        vi.mocked(saveTagTypes).mockReset();
         // Nothing else is loaded; the set is in the cache.
         vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({}, { status: 404 })));
     });
@@ -177,40 +169,13 @@ describe('TagTypeList', () => {
         expect(hovered()).toEqual([]);
     });
 
-    it('saves changed tag types as a new revision of the one they were loaded from, then shows no Save', async () => {
-        const user = userEvent.setup();
-
-        vi.mocked(saveTagTypes).mockResolvedValue('r0003-1a2b');
+    it('offers no Save of its own when the tag types changed: the set\'s Save above the canvas saves them', () => {
         renderList([intro]);
-        // Changed, as an operation in the page does it.
         act(() => {
             useTagTypeStore.getState().change([{ ...intro, name: 'Intro 2' }]);
         });
-        expect(screen.getByText('Not saved')).toBeInTheDocument();
 
-        const changed = useTagTypeStore.getState().tagTypes;
-
-        await user.click(screen.getByRole('button', { name: 'Save' }));
-
-        expect(await screen.findByText('Tag types saved')).toBeInTheDocument();
-        expect(vi.mocked(saveTagTypes)).toHaveBeenCalledExactlyOnceWith({ ...set, currentRevision: 'r0002-7f3a' }, changed);
-        expect(useTagTypeStore.getState().revisionId).toBe('r0003-1a2b');
+        expect(screen.getByRole('button', { name: /^Intro 2 ·/ })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    });
-
-    it('keeps the changes and Save when saving fails', async () => {
-        const user = userEvent.setup();
-
-        vi.mocked(saveTagTypes).mockRejectedValue(new Error('500'));
-        renderList([intro]);
-        act(() => {
-            useTagTypeStore.getState().change([{ ...intro, name: 'Intro 2' }]);
-        });
-        await user.click(screen.getByRole('button', { name: 'Save' }));
-
-        await vi.waitFor(() => expect(vi.mocked(saveTagTypes)).toHaveBeenCalledOnce());
-        expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
-        expect(useTagTypeStore.getState().revisionId).toBe('r0002-7f3a');
-        expect(screen.queryByText('Tag types saved')).not.toBeInTheDocument();
     });
 });

@@ -11,6 +11,20 @@ import { useEditingStore } from '@/store/useEditingStore';
 
 import { TemplateCanvas } from './TemplateCanvas';
 
+// The GenAIx session's CMS credential has tests of its own (`sessionAuthorization.test.ts`).
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
+    ensureSessionCmsAuthorization: vi.fn(),
+    newSessionCmsAuthorization: vi.fn(),
+}));
+
+// The check is a mock in the Studio (`checkTemplateSet`, 2 s, always passes, tested with the service); here it is the
+// check with GenAIx it will be (`releaseDesignPlan`), so that the canvas's handling of a refusal is tested too.
+vi.mock('@/services/templateSetService/templateSetService', async (importOriginal) => {
+    const original = await importOriginal<typeof import('@/services/templateSetService/templateSetService')>();
+
+    return { ...original, checkTemplateSet: original.releaseDesignPlan };
+});
+
 const pages = 'branches/12/design/revisions/r0002-7f3a/variants/imported/pages';
 // The page files of the revision: home in German and English, kontakt and news in German only.
 const files: Record<string, string> = {
@@ -599,15 +613,28 @@ describe('TemplateCanvas saving', () => {
     const revisionDir = 'branches/12/design/revisions/r0002-7f3a';
 
     const repaired = { contentRepository: { id: 3, checkStatus: 'ok', checkResult: '' }, responseInfo: { responseCode: 'OK' } };
+    const designPlan = { id: 'p1', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: '2026-12-22T08:00:00Z' };
+    const released = () => Response.json({ ...designPlan, status: 'released' });
+    const warning = { id: 'design_create/chk-accessibility', label: 'Accessibility', severity: 'warn', blocking: false, message: 'Contrast undecided on rg-hero', source: { type: 'gate' } };
+    const blocking = { id: 'design_create/chk-tag_types', label: 'Tag types', severity: 'fail', blocking: true, message: 'Template home is missing', source: { type: 'gate' } };
+
+    // GenAIx's refusal of a `release` by its quality gates: every failing check, the warnings acknowledgeable.
+    function refused(checks: object[], acknowledgeable: string[]) {
+        return Response.json(
+            { type: 'about:blank', title: 'Quality gate failed', status: 409, genaix_code: 'quality_gate_failed', failing_checks: checks, failing_gates: [], acknowledgeable_checks: acknowledgeable },
+            { status: 409 },
+        );
+    }
 
     /**
      * A CMS with set 12 (node 41, publishing into content repository 3) and its page files, whose revision's
      * `decomposition.json` has `pageTypes`, and `portals` assigned to node 41. Its package storage keeps what is
      * uploaded and lists and serves it. Every write succeeds; templates are created with ids from 88 up; the repair
-     * answers `repair` once it resolves; the merge of branch 12 has `merge`'s conflicts (`409`) or succeeds. Returns the
-     * requests, as `METHOD url`.
+     * answers `repair` once it resolves; the merge of branch 12 has `merge`'s conflicts (`409`) or succeeds. Behind its
+     * GenAIx proxy the user has the design session `s1` of the set with the design plan `p1`, whose `release` (the check)
+     * answers `release`, given the request's body. Returns the requests, as `METHOD url`.
      */
-    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] } }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] } } = {}) {
+    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] }, release = released }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] }; release?: (body: unknown) => Response | Promise<Response> } = {}) {
         const requests: string[] = [];
         const stored = new Map<string, string>([
             ['branches/12/design/design.json', JSON.stringify({
@@ -679,6 +706,18 @@ describe('TemplateCanvas saving', () => {
                 return Response.json(await repair);
             }
 
+            if (url.startsWith('/rest/proxy/genaix/sessions?')) {
+                return Response.json({ items: [{ id: 's1' }], next_cursor: null });
+            }
+
+            if (url === '/rest/proxy/genaix/sessions/s1/plans') {
+                return Response.json({ items: [designPlan] });
+            }
+
+            if (url === '/rest/proxy/genaix/sessions/s1/plans/p1/transitions' && init?.method === 'POST') {
+                return release(JSON.parse(String(init.body)));
+            }
+
             if (url === '/rest/page/preview?branch=12' && init?.method === 'POST') {
                 const { page } = JSON.parse(String(init.body)) as { page: { templateId: number } };
 
@@ -692,7 +731,6 @@ describe('TemplateCanvas saving', () => {
     }
 
     afterEach(() => {
-        vi.useRealTimers();
         vi.unstubAllGlobals();
     });
 
@@ -731,8 +769,9 @@ describe('TemplateCanvas saving', () => {
         act(() => finishRepair(repaired));
 
         expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
-        expect(screen.getByText('The content repository has been repaired, so the portal has the new templates.')).toBeInTheDocument();
-        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        expect(screen.getByText('The portal has been updated.')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
         // The save is a new revision, made current in design.json once it is complete.
         expect(requests.findLastIndex((request) => /^POST .*\/revisions\/r0003-[0-9a-f]{4}\/$/.test(request))).toBeLessThan(requests.indexOf(`POST ${root}/branches/12/design/`));
 
@@ -755,9 +794,10 @@ describe('TemplateCanvas saving', () => {
         await user.click(button);
 
         expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
-        expect(screen.getByText('Saved, but the content repository could not be repaired.')).toBeInTheDocument();
+        expect(screen.getByText('Saved, but the portal could not be updated.')).toBeInTheDocument();
         expect(screen.getByText('Mesh unreachable')).toBeInTheDocument();
-        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
         warn.mockRestore();
     });
 
@@ -773,26 +813,30 @@ describe('TemplateCanvas saving', () => {
         expect(requests.filter((request) => request.startsWith(`GET ${root}/${pages}/home.`))).toEqual([]);
     });
 
-    it('shows a saved set as saved, without saving it again', async () => {
+    it('shows the one button the set can take next, as the primary button', async () => {
+        stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toHaveAttribute('data-variant', 'primary');
+        await passCheck(user);
+        expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute('data-variant', 'primary');
+        expect(screen.queryByRole('button', { name: /^(Save|Check \(mock\))$/ })).not.toBeInTheDocument();
+    });
+
+    it('offers no save for a saved set, only its check', async () => {
         stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
 
         await renderCanvas();
 
-        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     });
 
-    // Clicks "Check" and lets its mocked 2 seconds pass (`checkTemplateSet`), with the fake timers `checkedSet` sets up.
+    // Clicks "Check" and waits until it has passed (GenAIx's `release`, as `stubSaveCms` answers it).
     async function passCheck(user: ReturnType<typeof userEvent.setup>) {
-        await user.click(await screen.findByRole('button', { name: 'Check' }));
-        await act(() => vi.advanceTimersByTimeAsync(2000));
-        await screen.findByRole('button', { name: 'Checked' });
-    }
-
-    // Fake timers that still advance, so the CMS answers and `findBy` work, and a user that knows them.
-    function checkedSet() {
-        vi.useFakeTimers({ shouldAdvanceTime: true });
-
-        return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        await user.click(await screen.findByRole('button', { name: 'Check (mock)' }));
+        await screen.findByRole('button', { name: 'Publish' });
     }
 
     it('offers neither checking nor publishing before the set is saved', async () => {
@@ -801,43 +845,129 @@ describe('TemplateCanvas saving', () => {
         await renderCanvas();
         await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
 
-        expect(screen.queryByRole('button', { name: 'Check' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Publish (test)' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('data-variant', 'primary');
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
-    it('checks a saved set (a mock: green after 2 seconds), and only then lets it be published', async () => {
-        const requests = stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
-        const user = checkedSet();
+    it('checks a saved set with the design plan\'s release in GenAIx, and only then lets it be published', async () => {
+        let finishRelease!: (answer: Response) => void;
+        const requests = stubSaveCms({
+            pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
+            release: () => new Promise((resolve) => {
+                finishRelease = resolve;
+            }),
+        });
+        const user = userEvent.setup();
 
         await renderCanvas();
-        expect(await screen.findByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', { name: 'Check' }));
+        await user.click(screen.getByRole('button', { name: 'Check (mock)' }));
+        await waitFor(() => expect(requests).toContain('POST /rest/proxy/genaix/sessions/s1/plans/p1/transitions'));
         expect(screen.getByRole('button', { name: 'Checking …' })).toHaveAttribute('aria-busy', 'true');
-        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Checking …' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
 
-        await act(() => vi.advanceTimersByTimeAsync(2000));
+        act(() => finishRelease(released()));
 
-        expect(await screen.findByText('Check passed')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Checked' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeEnabled();
-        // Nothing is merged, repaired or asked of GenAIx for it.
-        expect(requests.filter((request) => /\/merge|\/structure\/repair|\/proxy\/genaix/.test(request))).toEqual([]);
+        expect(await screen.findByText('Check passed (mock)')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+        // Nothing is merged or repaired for it.
+        expect(requests.filter((request) => /\/merge|\/structure\/repair/.test(request))).toEqual([]);
+    });
+
+    it('lists the failing checks of a refused check, blocking first, and lets nothing be published', async () => {
+        const releases: unknown[] = [];
+
+        stubSaveCms({
+            pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
+            release: (body) => {
+                releases.push(body);
+
+                return refused([warning, blocking], [warning.id]);
+            },
+        });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+        await user.click(await screen.findByRole('button', { name: 'Check (mock)' }));
+
+        const dialog = await screen.findByRole('dialog', { name: 'Check not passed' });
+        const rows = within(dialog).getAllByRole('listitem');
+
+        expect(within(dialog).getByText('Blocking findings must be fixed before the set can be published; they cannot be acknowledged.')).toBeInTheDocument();
+        expect(rows.map((row) => row.textContent)).toEqual(['BlockingTag typesTemplate home is missing', 'WarningAccessibilityContrast undecided on rg-hero']);
+        expect(within(dialog).queryByRole('button', { name: 'Acknowledge warnings' })).not.toBeInTheDocument();
+
+        await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+        expect(releases).toEqual([{ action: 'release' }]);
+    });
+
+    it('passes a check refused only for warnings once they are acknowledged', async () => {
+        const releases: unknown[] = [];
+
+        stubSaveCms({
+            pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
+            release: (body) => {
+                releases.push(body);
+
+                return releases.length === 1 ? refused([warning], [warning.id]) : released();
+            },
+        });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+        await user.click(await screen.findByRole('button', { name: 'Check (mock)' }));
+
+        const dialog = await screen.findByRole('dialog', { name: 'Check not passed' });
+
+        expect(within(dialog).getByText('Only warnings are left. Acknowledge them to pass the check.')).toBeInTheDocument();
+        await user.click(within(dialog).getByRole('button', { name: 'Acknowledge warnings' }));
+
+        expect(await screen.findByText('Check passed (mock)')).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+        expect(releases).toEqual([{ action: 'release' }, { action: 'release', acknowledge_checks: [warning.id] }]);
+    });
+
+    it('says so when the set cannot be checked', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        stubSaveCms({
+            pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
+            release: () => Response.json({ type: 'about:blank', title: 'CMS request failed', status: 424, genaix_code: 'cms_request_failed' }, { status: 424 }),
+        });
+        const user = userEvent.setup();
+
+        await renderCanvas();
+        await user.click(await screen.findByRole('button', { name: 'Check (mock)' }));
+
+        expect(await screen.findByText('The template set could not be checked.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+        warn.mockRestore();
     });
 
     it('publishes a checked set: merges its branch, then repairs the content repository, and asks for a new check', async () => {
         const requests = stubSaveCms({ pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }] });
-        const user = checkedSet();
+        const user = userEvent.setup();
 
         await renderCanvas();
         await passCheck(user);
-        await user.click(screen.getByRole('button', { name: 'Publish (test)' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
-        expect(await screen.findByText('Branch merged: the templates are in the CMS.')).toBeInTheDocument();
-        expect(screen.getByText('The content repository has been repaired, so the portal has the new templates.')).toBeInTheDocument();
+        expect(await screen.findByText('Template set published')).toBeInTheDocument();
+        expect(screen.getByText('The portal has been updated.')).toBeInTheDocument();
         expect(requests.indexOf('POST /rest/branch/12/merge')).toBeLessThan(requests.indexOf('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
-        expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled();
-        expect(screen.getByRole('button', { name: 'Publish (test)' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     });
 
     it('lists the conflicts when the branch cannot be merged, and repairs nothing', async () => {
@@ -846,14 +976,14 @@ describe('TemplateCanvas saving', () => {
             pageTypes: [{ page_type: 'home', template: { type: 'existing', template_id: 88 } }],
             merge: { conflicts: [{ type: 'template', id: 88, keyword: 'Nordlicht · home', reason: 'duplicate' }] },
         });
-        const user = checkedSet();
+        const user = userEvent.setup();
 
         await renderCanvas();
         await passCheck(user);
-        await user.click(screen.getByRole('button', { name: 'Publish (test)' }));
+        await user.click(screen.getByRole('button', { name: 'Publish' }));
 
-        expect(await screen.findByText('The branch could not be merged.')).toBeInTheDocument();
-        expect(screen.getByText('Conflicts, nothing was changed: template Nordlicht · home (duplicate)')).toBeInTheDocument();
+        expect(await screen.findByText('The template set could not be published.')).toBeInTheDocument();
+        expect(screen.getByText('It conflicts with the CMS, nothing was published: template Nordlicht · home (duplicate)')).toBeInTheDocument();
         expect(requests).not.toContain('PUT /rest/contentrepositories/3/structure/repair?wait=0');
         warn.mockRestore();
     });
@@ -867,7 +997,8 @@ describe('TemplateCanvas saving', () => {
         await user.keyboard('{Control>}s{/Control}');
 
         expect(await screen.findByText('3 templates saved to the CMS')).toBeInTheDocument();
-        expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
         const created = requests.filter((request) => request.startsWith('POST /rest/template?')).length;
 

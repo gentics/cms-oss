@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import i18n from '@shared/i18n';
 import { HttpError } from '@shared/services/httpService/httpService';
 
@@ -22,14 +23,22 @@ import {
     portalTemplatePath,
     previewSavedTemplate,
     publishTemplateSet,
+    releaseDesignPlan,
     repairTemplateSetContentRepository,
     saveTemplateSet,
     staticPage,
     templateFile,
+    TemplateSetCheckError,
     TemplateSetConflictError,
     TemplateSetNameTakenError,
     TemplateSetSaveError,
 } from './templateSetService';
+
+// The session's CMS credential has tests of its own (`sessionAuthorization.test.ts`).
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
+    ensureSessionCmsAuthorization: vi.fn(),
+    newSessionCmsAuthorization: vi.fn(),
+}));
 
 function design(name: string, status: string, at: string, revisionCount = 1) {
     const revisions = Array.from({ length: revisionCount }, (_, i) => ({ id: `r000${i + 1}-aaaa`, previous: i ? `r000${i}-aaaa` : null, label: 'Imported site.zip', by: 'genaix', at: '2026-12-01T00:00:00Z' }));
@@ -1373,5 +1382,132 @@ describe('checkTemplateSet', () => {
         await vi.advanceTimersByTimeAsync(1);
         expect(result).toEqual({ passed: true });
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('releaseDesignPlan', () => {
+    const openSet: OpenTemplateSet = { id: '12', name: 'Nordlicht', status: 'reviewed', versionCount: 1, pageCount: 2, updatedAt: new Date('2026-12-18T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+    const genaix = '/rest/proxy/genaix';
+    const designPlan = { id: 'p1', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: '2026-12-22T08:00:00Z' };
+    const warning = { id: 'design_create/chk-accessibility', label: 'Accessibility', severity: 'warn', blocking: false, message: 'Contrast undecided on rg-hero', source: { type: 'gate' } };
+    const blocking = { id: 'design_create/chk-tag_types', label: 'Tag types', severity: 'fail', blocking: true, message: 'Template home is missing', source: { type: 'gate' } };
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.mocked(ensureSessionCmsAuthorization).mockReset();
+        vi.mocked(newSessionCmsAuthorization).mockReset();
+    });
+
+    // GenAIx behind the CMS proxy: the user's design sessions, the plans of `s1`, and `release` answered by `transition`.
+    function stubGenaix({ sessions = [{ id: 's1' }], plans = [designPlan], transition = () => Response.json({ ...designPlan, status: 'released' }) }: { sessions?: object[]; plans?: object[]; transition?: () => Response } = {}) {
+        const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+            const { pathname } = new URL(String(input), 'http://cms');
+            const method = init?.method ?? 'GET';
+
+            if (method === 'GET' && pathname === `${genaix}/sessions`) {
+                return Response.json({ items: sessions, next_cursor: null });
+            }
+
+            if (method === 'POST' && pathname === `${genaix}/sessions`) {
+                return Response.json({ id: 's2' }, { status: 201 });
+            }
+
+            if (method === 'GET' && /\/sessions\/s[12]\/plans$/.test(pathname)) {
+                return Response.json({ items: plans });
+            }
+
+            if (method === 'POST' && /\/sessions\/s[12]\/plans\/p1\/transitions$/.test(pathname)) {
+                return transition();
+            }
+
+            return new Response(null, { status: 404 });
+        });
+
+        vi.stubGlobal('fetch', fetchMock);
+
+        return fetchMock;
+    }
+
+    function requests(fetchMock: ReturnType<typeof stubGenaix>) {
+        return fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`);
+    }
+
+    function body(fetchMock: ReturnType<typeof stubGenaix>, request: string): unknown {
+        const call = fetchMock.mock.calls.find(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`.startsWith(request));
+
+        return JSON.parse(String(call?.[1]?.body));
+    }
+
+    function refused(checks: object[], acknowledgeable: string[]) {
+        return Response.json(
+            { type: 'about:blank', title: 'Quality gate failed', status: 409, genaix_code: 'quality_gate_failed', failing_checks: checks, failing_gates: [], acknowledgeable_checks: acknowledgeable },
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+    }
+
+    it('releases the design plan of the user\'s design session of the set, which passes', async () => {
+        const fetchMock = stubGenaix();
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: true });
+
+        const [listed] = requests(fetchMock);
+        const query = new URL(listed.split(' ')[1], 'http://cms').searchParams;
+
+        expect(query.getAll('label')).toEqual(['design:12']);
+        expect(query.getAll('workflow')).toEqual(['design_create']);
+        expect(query.getAll('status')).toEqual(['active']);
+        expect(ensureSessionCmsAuthorization).toHaveBeenCalledWith('s1');
+        expect(requests(fetchMock).slice(1)).toEqual([`GET ${genaix}/sessions/s1/plans`, `POST ${genaix}/sessions/s1/plans/p1/transitions`]);
+        expect(body(fetchMock, `POST ${genaix}/sessions/s1/plans/p1/transitions`)).toEqual({ action: 'release' });
+    });
+
+    it('creates the design session for the set\'s branch and node when the user has none', async () => {
+        vi.mocked(newSessionCmsAuthorization).mockResolvedValue({ connection_id: 'c1', auth_type: 'bearer', token: 'cmstok', token_name: 'genaix-pending', expires_at: '2026-12-23T08:00:00Z' });
+        const fetchMock = stubGenaix({ sessions: [] });
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: true });
+        expect(body(fetchMock, `POST ${genaix}/sessions`)).toEqual({
+            workflow: 'design_create',
+            title: 'Nordlicht',
+            labels: ['design:12'],
+            context: { node_id: 41, design_target: { branch_id: 12, node_id: 41 }, references: [], guidelines: [], connection_ids: [] },
+            authorizations: [{ connection_id: 'c1', auth_type: 'bearer', token: 'cmstok', token_name: 'genaix-pending', expires_at: '2026-12-23T08:00:00Z' }],
+        });
+        expect(requests(fetchMock)).toContain(`POST ${genaix}/sessions/s2/plans/p1/transitions`);
+        expect(ensureSessionCmsAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('resolves the failing checks and which of them may be acknowledged when the gates refuse', async () => {
+        stubGenaix({ transition: () => refused([blocking, warning], [warning.id]) });
+
+        await expect(releaseDesignPlan(openSet)).resolves.toEqual({ passed: false, checks: [blocking, warning], acknowledgeable: [warning.id] });
+    });
+
+    it('sends the acknowledged warnings with the release', async () => {
+        const fetchMock = stubGenaix();
+
+        await expect(releaseDesignPlan(openSet, [warning.id])).resolves.toEqual({ passed: true });
+        expect(body(fetchMock, `POST ${genaix}/sessions/s1/plans/p1/transitions`)).toEqual({ action: 'release', acknowledge_checks: [warning.id] });
+    });
+
+    it('throws every other refusal', async () => {
+        stubGenaix({ transition: () => Response.json({ type: 'about:blank', title: 'Plan closed', status: 409, genaix_code: 'plan_closed' }, { status: 409 }) });
+
+        await expect(releaseDesignPlan(openSet)).rejects.toMatchObject({ name: 'GenaixApiError', genaixCode: 'plan_closed' });
+    });
+
+    it('says so when the session has no design plan left, and releases nothing', async () => {
+        const fetchMock = stubGenaix({ plans: [{ ...designPlan, status: 'discarded' }, { ...designPlan, id: 'p0', workflows: ['content_create'] }] });
+
+        await expect(releaseDesignPlan(openSet)).rejects.toEqual(new TemplateSetCheckError('noDesignPlan'));
+        expect(requests(fetchMock).filter((request) => request.includes('/transitions'))).toEqual([]);
+    });
+
+    it('creates no session for a set without a node', async () => {
+        const fetchMock = stubGenaix({ sessions: [] });
+
+        await expect(releaseDesignPlan({ ...openSet, nodeId: null })).rejects.toEqual(new TemplateSetCheckError('noNode'));
+        expect(requests(fetchMock).filter((request) => request.startsWith('POST'))).toEqual([]);
+        expect(newSessionCmsAuthorization).not.toHaveBeenCalled();
     });
 });

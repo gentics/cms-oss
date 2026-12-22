@@ -201,13 +201,17 @@ export function useSaveTemplateSet() {
     });
 }
 
-/** Checks the open set before publishing (`checkTemplateSet`, a mock for now). The caller keeps the outcome. */
+/**
+ * Checks the open set before publishing (`checkTemplateSet`): GenAIx's checks on the design plan's `release`, with
+ * `acknowledge` the ids of the warnings the user has acknowledged. The caller keeps the outcome. Never retried: each
+ * call runs every check again.
+ */
 export function useCheckTemplateSet() {
-    return useMutation({ mutationFn: (set: OpenTemplateSet) => checkTemplateSet(set) });
+    return useMutation({ mutationFn: ({ set, acknowledge }: { set: OpenTemplateSet; acknowledge?: string[] }) => checkTemplateSet(set, acknowledge) });
 }
 
 /**
- * For testing (GPU-2808): publishes the open set (`publishTemplateSet`, the set as the variable): merges its branch,
+ * Publishes the open set (`publishTemplateSet`, the set as the variable): merges its branch,
  * then repairs the content repository. Afterwards the CMS's renderings of its templates are read again.
  */
 export function usePublishTemplateSet() {

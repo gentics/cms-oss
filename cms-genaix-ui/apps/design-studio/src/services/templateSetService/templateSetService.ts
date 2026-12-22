@@ -1,5 +1,7 @@
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import i18n from '@shared/i18n';
-import type { DesignDecomposition, DesignRevisionPart } from '@shared/services/apiService/genaix/types';
+import { createSession, GenaixApiError, listPlans, listSessions, transitionPlan } from '@shared/services/apiService/apiService';
+import type { Check, DesignDecomposition, DesignRevisionPart } from '@shared/services/apiService/genaix/types';
 import {
     type CmsBranch,
     type CmsPackageStorage,
@@ -1039,10 +1041,11 @@ export function cmsPreviewPage(preview: SavedTemplatePreview, set: OpenTemplateS
 }
 
 /**
- * For testing (GPU-2808, on request 2026-12-18): publishes a saved set by merging its CMS branch into the default
+ * Publishes a saved set (the Studio's task, agreed with ioflair 2026-12-21) by merging its CMS branch into the default
  * branch (`mergeCmsBranch`), so that its templates, and the files the save wrote to the portal implementation, are in
  * the CMS outside the branch; then repairs the node's content repository (`repairTemplateSetContentRepository`), so
- * that the portal has them too. The contract has GenAIx merge on the plan's `publish` (`14-design-studio-publishing.md`).
+ * that the portal has them too. The contract has GenAIx merge on the plan's `publish`
+ * (`14-design-studio-publishing.md`); the Studio does it instead.
  * The branch stays, empty, so the set can be saved and published again. A merge with conflicts changes nothing
  * (`CmsBranchMergeConflictError`); a failed repair does not undo the merge and resolves as `repairError`.
  */
@@ -1052,16 +1055,105 @@ export async function publishTemplateSet(set: OpenTemplateSet): Promise<{ repair
     return { repairError: await repairTemplateSetContentRepository(set).then(() => null, (error: unknown) => error) };
 }
 
+/** The workflow module of a Design Studio session and its design plan (`10-design-studio.md` §2.1). */
+const DESIGN_WORKFLOW = 'design_create';
+
+/** The label that finds the user's design session of a set: one session per user and set (decided 2026-12-17). */
+export function designSessionLabel(setId: string): string {
+    return `design:${setId}`;
+}
+
+/** Why a set could not be checked before GenAIx was asked. */
+export type TemplateSetCheckProblem = 'noNode' | 'noDesignPlan';
+
+/** A set that cannot be checked: `problem` says why. */
+export class TemplateSetCheckError extends Error {
+    readonly problem: TemplateSetCheckProblem;
+
+    constructor(problem: TemplateSetCheckProblem) {
+        super(`Design Studio: the template set cannot be checked (${problem}).`);
+        this.name = 'TemplateSetCheckError';
+        this.problem = problem;
+    }
+}
+
+/** What a check found: passed, or refused with every failing check and the ids of those that may be acknowledged. */
+export type TemplateSetCheckResult =
+    | { passed: true }
+    | { passed: false; checks: Check[]; acknowledgeable: string[] };
+
+/**
+ * The user's design session of the set, with a CMS credential that is still valid (`ensureSessionCmsAuthorization`):
+ * the active `design_create` session labelled `designSessionLabel`, else a new one for the set's branch and node
+ * (`design_target`, immutable; `03-genaix-api.md` §3.2). GenAIx lists only the caller's sessions, so every user has
+ * their own on the shared branch (`10-design-studio.md` §3.3).
+ */
+async function designSessionId(set: OpenTemplateSet): Promise<string> {
+    const label = designSessionLabel(set.id);
+    const { items: [existing] } = await listSessions({ label: [label], workflow: [DESIGN_WORKFLOW], status: ['active'] }, { limit: 1 });
+
+    if (existing) {
+        await ensureSessionCmsAuthorization(existing.id);
+
+        return existing.id;
+    }
+
+    if (set.nodeId === null) {
+        throw new TemplateSetCheckError('noNode');
+    }
+
+    const created = await createSession({
+        workflow: DESIGN_WORKFLOW,
+        title: set.name,
+        labels: [label],
+        context: { node_id: set.nodeId, design_target: { branch_id: Number(set.id), node_id: set.nodeId }, references: [], guidelines: [], connection_ids: [] },
+        authorizations: [await newSessionCmsAuthorization()],
+    });
+
+    return created.id;
+}
+
 /** How long the mocked check of a set takes (`checkTemplateSet`). */
 export const MOCK_CHECK_DURATION_MS = 2000;
 
 /**
- * Checks a saved set before it is published. A MOCK for now (decided 2026-12-18): it waits `MOCK_CHECK_DURATION_MS`
- * and always passes. The contract has the checks run by GenAIx on the design plan's `release`, a passed check being the
- * approval to publish (`10-design-studio.md` §2.1, `13-design-studio-verification.md`); this is not connected yet.
+ * Checks a saved set before it is published. A MOCK again (decided 2026-12-22): it waits `MOCK_CHECK_DURATION_MS` and
+ * always passes, as GenAIx does not run the design checks yet (its `release` answered `503 service_unavailable`, "the
+ * quality gates could not be run"). The check with GenAIx is `releaseDesignPlan`; once GenAIx runs the checks, this
+ * calls it instead.
  */
-export async function checkTemplateSet(_set: OpenTemplateSet): Promise<{ passed: true }> {
+export async function checkTemplateSet(_set: OpenTemplateSet, _acknowledge: string[] = []): Promise<TemplateSetCheckResult> {
     await new Promise((resolve) => setTimeout(resolve, MOCK_CHECK_DURATION_MS));
 
     return { passed: true };
+}
+
+/**
+ * Checks a saved set with GenAIx (`10-design-studio.md` §2.1), not used yet (`checkTemplateSet`): the design plan's
+ * `release` in the user's design session (`designSessionId`), which runs the five checks of
+ * `13-design-studio-verification.md` before it answers. A passed check is the approval to publish. A refusal
+ * (`409 quality_gate_failed`) resolves with the failing checks; the non-blocking ones pass once acknowledged, by checking
+ * again with their ids in `acknowledge`. A design plan may be released again, which runs the checks again
+ * (`transitionPlan`). Every other error is thrown.
+ */
+export async function releaseDesignPlan(set: OpenTemplateSet, acknowledge: string[] = []): Promise<TemplateSetCheckResult> {
+    const sessionId = await designSessionId(set);
+    const { items } = await listPlans(sessionId);
+    const plan = items.findLast((item) => item.workflows.includes(DESIGN_WORKFLOW) && item.status !== 'discarded' && item.status !== 'superseded');
+
+    if (!plan) {
+        throw new TemplateSetCheckError('noDesignPlan');
+    }
+
+    try {
+        await transitionPlan(sessionId, plan.id, acknowledge.length > 0 ? { action: 'release', acknowledge_checks: acknowledge } : { action: 'release' });
+
+        return { passed: true };
+    } catch (error) {
+        if (error instanceof GenaixApiError && error.genaixCode === 'quality_gate_failed') {
+            return { passed: false, checks: error.problem?.failing_checks ?? [], acknowledgeable: error.problem?.acknowledgeable_checks ?? [] };
+        }
+
+        throw error;
+    }
 }

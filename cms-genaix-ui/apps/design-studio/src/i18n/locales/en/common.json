@@ -90,17 +90,15 @@
         "save": {
             "action": "Save",
             "actionTitle": "Save to the CMS (Ctrl+S)",
-            "saved": "Saved",
-            "savedTitle": "Saved to the CMS",
             "done_one": "{{count}} template saved to the CMS",
             "done_other": "{{count}} templates saved to the CMS",
             "failed": "The template set could not be saved.",
             "conflict": "Someone else has saved the set in the meantime. Reload the page and save again.",
-            "conflictWritten": "Someone else has saved the set in the meantime: the templates are in the branch, but the new revision {{revision}} did not become current. Reload the page.",
+            "conflictWritten": "Someone else has saved the set in the meantime, so your save did not become the current version. Reload the page.",
             "loadFailed": "Whether the template set is saved could not be loaded.",
             "saving": "Saving …",
-            "repaired": "The content repository has been repaired, so the portal has the new templates.",
-            "repairFailed": "Saved, but the content repository could not be repaired.",
+            "repaired": "The portal has been updated.",
+            "repairFailed": "Saved, but the portal could not be updated.",
             "repairNoResult": "The CMS gave no reason.",
             "problems": {
                 "alreadySaved": "The template set has already been saved.",
@@ -115,23 +113,34 @@
             }
         },
         "check": {
-            "action": "Check",
-            "actionTitle": "Check the saved set before publishing (a mock for now: passes after 2 seconds)",
+            "action": "Check (mock)",
+            "actionTitle": "Check the saved set before publishing. A mock for now: it passes after 2 seconds, without GenAIx",
             "checking": "Checking …",
-            "checked": "Checked",
-            "checkedTitle": "The check has passed: the set can be published",
-            "done": "Check passed",
-            "doneHint": "All checks are green. You can publish now."
+            "done": "Check passed (mock)",
+            "doneHint": "A mock: nothing was checked. You can publish now.",
+            "failed": "The template set could not be checked.",
+            "problems": {
+                "noNode": "The template set has no CMS node.",
+                "noDesignPlan": "The design session has no design plan."
+            },
+            "refused": {
+                "title": "Check not passed",
+                "blocking": "Blocking findings must be fixed before the set can be published; they cannot be acknowledged.",
+                "onlyWarnings": "Only warnings are left. Acknowledge them to pass the check.",
+                "blockingBadge": "Blocking",
+                "warning": "Warning",
+                "acknowledge": "Acknowledge warnings",
+                "close": "Close"
+            }
         },
         "publish": {
-            "action": "Publish (test)",
-            "actionTitle": "For testing: merge the set's branch into the CMS, so that its templates are there, then repair the content repository",
+            "action": "Publish",
+            "actionTitle": "Publish the set: its templates are taken over into the CMS and the portal",
             "publishing": "Publishing …",
-            "done": "Branch merged: the templates are in the CMS.",
-            "failed": "The branch could not be merged.",
-            "conflicts": "Conflicts, nothing was changed: {{conflicts}}",
-            "repairFailed": "Merged, but the content repository could not be repaired.",
-            "needsCheck": "Check the set first: publishing needs a passed check"
+            "done": "Template set published",
+            "failed": "The template set could not be published.",
+            "conflicts": "It conflicts with the CMS, nothing was published: {{conflicts}}",
+            "repairFailed": "Published, but the portal could not be updated."
         },
         "canvas": {
             "templates": "Templates",

@@ -407,9 +407,18 @@ describe('useCheckTemplateSet', () => {
         vi.mocked(checkTemplateSet).mockResolvedValue({ passed: true });
         const { result } = renderHook(() => useCheckTemplateSet(), { wrapper: createWrapper(createQueryClient()) });
 
-        await act(() => result.current.mutateAsync(openSet));
+        await act(() => result.current.mutateAsync({ set: openSet }));
 
-        expect(checkTemplateSet).toHaveBeenCalledWith(openSet);
-        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(checkTemplateSet).toHaveBeenCalledWith(openSet, undefined);
+        await waitFor(() => expect(result.current.data).toEqual({ passed: true }));
+    });
+
+    it('checks again with the acknowledged warnings', async () => {
+        vi.mocked(checkTemplateSet).mockResolvedValue({ passed: true });
+        const { result } = renderHook(() => useCheckTemplateSet(), { wrapper: createWrapper(createQueryClient()) });
+
+        await act(() => result.current.mutateAsync({ set: openSet, acknowledge: ['design_create/chk-accessibility'] }));
+
+        expect(checkTemplateSet).toHaveBeenCalledWith(openSet, ['design_create/chk-accessibility']);
     });
 });

@@ -5,15 +5,17 @@
   height: 100%;
 }
 
-/* The tabs of the templates (mockup `.pv-bar`), scrolling sideways when they do not fit. */
+/* The tabs of the templates (mockup `.pv-bar`), scrolling sideways when they do not fit. 52 px high, so that the flow's
+   button in its default size has room around it (decided 2026-12-22). */
 .bar {
   display: flex;
   flex: none;
   align-items: center;
-  height: 38px;
-  padding: 0 6px;
+  height: 52px;
+  padding: 0 12px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border-subtle);
+  /* The same colour as the panel's right edge, which it meets (decided 2026-12-22). */
+  border-bottom: 1px solid var(--border-strong);
   background: var(--bg-surface);
   white-space: nowrap;
 }
@@ -124,8 +126,8 @@
   box-shadow: 0 0 0 2px rgba(var(--interactive-rgb), 0.55);
 }
 
-/* Floating on the stage (mockup `.cv-nav`, `.pv-float`): "All templates" top left, the template in the middle, the
-   arrows at the sides, the widths top right. */
+/* Floating on the stage (mockup `.cv-nav`, `.pv-float`): "All templates" top left, the template in the middle (on a
+   desktop with editing and the widths), the arrows at the sides, the widths top right in the overview. */
 .back,
 .current,
 .arrow,
@@ -155,6 +157,20 @@
   font-weight: 500;
   white-space: nowrap;
   transform: translateX(-50%);
+}
+
+/* With editing and the widths at its end: the buttons sit 3 px inside its edge, as in `.widths`. */
+.currentWithViews {
+  gap: 6px;
+  padding: 3px 3px 3px 12px;
+}
+
+/* Between the template's name and the buttons. */
+.divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--border-subtle);
 }
 
 .currentIcon {

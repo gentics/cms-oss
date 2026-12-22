@@ -3,17 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import type { Check, CmsObjectRef, GenaixEvent, PlanState, PlanStatus, Problem, Publication } from '@shared/services/apiService/genaix/types';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 import { renderWithProviders } from '@shared/test/renderWithProviders';
 
-import { ensureSessionCmsAuthorization } from '@/helper/sessionAuthorization/sessionAuthorization';
 import { useWorkspaceEventStore } from '@/store/useWorkspaceEventStore';
 
 import { ReviewPanel } from './ReviewPanel';
 
 // The CMS credential has tests of its own (`sessionAuthorization.test.ts`).
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     ensureSessionCmsAuthorization: vi.fn(),
 }));
 

@@ -1,4 +1,4 @@
-import { ArrowUpIcon, BadgeCheckIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, GitMergeIcon, LayoutGridIcon, ListChecksIcon, LoaderCircleIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SaveIcon, SmartphoneIcon, XIcon } from 'lucide-react';
+import { ArrowUpIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, FileTextIcon, GitMergeIcon, LayoutGridIcon, LoaderCircleIcon, Maximize2Icon, MonitorIcon, PanelLeftOpenIcon, PencilIcon, SaveIcon, SmartphoneIcon, XIcon } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,11 +8,12 @@ import { useToast } from '@shared/components/ui/use-toast';
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { CmsBranchMergeConflictError } from '@shared/services/cmsApiService/cmsApiService';
 
+import { CheckResultDialog } from '@/components/CheckResultDialog/CheckResultDialog';
 import { type PageAnchor, TemplateFrame } from '@/components/TemplateFrame/TemplateFrame';
 import type { FrameCommandName, FrameKey, FrameRect, FrameSelection } from '@/helper/frameEditing/frameEditing';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useCheckTemplateSet, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateSet } from '@/hooks/useTemplateSetQueries';
-import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
+import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetCheckError, type TemplateSetCheckResult, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './TemplateCanvas.module.css';
@@ -67,7 +68,10 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     const checkSet = useCheckTemplateSet();
     const publishSet = usePublishTemplateSet();
     // The flow is save, check, publish (`10-design-studio.md` §2.1): publishing needs a passed check, and a publish uses it up.
-    const isChecked = checkSet.isSuccess;
+    const isChecked = checkSet.data?.passed === true;
+    // A refused check, shown in a dialog until it is closed or its warnings are acknowledged; kept here, as checking
+    // again clears the mutation's data.
+    const [refusal, setRefusal] = useState<Extract<TemplateSetCheckResult, { passed: false }> | null>(null);
     const toast = useToast();
     // Saved once: the first save is done; saving again is not built yet (GPU-2808).
     const isSaved = (savedPageTypes?.length ?? 0) > 0;
@@ -139,6 +143,13 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     // records them; then the node's content repository is repaired, so that the portal has them; the button spins until
     // both are done. Then the canvas shows the CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
     const canSave = Boolean(set && savedPageTypes && !isSaved && !saveSet.isPending);
+    // The flow's buttons (decided 2026-12-22): one that cannot be clicked is not shown; one that is running stays, turning
+    // its icon. They take turns, so one is shown at a time, always as the primary button.
+    const canCheck = Boolean(set && isSaved && !isChecked && !publishSet.isPending);
+    const canPublish = Boolean(set && isSaved && isChecked && !saveSet.isPending);
+    const showSave = canSave || saveSet.isPending;
+    const showCheck = canCheck || checkSet.isPending;
+    const showPublish = canPublish || publishSet.isPending;
 
     function save() {
         if (!set || !canSave) {
@@ -168,19 +179,38 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         });
     }
 
-    // The check before publishing (a mock for now, `checkTemplateSet`); the button spins until it is done.
-    function check() {
+    // The check before publishing (GenAIx's checks, `checkTemplateSet`); the button spins until it is done. A refusal
+    // opens the dialog with the failing checks; `acknowledge` checks again with the warnings acknowledged.
+    function check(acknowledge?: string[]) {
         if (!set) {
             return;
         }
 
-        checkSet.mutate(set, {
-            onSuccess: () => toast.add({ title: t('studio.check.done'), description: t('studio.check.doneHint'), type: 'success' }),
+        checkSet.mutate({ set, acknowledge }, {
+            onSuccess: (result) => {
+                setRefusal(result.passed ? null : result);
+
+                if (result.passed) {
+                    toast.add({ title: t('studio.check.done'), description: t('studio.check.doneHint'), type: 'success' });
+                } else if (result.checks.length === 0) {
+                    // Refused without naming a check, so the dialog has nothing to show.
+                    toast.add({ title: t('studio.check.refused.title'), type: 'error' });
+                }
+            },
+            onError: (error) => {
+                console.warn('Design Studio: the template set could not be checked.', error);
+                setRefusal(null);
+                toast.add({
+                    title: t('studio.check.failed'),
+                    description: t(error instanceof TemplateSetCheckError ? `studio.check.problems.${error.problem}` : errorMessageKey(error)),
+                    type: 'error',
+                });
+            },
         });
     }
 
-    // For testing (GPU-2808): merges the set's branch into the default branch, so that its templates are in the CMS,
-    // then repairs the content repository; the button spins until both are done. Conflicts are listed in the toast.
+    // Publishes the set (the Studio's task, agreed with ioflair 2026-12-21): merges its branch into the default branch, so
+    // that its templates are in the CMS, then repairs the content repository; the button spins until both are done. Conflicts are listed in the toast.
     // Once merged, the set must be checked again before the next publish.
     function publish() {
         if (!set) {
@@ -387,6 +417,25 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand]);
 
+    // Editing, Desktop and Mobile: in the floating title of an open template on a desktop (decided 2026-12-22), else
+    // floating on their own, top right (on a phone bottom right).
+    const viewsInTitle = Boolean(open) && !isPhone;
+    const viewButtons = (
+        <>
+            {open && (
+                <Button variant="ghost" size="icon" aria-label={t('studio.canvas.editOn')} title={t(isEditing ? 'studio.canvas.editOff' : 'studio.canvas.editOn')} aria-pressed={isEditing} onClick={toggleEditing}>
+                    <PencilIcon size={16} />
+                </Button>
+            )}
+            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.desktop')} title={t('studio.canvas.desktop')} aria-pressed={!isMobile} onClick={() => showWidth(false)}>
+                <MonitorIcon size={16} />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.mobile')} title={t('studio.canvas.mobile')} aria-pressed={isMobile} onClick={() => showWidth(true)}>
+                <SmartphoneIcon size={16} />
+            </Button>
+        </>
+    );
+
     return (
         <div className={styles.canvas}>
             <div className={styles.bar}>
@@ -405,48 +454,48 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 {/* Save sits with the templates, right (mockup `.pv-acts`, `#saveBtn`): icon and label, the icon alone on a phone. */}
                 {templates.length > 0 && (
                     <div className={styles.actions}>
-                        {isSaved && (
+                        {showCheck && (
                             <Button
-                                variant="secondary"
-                                size={isPhone ? 'icon-lg' : 'sm'}
-                                aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : isChecked ? 'studio.check.checked' : 'studio.check.action') : undefined}
-                                title={t(isChecked ? 'studio.check.checkedTitle' : 'studio.check.actionTitle')}
+                                variant="primary"
+                                size={isPhone ? 'icon-lg' : 'default'}
+                                aria-label={isPhone ? t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action') : undefined}
+                                title={t('studio.check.actionTitle')}
                                 aria-busy={checkSet.isPending}
-                                disabled={!set || isChecked || checkSet.isPending || publishSet.isPending}
-                                onClick={check}
+                                disabled={checkSet.isPending}
+                                onClick={() => check()}
                             >
-                                {checkSet.isPending
-                                    ? <LoaderCircleIcon size={14} className={styles.spinner} />
-                                    : isChecked ? <BadgeCheckIcon size={14} /> : <ListChecksIcon size={14} />}
-                                {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : isChecked ? 'studio.check.checked' : 'studio.check.action')}
+                                {checkSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <CircleCheckIcon size={14} />}
+                                {!isPhone && t(checkSet.isPending ? 'studio.check.checking' : 'studio.check.action')}
                             </Button>
                         )}
-                        {isSaved && (
+                        {showPublish && (
                             <Button
-                                variant="secondary"
-                                size={isPhone ? 'icon-lg' : 'sm'}
+                                variant="primary"
+                                size={isPhone ? 'icon-lg' : 'default'}
                                 aria-label={isPhone ? t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action') : undefined}
-                                title={t(isChecked ? 'studio.publish.actionTitle' : 'studio.publish.needsCheck')}
+                                title={t('studio.publish.actionTitle')}
                                 aria-busy={publishSet.isPending}
-                                disabled={!set || !isChecked || publishSet.isPending || saveSet.isPending}
+                                disabled={publishSet.isPending}
                                 onClick={publish}
                             >
                                 {publishSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <GitMergeIcon size={14} />}
                                 {!isPhone && t(publishSet.isPending ? 'studio.publish.publishing' : 'studio.publish.action')}
                             </Button>
                         )}
-                        <Button
-                            variant="secondary"
-                            size={isPhone ? 'icon-lg' : 'sm'}
-                            aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : isSaved ? 'studio.save.saved' : 'studio.save.action') : undefined}
-                            title={t(isSaved ? 'studio.save.savedTitle' : 'studio.save.actionTitle')}
-                            aria-busy={saveSet.isPending}
-                            disabled={!canSave}
-                            onClick={save}
-                        >
-                            {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
-                            {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : isSaved ? 'studio.save.saved' : 'studio.save.action')}
-                        </Button>
+                        {showSave && (
+                            <Button
+                                variant="primary"
+                                size={isPhone ? 'icon-lg' : 'default'}
+                                aria-label={isPhone ? t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action') : undefined}
+                                title={t('studio.save.actionTitle')}
+                                aria-busy={saveSet.isPending}
+                                disabled={saveSet.isPending}
+                                onClick={save}
+                            >
+                                {saveSet.isPending ? <LoaderCircleIcon size={14} className={styles.spinner} /> : <SaveIcon size={14} />}
+                                {!isPhone && t(saveSet.isPending ? 'studio.save.saving' : 'studio.save.action')}
+                            </Button>
+                        )}
                     </div>
                 )}
             </div>
@@ -513,10 +562,16 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                                 <span className={styles.backLabel}>{t('studio.canvas.allTemplates')}</span>
                             </Button>
                         </span>
-                        <div className={styles.current}>
+                        <div className={viewsInTitle ? `${styles.current} ${styles.currentWithViews}` : styles.current}>
                             <FileTextIcon size={16} className={styles.currentIcon} aria-hidden="true" />
                             {open.key}
                             <span className={styles.position}>{index + 1}/{templates.length}</span>
+                            {viewsInTitle && (
+                                <>
+                                    <span className={styles.divider} aria-hidden="true" />
+                                    {viewButtons}
+                                </>
+                            )}
                         </div>
                         {templates.length > 1 && (
                             <>
@@ -569,22 +624,15 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
 
                 {marquee && <div className={styles.marquee} style={marquee} />}
 
-                {templates.length > 0 && (
-                    <div className={styles.widths}>
-                        {open && (
-                            <Button variant="ghost" size="icon" aria-label={t('studio.canvas.editOn')} title={t(isEditing ? 'studio.canvas.editOff' : 'studio.canvas.editOn')} aria-pressed={isEditing} onClick={toggleEditing}>
-                                <PencilIcon size={16} />
-                            </Button>
-                        )}
-                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.desktop')} title={t('studio.canvas.desktop')} aria-pressed={!isMobile} onClick={() => showWidth(false)}>
-                            <MonitorIcon size={16} />
-                        </Button>
-                        <Button variant="ghost" size="icon" aria-label={t('studio.canvas.mobile')} title={t('studio.canvas.mobile')} aria-pressed={isMobile} onClick={() => showWidth(true)}>
-                            <SmartphoneIcon size={16} />
-                        </Button>
-                    </div>
-                )}
+                {templates.length > 0 && !viewsInTitle && <div className={styles.widths}>{viewButtons}</div>}
             </div>
+            <CheckResultDialog
+                checks={refusal?.checks ?? []}
+                acknowledgeable={refusal?.acknowledgeable ?? []}
+                isPending={checkSet.isPending}
+                onAcknowledge={() => check(refusal?.acknowledgeable)}
+                onClose={() => setRefusal(null)}
+            />
         </div>
     );
 }

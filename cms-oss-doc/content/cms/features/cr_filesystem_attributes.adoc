@@ -1,7 +1,7 @@
 ---
 title: "Gentics CMS File System Attributes"
 description: "File system attributes are stored in the file system rather than in the content repository, which can offer performance gains when working with large binary data since these files can be streamed from the file system rather than loading them all at once from the database."
-weight: 190
+weight: 210
 ---
 
 :icons: font

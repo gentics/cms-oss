@@ -27,7 +27,7 @@ This section contains an overview over existing part types. These part types can
 |31 |Checkbox |Part type for input of boolean value.
 |32 |Datasource |With this part type, the user can define individual datasources in the tag.
 |40 |Node |The node part is a drop-down menu with the nodes available to the user.
-|42 |Form |The CMS Form part lets the user select a form from the CMS. See link:{{< relref "/cms/features/feature_forms.adoc" >}}[Gentics CMS Forms] for details.
+|42 |Form |The CMS Form part lets the user select a form from the CMS. See link:{{< relref "/cms/premium-features/feature_forms.adoc" >}}[Gentics CMS Forms] for details.
 |43 |Handlebars |The Handlebars part type renders its content with the Handlebars rendering engine. See link:{{< relref "/cms/implementation/handlebars.adoc" >}}[Rendering with Handlebars] for details.
 |44 |JSON |The JSON part type offers storing, validation and navigation/resolving over structured data in the link:https://www.json.org/json-en.html[JavaScript Object Notation] content.
 |45 |Groovy |The Groovy part type allows to execute Groovy Scripts for preparation of data to be rendered. See link:{{< relref "/cms/implementation/groovy.adoc" >}}[Implementation of Groovy Scripts] for details.

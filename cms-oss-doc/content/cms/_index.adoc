@@ -17,13 +17,15 @@ This documentation contains information useful for Gentics CMS implementors, dev
 
 * link:{{< relref "/cms/general/_index.adoc" >}}[General] – user interfaces, API tokens, system requirements,
 compatibility list, downloads, support, publishing and third party licenses.
-* link:{{< relref "/cms/features/_index.adoc" >}}[Features] – the link:{{< relref "/cms/features/oss-feature_overview.adoc" >}}[open source features],
-the link:{{< relref "/cms/features/ee-feature_overview.adoc" >}}[Enterprise Edition features] and their documentation.
-* link:{{< relref "/cms/administration/_index.adoc" >}}[Administration] – installation, configuration, email sending, backup,
-log files, the scheduler, monitoring, ContentRepositories, branches, Docker and clustering.
+* link:{{< relref "/cms/features/_index.adoc" >}}[Features] – the open source features, one page per feature,
+and the discontinued features.
+* link:{{< relref "/cms/premium-features/_index.adoc" >}}[Premium Features] – the features that require an Enterprise Edition
+license, such as Forms, Content Staging, Multichannelling and SSO with Keycloak.
+* link:{{< relref "/cms/administration/_index.adoc" >}}[Administration] – installation, configuration, backup,
+log files, the scheduler, monitoring, ContentRepositories, branches and Docker.
 * link:{{< relref "/cms/implementation/_index.adoc" >}}[Implementation] – updating implementations, meta attributes, part types,
-Handlebars, Groovy, GenticsImageStore, page variants, SEO URLs and custom editors.
-* link:{{< relref "/cms/authentication/_index.adoc" >}}[Authentication] – authentication via the REST API and Keycloak.
+Handlebars, Groovy, page variants, SEO URLs and custom editors.
+* link:{{< relref "/cms/authentication/_index.adoc" >}}[Authentication] – authentication via the REST API.
 * link:{{< relref "/cms/fileupload/_index.adoc" >}}[Fileupload] – uploading files.
 * link:{{< relref "/cms/multichannelling/_index.adoc" >}}[Multichannelling] – the concept of channels, working with channels,
 restricting inheritance and channel synchronization.
@@ -31,7 +33,7 @@ restricting inheritance and channel synchronization.
 * link:{{< relref "/cms/aloha-editor/_index.adoc" >}}[Aloha Editor] – the integration of Aloha Editor, its plugins and settings.
 * link:{{< relref "/cms/javascript-api/_index.adoc" >}}[Gentics CMS JavaScript API] – the JavaScript API and its
 link:/cms/gcnjsapi/jsdoc/index.html[API documentation].
-* link:{{< relref "/cms/devtools/_index.adoc" >}}[Devtools] – overview, configuration, synchronization and UI of the Devtools.
+* link:{{< relref "/cms/devtools/_index.adoc" >}}[Devtools] – configuration, synchronization and UI of the Devtools.
 
 == Related documentation
 

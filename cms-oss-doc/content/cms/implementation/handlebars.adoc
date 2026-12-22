@@ -276,7 +276,7 @@ The reference to the image can be one of
 * A resolved image object
 * Tag part of type "Image"
 
-For details see link:{{< relref "/cms/implementation/feature_genticsimagestore.adoc" >}}[Gentics CMS GenticsImageStore].
+For details see link:{{< relref "/cms/features/feature_genticsimagestore.adoc" >}}[Gentics CMS GenticsImageStore].
 
 [[gtx_form]]
 ==== gtx_form

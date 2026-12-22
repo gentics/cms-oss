@@ -1,7 +1,7 @@
 ---
 title: "Cluster Support"
 description: "Information on the cluster support"
-weight: 170
+weight: 80
 ---
 
 :icons: font

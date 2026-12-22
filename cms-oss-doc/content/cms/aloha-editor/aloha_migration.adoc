@@ -63,11 +63,11 @@ In this case, the tags named like `+table1.A1+` must remain in the page, all oth
 WARNING: Read this part carefully. Skipping steps can lead to severe problems after enabling Aloha Editor.
 
 * The __Table ext__ Parttype is *no longer supported* when using Aloha Editor. All tables have to be converted to html code. You can use link:feature_migration.html#post-processors[Postprocessors of the Migration feature] or write a custom script that uses the REST API.
-* Make sure your Constructs all have a single root tag, as described in link:{{< relref "/cms/aloha-editor/aloha_gcn_overview.adoc" >}}#constructs[Constructs - Single Root Tags].
-* In the latest version of Gentics CMS, existing Live editable tags must *not* be converted to use the `+HTML (long)+` parts for their contents - see link:{{< relref "/cms/aloha-editor/aloha_gcn_overview.adoc" >}}#live-editable-tags[Live Editable Tags]. It is recommended to not change existing editables, because it would be necessary to migrate all stored contents from newlines to breaks (including versioned content), which is not possible.
+* Make sure your Constructs all have a single root tag, as described in link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#constructs[Constructs - Single Root Tags].
+* In the latest version of Gentics CMS, existing Live editable tags must *not* be converted to use the `+HTML (long)+` parts for their contents - see link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#live-editable-tags[Live Editable Tags]. It is recommended to not change existing editables, because it would be necessary to migrate all stored contents from newlines to breaks (including versioned content), which is not possible.
 
 NOTE: When using existing editables with a part like `+Text+`, `+Text/HTML+` or `+Text/HTML (long)+` (which will replace newlines to br-Tags while rendering), it is necessary to have the content being stripped of all newlines before saving.
-This will be done automatically, but requires that the feature `+aloha_annotate_editables+` is activated (see link:{{< relref "/cms/aloha-editor/aloha_gcn_overview.adoc" >}}#annotating-editables[Annotating Editables] for details).
+This will be done automatically, but requires that the feature `+aloha_annotate_editables+` is activated (see link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#annotating-editables[Annotating Editables] for details).
 
 [[configure-constructs-that-will-be-replaced-by-aloha-editor]]
 === Configure Constructs that will be replaced by Aloha Editor

@@ -1,7 +1,7 @@
 ---
 title: "Link Checker"
 description: "Regular checks of external links in pages, with notifications for editors and an overview of invalid links."
-weight: 260
+weight: 350
 ---
 
 :icons: font

@@ -1,7 +1,7 @@
 ---
 title: "Indexing with Elasticsearch"
 description: "This feature allows indexing of backend data (pages, files, images and folders) in an instance of the 3rd party product Elasticsearch to provide full-text search."
-weight: 240
+weight: 300
 ---
 
 :icons: font

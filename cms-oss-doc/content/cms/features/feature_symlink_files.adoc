@@ -1,0 +1,19 @@
+---
+title: "Symlink Files"
+description: "Write symlinks when publishing to the disk rather than writing the whole binary information."
+weight: 570
+---
+
+:icons: font
+
+Write symlinks when publishing to the disk rather than writing the whole binary information.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	symlink_files: true
+----

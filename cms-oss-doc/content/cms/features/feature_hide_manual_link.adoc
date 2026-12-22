@@ -1,0 +1,19 @@
+---
+title: "Hide Manual Link"
+description: "Will hide the link to the manual in the editor UI."
+weight: 240
+---
+
+:icons: font
+
+Will hide the link to the manual in the editor UI.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	hide_manual: true
+----

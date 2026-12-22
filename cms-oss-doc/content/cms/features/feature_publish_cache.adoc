@@ -1,7 +1,7 @@
 ---
 title: "Publish Cache"
 description: "The feature Publish Cache improves the performance of rendering pages during the publish process by using additional caches."
-weight: 350
+weight: 470
 ---
 
 :icons: font

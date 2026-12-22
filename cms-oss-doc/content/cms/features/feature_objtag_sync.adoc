@@ -1,7 +1,7 @@
 ---
 title: "Synchronized Object Properties"
 description: "Object Properties can be defined to be synchronized, which means, that the object property values will always be identical for some object groups."
-weight: 400
+weight: 580
 ---
 
 :icons: font

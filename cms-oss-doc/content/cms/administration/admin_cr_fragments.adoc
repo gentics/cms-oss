@@ -36,7 +36,7 @@ with conflicting Tagmap Entries for publishing might lead to unexpected results 
 [[devtools]]
 == Devtools
 
-ContentRepository Fragments can be added to link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}[devtool packages].
+ContentRepository Fragments can be added to link:{{< relref "/cms/features/devtools_overview.adoc" >}}[devtool packages].
 
 [[import-export]]
 == Import/Export

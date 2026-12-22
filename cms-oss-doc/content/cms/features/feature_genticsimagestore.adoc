@@ -1,7 +1,7 @@
 ---
 title: "Gentics CMS GenticsImageStore"
 description: "Learn how to use the GenticsImageStore"
-weight: 60
+weight: 220
 ---
 
 :icons: font

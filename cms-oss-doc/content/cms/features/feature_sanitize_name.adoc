@@ -1,7 +1,7 @@
 ---
 title: "Sanitizing file names"
 description: "Gentics CMS offers central translation table that allows you to configure sanitizing of file names."
-weight: 390
+weight: 540
 ---
 
 :icons: font

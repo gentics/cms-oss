@@ -1,7 +1,7 @@
 ---
 title: "Mandatory Tags"
 description: "Mandatory Tags allow implementers to specify ContentTags and ObjectTags that must have their Tag Parts filled with their correct required values before the page can be published."
-weight: 290
+weight: 410
 ---
 
 :icons: font

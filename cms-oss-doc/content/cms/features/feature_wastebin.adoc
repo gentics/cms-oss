@@ -1,7 +1,7 @@
 ---
 title: "Wastebin"
 description: "This feature activates the Wastebin."
-weight: 440
+weight: 630
 ---
 
 :icons: font

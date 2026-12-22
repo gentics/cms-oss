@@ -1,0 +1,19 @@
+---
+title: "Image Focal Point Modification"
+description: "This allows setting the focal point of an image in the image editor of the editor UI."
+weight: 260
+---
+
+:icons: font
+
+This allows setting the focal point of an image in the image editor of the editor UI.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  focal_point_editing: true
+----

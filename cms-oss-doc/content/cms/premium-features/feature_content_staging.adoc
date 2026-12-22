@@ -1,7 +1,7 @@
 ---
 title: "Gentics CMS Content Staging"
 description: "This feature allows transporting content (nodes, channels, folders, pages, images, files and forms) by Exporting selected content into the filesystem of the CMS Downloading the exported content as ZIP file Uploading exported content as ZIP file into the target CMS Importing a content package from the filesystem into the CMS"
-weight: 180
+weight: 50
 ---
 
 :icons: font

@@ -1,0 +1,28 @@
+---
+title: "Manage Link URLs"
+description: "Internal links to pages or files that are not online anymore are replaced with \"#\", thus disabling the link."
+weight: 400
+---
+
+:icons: font
+
+Internal links to pages or files that are not online anymore are replaced with "#", thus disabling the link.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	managelinkurl: true
+----
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	managelinkurl_onlyforpublish: true
+----
+
+Whether to manage link URLs only when publishing, not for editing.

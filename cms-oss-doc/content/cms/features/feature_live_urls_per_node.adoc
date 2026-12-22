@@ -1,0 +1,19 @@
+---
+title: "Live URLs per Node"
+description: "Activates live URLs per node, in the \"Features\" entry of each node in the node tree."
+weight: 370
+---
+
+:icons: font
+
+See link:{{< relref "/cms/features/feature_liveurls.adoc" >}}[Live URLs]
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	live_urls_per_node: true
+----

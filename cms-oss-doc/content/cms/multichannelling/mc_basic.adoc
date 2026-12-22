@@ -62,7 +62,7 @@ While a channel can only have one master node, it is possible to create many cha
 There are some restrictions regarding channels:
 
 * Every channel must have a unique hostname (like all nodes)
-* It is not possible to publish a master and any of its channel into the same content repository, unless a link:{{< relref "/cms/multichannelling/mc_contentrepository.adoc" >}}[multichannelling aware contentrepository] is used
+* It is not possible to publish a master and any of its channel into the same content repository, unless a link:{{< relref "/cms/premium-features/mc_contentrepository.adoc" >}}[multichannelling aware contentrepository] is used
 * Channels inherit all objects from their respective master nodes. It is currently not possible to "locally remove" objects in channels
 * If pages, that are page variants of each other are localized, the localized copies will *not* be page variants of each other.
 * If a page that has a page variant is localized in a channel, the other variant (that is inherited from the master) will still share the content with the master, not the localized copy of its page variant.

@@ -1,0 +1,20 @@
+---
+title: "Nodecopy"
+description: "nodecopy will allow you to copy whole Nodes."
+weight: 450
+---
+
+:icons: font
+
+`+nodecopy+` will allow you to copy whole Nodes. `+nodecopy_files+` will also give you an option to duplicate the files - otherwise pages etc. would just reference files and images from the original nodes.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  nodecopy: true
+  nodecopy_files: true
+----

@@ -1,7 +1,7 @@
 ---
 title: "Validation"
 description: "Once the feature is activated, user-inputs will be examined for potentially harmful content."
-weight: 430
+weight: 610
 ---
 
 :icons: font

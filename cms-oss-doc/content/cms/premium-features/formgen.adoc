@@ -1,13 +1,13 @@
 ---
 title: "FormGen Customizing"
 description: "Adapting FormGen, the renderer of Gentics Forms, to project-specific requirements."
-weight: 140
+weight: 30
 ---
 
 :icons: font
 
 *FormGen* is the React Native / Expo based renderer that displays Gentics Forms, validates user input, runs the configured form flow
-and submits the data. See link:{{< relref "/cms/features/feature_forms.adoc" >}}[Gentics Forms] for how forms are configured and embedded into pages.
+and submits the data. See link:{{< relref "/cms/premium-features/feature_forms.adoc" >}}[Gentics Forms] for how forms are configured and embedded into pages.
 
 This guide describes how to adapt FormGen to project-specific requirements. FormGen establishes a clear separation between its
 *core* and *customer-specific code*: all customizations are placed in a dedicated `+custom/+` folder (and a `+styles/custom/+` folder for styling).

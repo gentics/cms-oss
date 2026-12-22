@@ -12,6 +12,16 @@ There are serval Aloha Editor plugins that allow the integration of Aloha Editor
 * gcn/fileupload - This plugin allows to use the fileupload for newly created links with Aloha Editor.
 
 
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	aloha: true
+----
+
 [[loading-aloha-editor]]
 == Loading Aloha Editor
 

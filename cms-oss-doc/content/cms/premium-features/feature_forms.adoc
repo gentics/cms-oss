@@ -1,7 +1,7 @@
 ---
 title: "Gentics CMS Forms"
 description: "With the feature forms it is possible to manage forms in Gentics CMS."
-weight: 200
+weight: 60
 ---
 
 :icons: font
@@ -12,7 +12,7 @@ With the feature _forms_ it is possible to manage forms in Gentics CMS.
 * Forms can be published into Mesh ContentRepositories (Gentics Mesh Forms Plugin is required).
 * Forms are rendered on the client side by *FormGen*.
 
-NOTE: See the link:{{< relref "/cms/features/forms_migration.adoc" >}}[Forms Migration Guide] when updating from an older CMP Version (<= CMP 8.4). For an overview over all CMP Components related to Forms, see the link:https://www.gentics.com/implementation/cmp8.6/forms/forms[Implementation Guide].
+NOTE: See the link:{{< relref "/cms/premium-features/forms_migration.adoc" >}}[Forms Migration Guide] when updating from an older CMP Version (<= CMP 8.4). For an overview over all CMP Components related to Forms, see the link:https://www.gentics.com/implementation/cmp8.6/forms/forms[Implementation Guide].
 
 
 [[configuration]]
@@ -1190,7 +1190,7 @@ The following example shows a success screen that — contrary to the default �
 
 NOTE: `+showProgress+` only affects the progress display itself. The header of a form opened as a dialog (including its back button) is always rendered and is not influenced by this variable.
 
-NOTE: The screen and button components available as `+reactClass+` values are provided by *FormGen* and can be extended per project. For configuring and customizing these components see the link:{{< relref "/cms/features/formgen.adoc" >}}[FormGen Customizing Guide].
+NOTE: The screen and button components available as `+reactClass+` values are provided by *FormGen* and can be extended per project. For configuring and customizing these components see the link:{{< relref "/cms/premium-features/formgen.adoc" >}}[FormGen Customizing Guide].
 
 NOTE: Assign at least one language to the node where you will be creating forms.
 
@@ -1262,7 +1262,7 @@ The tagtype is not assigned to any node automatically. It is only contained in t
 
 The forms configured above are rendered by *FormGen*. FormGen offers a wide range of configuration and customization options, such as custom form controls, lifecycle hooks, navigation buttons, overlays, screens and styling.
 
-For all details on configuring and customizing the renderer, see the link:{{< relref "/cms/features/formgen.adoc" >}}[FormGen Customizing Guide]
+For all details on configuring and customizing the renderer, see the link:{{< relref "/cms/premium-features/formgen.adoc" >}}[FormGen Customizing Guide]
 
 NOTE: Customizations will not be available when previewing a form directly - only when embedded in a page. The direct preview in the CMS uses a bundled version of FormGen. You can however specify the `+FORMGEN_PATH+` Environment Variable to the directory where a built FormGen is located to override it.
 
@@ -1393,7 +1393,7 @@ Place the downloaded Files in /portal/public/cpa/formgen (portal-php) or /portal
 You can download the source Files from our Artifact-Server : https://repo.gentics.com/repository/maven-releases/com/gentics/cms/formgen/6.5.x/formgen-6.5.x-src.zip (use the correct CMS Version number)
 Or also download it via maven dependeny Plugin (see step nefore), just add the <classifier>src</classifier> to the artifactItem
 
-You can now customize FormGen (see the link:{{< relref "/cms/features/formgen.adoc" >}}[FormGen Customizing Guide]).
+You can now customize FormGen (see the link:{{< relref "/cms/premium-features/formgen.adoc" >}}[FormGen Customizing Guide]).
 
 [[building]]
 ==== Building
@@ -1476,6 +1476,6 @@ If the flow is overridden or extended for a specific project, the default behavi
 
 In both cases, ensure that the successUrl is read from the form data and that the navigation is executed at the correct point in the flow.
 
-NOTE: The redirect handling for customized flows — custom elements or the `+postSubmitForm+` hook — is implemented and configured in *FormGen* (see the link:{{< relref "/cms/features/formgen.adoc" >}}[FormGen Customizing Guide]).
+NOTE: The redirect handling for customized flows — custom elements or the `+postSubmitForm+` hook — is implemented and configured in *FormGen* (see the link:{{< relref "/cms/premium-features/formgen.adoc" >}}[FormGen Customizing Guide]).
 
 .

@@ -1,0 +1,19 @@
+---
+title: "Hardlink Files"
+description: "Use hardlinks for files and images instead of softlinks when publishing to the filesystem."
+weight: 230
+---
+
+:icons: font
+
+Use hardlinks for files and images instead of softlinks when publishing to the filesystem.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	hardlink_files: true
+----

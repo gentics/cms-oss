@@ -1,7 +1,7 @@
 ---
 title: "Automatic WEBP Conversion"
 description: "Uploaded images are automatically converted to the WEBP format."
-weight: 60
+weight: 70
 ---
 
 :icons: font

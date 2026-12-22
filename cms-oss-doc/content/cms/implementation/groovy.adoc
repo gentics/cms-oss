@@ -72,7 +72,7 @@ h|Executed directly (top-level code) |image:/cms/images/gcn_icons/ok.gif[Yes] |i
 Example: Combining a Script and a Class
 
 The following example shows the devtool package `+helpers+`, containing both a class and a script. Both files are placed in the package's `+scripts+`
-directory, as described in link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}#groovy-scripts[Devtool Packages].
+directory, as described in link:{{< relref "/cms/features/devtools_overview.adoc" >}}#groovy-scripts[Devtool Packages].
 
 The class `+Greeter+` implements a method `+greet+`, which expects a name and a page object as arguments. It reads the page's `+name+` and combines it
 with the given name into a greeting:

@@ -74,4 +74,4 @@ Tagmap Entries can either be created for individual ContentRepositories, or they
 
 Using ContentRepository Fragments has two major advantages:
 . Fragments can be assigned to multiple ContentRepositories, so their entries are shared by multiple CRs
-. Fragments can be put into link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}[devtool packages]
+. Fragments can be put into link:{{< relref "/cms/features/devtools_overview.adoc" >}}[devtool packages]

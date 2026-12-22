@@ -1,0 +1,22 @@
+---
+title: "Image Uploads in Tag Editor"
+description: "This enables the \"New Image\" button in the tagfill dialog for \"URL (image)\" tag parts."
+weight: 280
+---
+
+:icons: font
+
+This enables the "New Image" button in the tagfill dialog for "URL (image)" tag parts. This feature is enabled by default.
+
+Disabling this feature is useful e.g., when users should only select images through the link:{{< relref "/cms/features/feature_asset_management.adoc" >}}[Asset Management Feature] and uploading of new images to the CMS
+should be disabled (the image upload button in the list view of the editor UI needs to be overridden separately).
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	enable_image_upload_in_tagfill: true
+----

@@ -1,7 +1,7 @@
 ---
 title: "Always localize"
 description: "If you try to edit an inherited object in a channel, Gentics CMS will normally ask you if you want to edit the inherited object or create a localized copy and edit the copy."
-weight: 30
+weight: 20
 ---
 
 :icons: font

@@ -1,7 +1,7 @@
 ---
 title: "Partial Multichannelling"
 description: "The feature Partial Multichannelling extends the feature Multichannelling with the option to localize pages partially."
-weight: 340
+weight: 80
 ---
 
 :icons: font

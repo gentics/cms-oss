@@ -1,7 +1,7 @@
 ---
 title: "Copy & Paste for Tags"
 description: "Copy & paste of tags from one page to another or within the same page."
-weight: 80
+weight: 100
 ---
 
 :icons: font

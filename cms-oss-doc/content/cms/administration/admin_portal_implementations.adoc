@@ -188,9 +188,9 @@ When a node or a Portal Implementation is deleted, the assignment is removed.
 [[devtool-packages_2]]
 == Devtool packages
 
-Portal Implementations (including all their files) can be put into link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}[devtool packages].
+Portal Implementations (including all their files) can be put into link:{{< relref "/cms/features/devtools_overview.adoc" >}}[devtool packages].
 They are synchronized into the subdirectory `+portal_implementations+` of the package, in a directory named after the keyword.
-See link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}#portal-implementations[Directory layout] for details.
+See link:{{< relref "/cms/features/devtools_overview.adoc" >}}#portal-implementations[Directory layout] for details.
 
 [[publishing-into-mesh-contentrepositories]]
 == Publishing into Mesh ContentRepositories

@@ -1,7 +1,7 @@
 ---
 title: "Resumable Publish Process"
 description: "Activating this feature will allow to resume publish processes, that were cancelled or failed due to errors."
-weight: 380
+weight: 510
 ---
 
 :icons: font

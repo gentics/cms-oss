@@ -1,0 +1,19 @@
+---
+title: "Maintenance Mode"
+description: "Allows you to switch the system into maintenance mode if you need to do larger scale maintenance."
+weight: 390
+---
+
+:icons: font
+
+Allows you to switch the system into maintenance mode if you need to do larger scale maintenance. In maintenance mode no other users may login except for the user who triggered maintenance mode.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feaure:
+	maintenance_mode: true
+----

@@ -1,7 +1,7 @@
 ---
 title: "Magic Value"
 description: "When this feature is enabled new tags will be able to automatically receive contents that have been selected before inserting the text."
-weight: 280
+weight: 380
 ---
 
 :icons: font

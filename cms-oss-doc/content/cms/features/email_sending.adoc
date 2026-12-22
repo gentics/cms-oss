@@ -1,7 +1,7 @@
 ---
 title: "eMail Sending with Gentics CMS"
 description: "Configuration settings for Email Sending capability"
-weight: 30
+weight: 130
 ---
 
 :icons: font

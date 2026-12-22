@@ -1,7 +1,7 @@
 ---
 title: "Forms Migration Guide"
 description: "This guide explains the steps to migrate forms from older CMP Versions (<= CMP 8.4)."
-weight: 150
+weight: 40
 ---
 
 :icons: font

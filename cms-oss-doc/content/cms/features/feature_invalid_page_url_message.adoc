@@ -1,0 +1,19 @@
+---
+title: "Invalid Page URL Message"
+description: "If internal links resolve to objects that are not online anymore, the system will send a message to the editor who last published the page."
+weight: 330
+---
+
+:icons: font
+
+If internal links resolve to objects that are not online anymore, the system will send a message to the editor who last published the page.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	invalidpageurlmsg: true
+----

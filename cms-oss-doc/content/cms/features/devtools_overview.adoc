@@ -1,7 +1,7 @@
 ---
 title: "Devtools overview"
 description: "An overview of the Devtools"
-weight: 10
+weight: 110
 ---
 
 :icons: font
@@ -14,6 +14,16 @@ After reading this guide, you will know:
 * Which object types are covered.
 * Layout of packages in the filesystem.
 
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	devtools: true
+----
 
 [[basic-concept]]
 == Basic concept

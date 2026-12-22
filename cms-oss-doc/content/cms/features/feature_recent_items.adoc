@@ -1,7 +1,7 @@
 ---
 title: "Recent Items"
 description: "Allows the user to view a list of recently opened folders, pages, images, and files."
-weight: 370
+weight: 500
 ---
 
 :icons: font

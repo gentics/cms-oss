@@ -1,7 +1,7 @@
 ---
 title: "Tagtype Categories"
 description: "Organizing tagtypes into tagtype categories, so that editors find them more quickly."
-weight: 410
+weight: 590
 ---
 
 :icons: font

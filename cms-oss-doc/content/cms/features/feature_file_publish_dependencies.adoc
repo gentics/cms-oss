@@ -1,7 +1,7 @@
 ---
 title: "File publish dependencies"
 description: "When the feature _contentfile_auto_offline_ is activated for a node, files and images of that node will not be published, unless they are used by other objects."
-weight: 130
+weight: 170
 ---
 
 :icons: font

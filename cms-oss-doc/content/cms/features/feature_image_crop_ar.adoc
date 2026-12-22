@@ -1,7 +1,7 @@
 ---
 title: "Image Cropping Custom Aspect Ratios"
 description: "Allows configuration of the available crop aspect ratios in the image editor of the new UI."
-weight: 210
+weight: 250
 ---
 
 :icons: font

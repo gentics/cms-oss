@@ -1,7 +1,7 @@
 ---
 title: "Gentics CMS Asset Management"
 description: "With the feature _asset_management_ it is possible to insert files from asset stores directly."
-weight: 170
+weight: 200
 ---
 
 :icons: font

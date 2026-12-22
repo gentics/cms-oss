@@ -6,7 +6,7 @@ weight: 10
 
 :icons: font
 
-Updating implementations from link:{{< relref "/cms/devtools/devtools_overview.adoc" >}}[Devtool packages] require some steps to be done.
+Updating implementations from link:{{< relref "/cms/features/devtools_overview.adoc" >}}[Devtool packages] require some steps to be done.
 The UpdateImplementation command-line tool helps to automate the process by performing the following steps:
 
 * Set the CMS into maintenance mode (with maintenance message)

@@ -25,7 +25,7 @@ In case of errors the Scheduler is able to send notification mails. Use the sett
 
 NOTE: The Scheduler will send notification emails whenever a command that has been executed returns any other exit status than 0.
 
-See link:{{< relref "/cms/administration/email_sending.adoc" >}}[eMail Sending with Gentics CMS] for the necessary configuration items for sending emails.
+See link:{{< relref "/cms/features/email_sending.adoc" >}}[eMail Sending with Gentics CMS] for the necessary configuration items for sending emails.
 
 .conf/*.yml
 [source,bash]

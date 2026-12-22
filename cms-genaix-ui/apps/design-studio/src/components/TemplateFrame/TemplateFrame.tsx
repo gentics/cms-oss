@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useThemeStore } from '@shared/store/useThemeStore';
 
-import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
+import { type FrameCommand, type FrameEditingSettings, type FrameElement, type FrameFocus, type FrameGroup, type FrameKey, type FrameSelection, startFrameEditing } from '@/helper/frameEditing/frameEditing';
 import { useTemplateDocument } from '@/hooks/useTemplateSetQueries';
 import type { SavedPageType } from '@/services/templateSetService/templateSetService';
 
@@ -37,7 +37,7 @@ interface TemplateFrameProps {
     isEditing?: boolean;
     /** The selection changed or moved, as the frame reports it. The page is untrusted, so are the values. */
     onSelection?: (selection: FrameSelection) => void;
-    /** Esc, ← or → was pressed in the page while editing, without a selection to clear. */
+    /** Esc, ← or → was pressed in the page while editing, without a selection to clear; or a tag type key (`FrameKey`). */
     onKey?: (key: FrameKey) => void;
     /** The page's selectable elements changed, as the frame lists them; empty when not editing. Untrusted, too. */
     onElements?: (elements: FrameElement[]) => void;
@@ -45,6 +45,20 @@ interface TemplateFrameProps {
     onHover?: (id: number | null) => void;
     /** What to do with the selection: sent when it changes. */
     command?: FrameCommand | null;
+    /** The tag types' areas to draw on the page while editing: sent when they change. */
+    groups?: FrameGroup[];
+    /** The label of a look-alike area (`FrameGroup.isGhost`) was clicked: the area's id. Untrusted, too. */
+    onLookAlikeClick?: (id: number) => void;
+    /** The label of a tag type's area was clicked: the area's id. Untrusted, too. */
+    onTagTypeClick?: (id: number) => void;
+    /** The tag type whose settings are open, shown instead of the outlines (`FrameFocus`): sent when it changes. */
+    focus?: FrameFocus | null;
+    /** A part's pin or box was clicked in the focus: the part's position. Untrusted, too. */
+    onPartClick?: (index: number) => void;
+    /** A part's pin or box is hovered in the focus, or none (`null`). Untrusted, too. */
+    onPartHover?: (index: number | null) => void;
+    /** A click in the focus outside the tag type's place. */
+    onFocusClose?: () => void;
     /** Shown on the page, above the frame, at the frame's coordinates (e.g. the selection bar). */
     children?: ReactNode;
 }
@@ -59,6 +73,13 @@ const SELECTION = 'gx-frame-selection';
 const KEY = 'gx-frame-key';
 const TREE = 'gx-frame-tree';
 const HOVER = 'gx-frame-hover';
+const GROUPS = 'gx-frame-groups';
+const LOOK_ALIKE = 'gx-frame-look-alike';
+const TAG_TYPE = 'gx-frame-tag-type';
+const FOCUS = 'gx-frame-focus';
+const PART = 'gx-frame-part';
+const PART_HOVER = 'gx-frame-part-hover';
+const FOCUS_CLOSE = 'gx-frame-focus-close';
 
 // What the frame starts with. It tells the Studio it is ready, takes one document from it (`TemplateDocument`), makes a
 // `blob:` URL of each file (a stylesheet's placeholders swapped first), swaps the page's placeholders and writes the
@@ -130,11 +151,13 @@ const BOOTSTRAP = `<!DOCTYPE html><html><head><meta charset="utf-8"><script>
  * fetches at run time is not rewritten.
  *
  * Editing mode (`isEditing`) runs in the frame too (`startFrameEditing`): the frame gets the editing settings with the
- * page and again whenever they change (on or off, the language, the theme's colours), and `command`s for its
- * selection; it reports the selection (`onSelection`), the keys it passes on (`onKey`), its elements (`onElements`)
- * and the hovered one (`onHover`). Nothing else of the Studio goes into the frame.
+ * page and again whenever they change (on or off, the language, the theme's colours), `command`s for its
+ * selection and the tag types' areas to draw (`groups`); it reports the selection (`onSelection`), the keys it passes on (`onKey`), its elements (`onElements`),
+ * the hovered one (`onHover`) and a click on a look-alike's label (`onLookAlikeClick`) or a tag type's (`onTagTypeClick`). While a
+ * tag type's settings are open it gets the `focus` to show and reports a part's pin clicked (`onPartClick`) or hovered
+ * (`onPartHover`) and a click beside the place (`onFocusClose`). Nothing else of the Studio goes into the frame.
  */
-export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, children }: TemplateFrameProps) {
+export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page', isMobile = false, onLink, anchor = null, isEditing = false, onSelection, onKey, onElements, onHover, command = null, groups, onLookAlikeClick, onTagTypeClick, focus = null, onPartClick, onPartHover, onFocusClose, children }: TemplateFrameProps) {
     const { t } = useTranslation();
     const theme = useThemeStore((state) => state.theme);
     const { data: templateDocument } = useTemplateDocument(setId, path, cmsTemplate);
@@ -167,9 +190,36 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
                 command: command.name,
                 id: 'id' in command ? command.id : undefined,
                 area: 'area' in command ? command.area : undefined,
+                ids: 'ids' in command ? command.ids : undefined,
             }, '*');
         }
     }, [command]);
+
+    // The tag types' areas, for the frame to draw. Their ids are the frame's own, so they come from this page's tree
+    // (`onElements`) and are sent only once the frame has its page; only when they differ from the last ones sent to
+    // this page, which starts without any.
+    const sentGroupsRef = useRef('[]');
+
+    useEffect(() => {
+        const text = JSON.stringify(groups ?? []);
+
+        if (isAnsweredRef.current && text !== sentGroupsRef.current) {
+            sentGroupsRef.current = text;
+            frameRef.current?.contentWindow?.postMessage({ type: GROUPS, groups }, '*');
+        }
+    }, [groups]);
+
+    // The focus, likewise: only once the frame has its page, and only when it differs from the last one sent to it.
+    const sentFocusRef = useRef('null');
+
+    useEffect(() => {
+        const text = JSON.stringify(focus);
+
+        if (isAnsweredRef.current && text !== sentFocusRef.current) {
+            sentFocusRef.current = text;
+            frameRef.current?.contentWindow?.postMessage({ type: FOCUS, focus }, '*');
+        }
+    }, [focus]);
 
     // A layout effect, so the listener is there before the frame's script can post (a message is a task of its own).
     useLayoutEffect(() => {
@@ -191,6 +241,8 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
 
             isAnswered = true;
             isAnsweredRef.current = true;
+            sentGroupsRef.current = '[]';
+            sentFocusRef.current = 'null';
             // An opaque origin can only be addressed as `*`; the message goes to this frame's window only.
             frameWindow.postMessage({ type: DOCUMENT, ...templateDocument, hash: firstAnchor?.hash, editing: editingRef.current }, '*');
         }
@@ -228,7 +280,7 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
     }, [onLink]);
 
     useEffect(() => {
-        if (!onSelection && !onKey && !onElements && !onHover) {
+        if (!onSelection && !onKey && !onElements && !onHover && !onLookAlikeClick && !onTagTypeClick && !onPartClick && !onPartHover && !onFocusClose) {
             return;
         }
 
@@ -247,16 +299,26 @@ export function TemplateFrame({ setId, name, path, cmsTemplate, variant = 'page'
             } else if (data.type === KEY && 'key' in data && isFrameKey(data.key)) {
                 onKey?.(data.key);
             } else if (data.type === TREE && 'elements' in data && Array.isArray(data.elements) && data.elements.every(isFrameElement)) {
-                onElements?.(data.elements.map(({ id, parentId, tag, kind, text, hasBackground }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground })));
+                onElements?.(data.elements.map(({ id, parentId, tag, kind, text, hasBackground, selector, className }: FrameElement) => ({ id, parentId, tag, kind, text, hasBackground, selector, className })));
             } else if (data.type === HOVER && 'id' in data && (data.id === null || isId(data.id))) {
                 onHover?.(data.id);
+            } else if (data.type === LOOK_ALIKE && 'id' in data && isId(data.id)) {
+                onLookAlikeClick?.(data.id);
+            } else if (data.type === TAG_TYPE && 'id' in data && isId(data.id)) {
+                onTagTypeClick?.(data.id);
+            } else if (data.type === PART && 'index' in data && isIndex(data.index)) {
+                onPartClick?.(data.index);
+            } else if (data.type === PART_HOVER && 'index' in data && (data.index === null || isIndex(data.index))) {
+                onPartHover?.(data.index);
+            } else if (data.type === FOCUS_CLOSE) {
+                onFocusClose?.();
             }
         }
 
         window.addEventListener('message', report);
 
         return () => window.removeEventListener('message', report);
-    }, [onSelection, onKey, onElements, onHover]);
+    }, [onSelection, onKey, onElements, onHover, onLookAlikeClick, onTagTypeClick, onPartClick, onPartHover, onFocusClose]);
 
     return (
         <div className={isThumbnail ? styles.thumbnail : `${styles.page} ${isMobile ? styles.mobile : ''}`}>
@@ -305,13 +367,22 @@ function editingSettings(isEditing: boolean, t: TFunction, _theme: string): Fram
             fgPrimary: token('--fg-primary'),
             bgSurface: token('--bg-surface'),
             fgSecondaryRgb: token('--fg-secondary-rgb'),
+            fgSecondary: token('--fg-secondary'),
+            fgMuted: token('--fg-muted'),
+            bgPreviewStage: token('--bg-preview-stage'),
             font: token('--font-sans'),
+            durationState: token('--duration-state'),
+            easing: token('--easing'),
+            // Mockup `--c-tag` and `--c-static` are these tokens; its `--c-int` has none.
+            tagContent: token('--success'),
+            tagStatic: token('--fg-muted'),
+            tagIntegration: token('--fg-primary'),
         },
     };
 }
 
 function isFrameKey(value: unknown): value is FrameKey {
-    return value === 'Escape' || value === 'ArrowLeft' || value === 'ArrowRight';
+    return value === 'Escape' || value === 'ArrowLeft' || value === 'ArrowRight' || value === 'g' || value === 'G' || value === 'l' || value === 'Delete';
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -322,16 +393,20 @@ function isId(value: unknown): value is number {
     return Number.isSafeInteger(value) && (value as number) > 0;
 }
 
+function isIndex(value: unknown): value is number {
+    return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
 function isFrameElement(value: unknown): value is FrameElement {
     if (typeof value !== 'object' || value === null) {
         return false;
     }
 
-    const { id, parentId, tag, kind, text, hasBackground } = value as Partial<Record<keyof FrameElement, unknown>>;
+    const { id, parentId, tag, kind, text, hasBackground, selector, className } = value as Partial<Record<keyof FrameElement, unknown>>;
 
     return isId(id) && (parentId === null || isId(parentId)) && typeof tag === 'string' && typeof text === 'string'
         && (kind === 'container' || kind === 'heading' || kind === 'image' || kind === 'link' || kind === 'text')
-        && typeof hasBackground === 'boolean';
+        && typeof hasBackground === 'boolean' && typeof selector === 'string' && typeof className === 'string';
 }
 
 // A selection as the frame posts it; the page could post anything under that name.

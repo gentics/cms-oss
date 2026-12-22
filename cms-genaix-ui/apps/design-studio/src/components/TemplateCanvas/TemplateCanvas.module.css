@@ -116,6 +116,27 @@
   flex: 1;
 }
 
+/* How many tag types are on the template (mockup `.vcol .lab .badge.flat`): a badge without its background. */
+.tagTypeCount {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--font-size-overline);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A tag type on the template is not confirmed yet (mockup `.ov-todo`). */
+.review {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
 /* The thumbnail glows with the pointer on its card (mockup `.vframe:hover`). */
 .thumb {
   border-radius: var(--corner-xl);
@@ -175,6 +196,17 @@
 
 .currentIcon {
   color: var(--interactive);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--success);
+}
+
+.swatch[data-kind='static'] {
+  background: var(--fg-muted);
 }
 
 .position {

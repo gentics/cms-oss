@@ -64,6 +64,38 @@ describe('Select', () => {
         expect(trigger).toHaveFocus();
     });
 
+    it('is a compact choice in a line of text with size compact, opening like the default one', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <Select items={items} defaultValue="news">
+                <SelectTrigger aria-label="Page" size="compact">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {Object.entries(items).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                </SelectContent>
+            </Select>,
+            { wrapper: UiProvider },
+        );
+
+        const trigger = screen.getByRole('combobox', { name: 'Page' });
+
+        expect(trigger).toHaveAttribute('data-size', 'compact');
+        expect(trigger).toHaveTextContent('News');
+        expect(trigger).not.toHaveClass('border');
+
+        await user.click(trigger);
+        await user.click(await screen.findByRole('option', { name: 'Contact' }));
+        expect(trigger).toHaveTextContent('Contact');
+    });
+
+    it('has no size attribute by default', () => {
+        render(<PageSelect />, { wrapper: UiProvider });
+
+        expect(screen.getByRole('combobox', { name: 'Page' })).not.toHaveAttribute('data-size');
+    });
+
     it('is as wide as its container with fullWidth', () => {
         render(
             <Select items={{ news: 'News' }} defaultValue="news">

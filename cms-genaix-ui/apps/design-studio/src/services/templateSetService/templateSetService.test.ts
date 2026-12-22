@@ -11,6 +11,7 @@ import {
     cmsPreviewPage,
     ContentRepositoryRepairError,
     deleteTemplateSet,
+    fetchDecomposition,
     fetchSavedPageTypes,
     fetchSetTemplates,
     fetchTemplateFile,
@@ -25,9 +26,11 @@ import {
     publishTemplateSet,
     releaseDesignPlan,
     repairTemplateSetContentRepository,
+    saveTagTypes,
     saveTemplateSet,
     staticPage,
     templateFile,
+    TemplateSetChangedError,
     TemplateSetCheckError,
     TemplateSetConflictError,
     TemplateSetNameTakenError,
@@ -1292,7 +1295,7 @@ describe('repairTemplateSetContentRepository and cmsPreviewPage', () => {
 
         const { html, loadFile } = cmsPreviewPage(preview, openSet, `${pagesRoot}home.de.html`);
 
-        expect(html).toBe('<link rel="stylesheet" href="./css/site.css"><img src="https://cdn.example.com/a.png"><a href="/other">x</a>');
+        expect(html).toBe('<html><head><link rel="stylesheet" href="./css/site.css"></head><body><img src="https://cdn.example.com/a.png"><a href="/other">x</a></body></html>');
         expect(cmsPreviewPage(preview, openSet, `${pagesRoot}news/2026.de.html`).html).toContain('href="../css/site.css"');
         expect(await (await loadFile(`${pagesRoot}css/my site.css`)).text()).toBe('body {}');
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/portalimplementations/4/content/static/design/12/css/my%20site.css?branch=12');
@@ -1509,5 +1512,104 @@ describe('releaseDesignPlan', () => {
         await expect(releaseDesignPlan({ ...openSet, nodeId: null })).rejects.toEqual(new TemplateSetCheckError('noNode'));
         expect(requests(fetchMock).filter((request) => request.startsWith('POST'))).toEqual([]);
         expect(newSessionCmsAuthorization).not.toHaveBeenCalled();
+    });
+});
+
+describe('fetchDecomposition', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const path = 'branches/12/design/revisions/r0001-aaaa/decomposition.json';
+    const tagType = { id: 'tt-1', name: 'Card', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > main' }], parts: [{ id: 'p1', name: 'heading', element: 'h2', editors: 'editable' }] };
+
+    it('reads the revision\'s decomposition.json', async () => {
+        const decomposition = { revision_id: 'r0001-aaaa', page_types: [], locked_files: {}, tag_types: [tagType] };
+
+        stubCms({ [path]: decomposition });
+
+        expect(await fetchDecomposition('12', 'r0001-aaaa')).toEqual(decomposition);
+    });
+
+    it('has no tag types for a revision without it', async () => {
+        stubCms({});
+
+        expect(await fetchDecomposition('12', 'r0001-aaaa')).toEqual({ revision_id: 'r0001-aaaa', page_types: [], tag_types: [] });
+    });
+
+    it('throws for a file that is no JSON or no decomposition, and when it cannot be read', async () => {
+        for (const answer of ['{', { tag_types: {} }, { tag_types: [{ ...tagType, spots: [{ region_id: 'rg-1', page_type: 'home' }] }] }, { tag_types: [{ ...tagType, parts: [{ id: 'p1' }] }] }, 500]) {
+            stubCms({ [path]: answer });
+            await expect(fetchDecomposition('12', 'r0001-aaaa')).rejects.toThrow();
+        }
+    });
+});
+
+describe('saveTagTypes', () => {
+    const files = {
+        'branches/12/design/revisions/r0001-aaaa/revision.json': { id: 'r0001-aaaa', previous: null, label: 'Imported site.zip', by: 'ui', at: '2026-12-01T00:00:00Z' },
+        'branches/12/design/revisions/r0001-aaaa/decomposition.json': { revision_id: 'r0001-aaaa', page_types: [], locked_files: { 'variants/imported/pages/home.de.html': 'sha256:00' }, tag_types: [] },
+        'branches/12/design/revisions/r0001-aaaa/variants/imported/pages/home.de.html': '<html><h1>Start</h1></html>',
+        'branches/12/design/revisions/r0001-aaaa/variants/imported/pages/css/site.css': 'h1 { color: red }',
+        'branches/12/design/revisions/r0001-aaaa/notes.txt': 'kept',
+        'branches/12/design/revisions/r0001-aaaa/evidence/report.json': '{}',
+    };
+    const designJson = { ...design('Site', 'reviewed', '2026-12-01T00:00:00Z'), set_id: '12', current_revision: 'r0001-aaaa', revisions: [{ id: 'r0001-aaaa', previous: null, label: 'Imported site.zip', by: 'ui', at: '2026-12-01T00:00:00Z' }] };
+    const openSet = { id: '12', name: 'Site', status: 'reviewed' as const, versionCount: 1, pageCount: 1, updatedAt: new Date('2026-12-01T00:00:00Z'), nodeId: 41, currentRevision: 'r0001-aaaa', variant: 'imported' };
+    const tagTypes = [{ id: 'tt-1', name: 'Heading', kind: 'content' as const, reusable: false, confirmed: true, source: 'hand' as const, spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }], parts: [] }];
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('writes a new revision: the current one\'s files as they are, its revision.json and decomposition.json, then the design.json naming it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T09:00:00Z') });
+        vi.spyOn(crypto, 'randomUUID').mockReturnValue('7f3a0000-0000-4000-8000-000000000000');
+        const fetchMock = stubCms({ ...files, 'branches/12/design/design.json': designJson });
+
+        expect(await saveTagTypes(openSet, tagTypes)).toBe('r0002-7f3a');
+
+        const sent = await uploads(fetchMock);
+        const revision = 'branches/12/design/revisions/r0002-7f3a';
+
+        expect(sent.map((file) => file.path).sort()).toEqual([
+            'branches/12/design/design.json',
+            `${revision}/decomposition.json`,
+            `${revision}/notes.txt`,
+            `${revision}/revision.json`,
+            `${revision}/variants/imported/pages/css/site.css`,
+            `${revision}/variants/imported/pages/home.de.html`,
+        ]);
+        // The design.json last.
+        expect(sent.at(-1)!.path).toBe('branches/12/design/design.json');
+        expect(sent.find((file) => file.path.endsWith('home.de.html'))!.text).toBe('<html><h1>Start</h1></html>');
+        expect(JSON.parse(sent.find((file) => file.path.endsWith('revision.json'))!.text)).toEqual({ id: 'r0002-7f3a', previous: 'r0001-aaaa', label: 'Decomposed by hand', by: 'ui', at: '2026-12-17T09:00:00.000Z' });
+        expect(JSON.parse(sent.find((file) => file.path.endsWith('decomposition.json'))!.text)).toEqual({
+            revision_id: 'r0002-7f3a', page_types: [], locked_files: { 'variants/imported/pages/home.de.html': 'sha256:00' }, tag_types: tagTypes,
+        });
+        expect(JSON.parse(sent.at(-1)!.text)).toEqual({
+            ...designJson,
+            status: 'decomposed',
+            current_revision: 'r0002-7f3a',
+            revisions: [...designJson.revisions, { id: 'r0002-7f3a', previous: 'r0001-aaaa', label: 'Decomposed by hand', by: 'ui', at: '2026-12-17T09:00:00.000Z' }],
+        });
+
+        // Read again: the set on its new revision, with the tag types.
+        expect(await fetchTemplateSet('12')).toMatchObject({ status: 'decomposed', currentRevision: 'r0002-7f3a', versionCount: 2 });
+        expect((await fetchDecomposition('12', 'r0002-7f3a')).tag_types).toEqual(tagTypes);
+    });
+
+    it('moves no pointer when the set has another current revision by then, and throws a TemplateSetChangedError', async () => {
+        const fetchMock = stubCms({ ...files, 'branches/12/design/design.json': { ...designJson, current_revision: 'r0002-bbbb' } });
+
+        await expect(saveTagTypes(openSet, tagTypes)).rejects.toBeInstanceOf(TemplateSetChangedError);
+        expect((await uploads(fetchMock)).map((file) => file.path)).not.toContain('branches/12/design/design.json');
+    });
+
+    it('writes no design.json when a file cannot be copied', async () => {
+        const fetchMock = stubCms({ ...files, 'branches/12/design/revisions/r0001-aaaa/notes.txt': 500, 'branches/12/design/design.json': designJson });
+
+        await expect(saveTagTypes(openSet, tagTypes)).rejects.toThrow();
+        expect(await uploads(fetchMock)).toEqual([]);
     });
 });

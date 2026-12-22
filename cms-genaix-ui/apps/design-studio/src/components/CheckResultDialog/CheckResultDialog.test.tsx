@@ -44,13 +44,16 @@ describe('CheckResultDialog', () => {
         expect(onClose).toHaveBeenCalled();
     });
 
-    it('offers to acknowledge when only warnings are left', async () => {
-        const { onAcknowledge } = renderDialog([warning], [warning.id]);
+    it('offers to acknowledge when only warnings are left, or to cancel', async () => {
+        const { onAcknowledge, onClose } = renderDialog([warning], [warning.id]);
         const dialog = await screen.findByRole('dialog', { name: 'Check not passed' });
 
         expect(within(dialog).getByText('Only warnings are left. Acknowledge them to pass the check.')).toBeInTheDocument();
         await userEvent.click(within(dialog).getByRole('button', { name: 'Acknowledge warnings' }));
         expect(onAcknowledge).toHaveBeenCalledTimes(1);
+
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(onClose).toHaveBeenCalled();
     });
 
     it('cannot acknowledge twice while the check runs', async () => {

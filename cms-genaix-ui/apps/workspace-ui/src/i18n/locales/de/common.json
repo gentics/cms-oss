@@ -791,8 +791,16 @@
             "sources": "Quellen",
             "disclosure": "Aufklapp-Überschrift",
             "section": "Wartet auf Ihre Freigabe",
+            "row": "Listenzeile",
+            "rowText": "Tagtyp 1",
             "tile": "Neu-Kachel",
-            "tileText": "Neues Template-Set"
+            "tileText": "Neues Template-Set",
+            "outline": "Umrandet, neben einer Einstellung",
+            "outlineText": "Alle verknüpfen",
+            "segment": "Segment-Umschalter",
+            "segmentContent": "Inhalt",
+            "segmentLayout": "Nur Layout",
+            "fullWidth": "Volle Breite"
         },
         "checkbox": {
             "title": "Checkbox",
@@ -806,7 +814,9 @@
         "input": {
             "title": "Eingabefeld",
             "label": "Benutzername",
-            "placeholder": "Benutzernamen eingeben"
+            "placeholder": "Benutzernamen eingeben",
+            "inline": "Inline, dort bearbeitet, wo es steht",
+            "inlineValue": "Tagtyp 1"
         },
         "textarea": {
             "title": "Mehrzeiliges Feld",
@@ -822,7 +832,9 @@
             "home": "Startseite",
             "news": "Aktuelles",
             "contact": "Kontakt",
-            "fullWidth": "Volle Breite"
+            "fullWidth": "Volle Breite",
+            "compact": "Kompakt, in einer Textzeile",
+            "compactText": "Angezeigt auf"
         },
         "tabs": {
             "title": "Tabs",

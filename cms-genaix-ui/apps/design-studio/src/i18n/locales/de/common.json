@@ -130,7 +130,7 @@
                 "blockingBadge": "Blockierend",
                 "warning": "Warnung",
                 "acknowledge": "Warnungen bestätigen",
-                "close": "Schließen"
+                "cancel": "Abbrechen"
             }
         },
         "publish": {
@@ -146,6 +146,8 @@
             "templates": "Templates",
             "allTemplates": "Alle Templates",
             "allTemplatesTitle": "Alle Templates (Esc)",
+            "backToTemplate": "Zurück zum Template {{name}}",
+            "backToTemplateTitle": "Zurück zum Template (Esc)",
             "previous": "Vorheriges Template (←)",
             "next": "Nächstes Template (→)",
             "open": "{{name}} öffnen",
@@ -156,19 +158,16 @@
             "empty": "Diese Version hat noch keine Templates.",
             "loadFailed": "Die Templates konnten nicht geladen werden.",
             "editOn": "Bearbeiten",
-            "editOff": "Bearbeiten beenden"
+            "editOff": "Bearbeiten beenden",
+            "tagTypeCount_one": "1 Tagtyp",
+            "tagTypeCount_other": "{{count}} Tagtypen",
+            "review": "Prüfen"
         },
         "panel": {
             "label": "Bereich",
-            "tabs": {
-                "tagTypes": "Tagtypen",
-                "checks": "Prüfungen",
-                "publishing": "Publizieren"
-            },
+            "templates": "Templates",
             "empty": {
-                "tagTypes": "Noch keine Tagtypen.",
-                "checks": "Noch keine Prüfungen.",
-                "publishing": "Noch nichts zu publizieren."
+                "tagTypes": "Noch keine Tagtypen."
             },
             "toggle": "Bereich auf- / zuklappen",
             "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
@@ -199,6 +198,130 @@
             "background": "Hintergrund",
             "quoteOpen": "„",
             "quoteClose": "“"
+        },
+        "tagTypes": {
+            "part": {
+                "heading": "Überschrift",
+                "text": "Text",
+                "image": "Bild",
+                "link": "Link",
+                "background": "Hintergrund"
+            },
+            "newName": "Tagtyp {{n}}",
+            "listName": "{{name}}-Liste",
+            "group": "Tagtyp anlegen (G)",
+            "splitOff": "Aus „{{name}}“ als eigenen Tagtyp herauslösen (G)",
+            "combine": "Zusammenfassen",
+            "combineTitle_one": "{{count}} Tagtyp zu einem zusammenfassen",
+            "combineTitle_other": "{{count}} Tagtypen zu einem zusammenfassen",
+            "addTo": "Zu „{{name}}“ hinzufügen",
+            "sameAs": "Wie {{name}} (L)",
+            "sameAsLink": "Wie {{name}} · klicken zum Verknüpfen",
+            "takeOut": "Aus dem Tagtyp nehmen (Entf)",
+            "dissolve": "Tagtyp auflösen (Umschalt+G)",
+            "blocked": {
+                "integration": "Integrationsblock: Sein Datenmodell kann nicht geändert werden",
+                "static": "Statisches Markup – zuerst als Tagtyp markieren",
+                "outside": "Liegt außerhalb von „{{name}}“, das auch an anderen Stellen verwendet wird"
+            },
+            "repeatTitle": "Wiederholung erkannt",
+            "repeatPlain": "Statisch gruppieren",
+            "repeatList": "Als Wiederholung speichern",
+            "repeatListDescription": "Ein Tagtyp für alle {{count}} Einträge – als Liste erweiterbar.",
+            "alsoAloneOn": "{{name}} kommt auf {{pages}} auch allein vor – dort bleibt es ein eigener Tagtyp",
+            "cancel": "Abbrechen",
+            "undo": "Rückgängig",
+            "toast": {
+                "created": "„{{name}}“ angelegt",
+                "splitOff": "„{{name}}“ aus „{{from}}“ herausgelöst",
+                "combined_one": "{{count}} Tagtyp zu „{{name}}“ zusammengefasst",
+                "combined_other": "{{count}} Tagtypen zu „{{name}}“ zusammengefasst",
+                "added": "Zu „{{name}}“ hinzugefügt",
+                "linked": "Mit „{{name}}“ verknüpft",
+                "takenOut_one": "{{count}} Element herausgenommen",
+                "takenOut_other": "{{count}} Elemente herausgenommen",
+                "dissolved": "„{{name}}“ aufgelöst",
+                "saved": "Tagtypen gespeichert",
+                "discarded": "„{{name}}“ verworfen – nicht bestätigt"
+            },
+            "kind": {
+                "content": "Inhalt",
+                "layout_only": "Nur Layout",
+                "integration": "Externe Daten",
+                "list": "Wiederholt sich"
+            },
+            "list": "Tagtypen des Sets",
+            "confirmed": "Bestätigt",
+            "review": "Prüfen",
+            "placeName": "{{name}} {{n}}",
+            "spots_one": "{{count}} Stelle",
+            "spots_other": "{{count}} Stellen",
+            "save": "Speichern",
+            "saveTitle": "Die Tagtypen als neue Version speichern",
+            "unsaved": "Nicht gespeichert",
+            "loadFailed": "Die Tagtypen konnten nicht geladen werden.",
+            "saveFailed": "Die Tagtypen konnten nicht gespeichert werden.",
+            "changedMeanwhile": "Jemand hat das Set inzwischen gespeichert. Laden Sie es neu, um diese Version zu sehen.",
+            "edit": "Einstellungen des Tagtyps öffnen",
+            "settings": {
+                "label": "Einstellungen von „{{name}}“",
+                "back": "Alle Tagtypen",
+                "name": "Name des Tagtyps",
+                "reusable": "Wiederverwendbar",
+                "reusableDescription": "Kommt in den Baukasten. Redakteure können ihn auf jeder Seite einfügen, andere Templates nutzen ihn auch.",
+                "only": "Nur in diesem Template",
+                "onlyDescription": "Fest an dieser Stelle eingebaut. Immer hier, kann nicht verschoben oder anderswo genutzt werden.",
+                "type": "Typ",
+                "contentHint": "Redakteure füllen ihn aus.",
+                "layoutHint": "Reines Markup. Niemand bearbeitet es.",
+                "integrationHint": "Wird aus einem anderen System befüllt.",
+                "linkAll": "Alle verknüpfen",
+                "linkAllTitle": "+{{count}} gleich · {{template}}",
+                "info": "Erklärungen",
+                "change": "Was können Redakteure ändern?",
+                "changeHint": "Die Nummern entsprechen den Stellen in der Vorschau. Klicken Sie eine an, um Details zu sehen.",
+                "externalHead": "Was braucht der externe Dienst?",
+                "externalInfo": "Die Anbindung an den Dienst steckt schon im HTML. Hier stehen nur die Felder, die er auf der Seite braucht – z. B. ein E-Mail-Feld und ein Absende-Button für eine Newsletter-Anmeldung. Redakteure können sie nicht ändern.",
+                "role": "Rolle",
+                "roleInput": "Eingabefeld",
+                "roleButton": "Button · Absenden",
+                "roleOutput": "Anzeige",
+                "inputTypes": {
+                    "text": "Text",
+                    "email": "E-Mail",
+                    "password": "Passwort",
+                    "number": "Zahl",
+                    "tel": "Telefon",
+                    "url": "Webadresse",
+                    "date": "Datum",
+                    "time": "Uhrzeit",
+                    "checkbox": "Ankreuzfeld",
+                    "radio": "Auswahlknopf",
+                    "file": "Datei-Upload"
+                },
+                "contentNeedsParts": "Zuerst Teile mit „Hinzufügen zu“ ergänzen.",
+                "staticBody": "Bleibt genau so, wie es im Template ist. Redakteure können hier nichts ändern.",
+                "parts": "Teile",
+                "partName": "Name",
+                "editable": "Bearbeitbar",
+                "required": "Pflicht",
+                "fixed": "Fest",
+                "removePart": "Teil entfernen",
+                "lastPart": "Der letzte Teil kann nicht entfernt werden. Stattdessen auf „Nur Layout“ umstellen.",
+                "confirm": "Bestätigen",
+                "updated": "Tagtyp aktualisiert",
+                "dissolve": "„{{name}}“ auflösen"
+            },
+            "fieldType": {
+                "string": "Kurzer Text",
+                "text": "Text",
+                "html": "Formatierter Text",
+                "image": "Bild",
+                "link": "Link",
+                "select": "Auswahlliste",
+                "reference": "Verweis auf Inhalte",
+                "input": "Eingabefeld"
+            }
         }
     }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { useEditingStore } from './useEditingStore';
 
-const elements = [{ id: 1, parentId: null, tag: 'h1', kind: 'heading' as const, text: 'Welcome', hasBackground: false }];
+const elements = [{ id: 1, parentId: null, tag: 'h1', kind: 'heading' as const, text: 'Welcome', hasBackground: false, selector: 'body > h1', className: '' }];
 const selection = { count: 1, canSelectParent: false, rect: null, viewport: { width: 1000, height: 700 }, ids: [1] };
 
 // What the frame of the open template reported.

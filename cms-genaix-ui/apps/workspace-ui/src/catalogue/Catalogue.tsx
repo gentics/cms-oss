@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, MicIcon, PencilIcon, PlusIcon, QuoteIcon, SaveIcon, SlidersHorizontalIcon, TrashIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LinkIcon, MicIcon, PencilIcon, PlusIcon, QuoteIcon, SaveIcon, SlidersHorizontalIcon, TrashIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -228,6 +228,18 @@ export function Catalogue() {
                                 {t('catalogue.buttons.section')}
                             </Button>
                         </State>
+                        <State label={t('catalogue.buttons.row')}>
+                            <div className={styles.panelList}>
+                                <Button variant="row" size="row" aria-expanded>
+                                    <ChevronDownIcon size={16} />
+                                    {t('catalogue.buttons.rowText')}
+                                </Button>
+                                <Button variant="row" size="row" aria-expanded={false}>
+                                    <ChevronRightIcon size={16} />
+                                    {t('catalogue.buttons.rowText')}
+                                </Button>
+                            </div>
+                        </State>
                         <State label={t('catalogue.buttons.tile')}>
                             <Button variant="tile">
                                 <PlusIcon />
@@ -237,6 +249,29 @@ export function Catalogue() {
                                 <PlusIcon />
                                 {t('catalogue.states.disabled')}
                             </Button>
+                        </State>
+                        <State label={t('catalogue.buttons.outline')}>
+                            <Button variant="outline" aria-pressed={false}>
+                                <LinkIcon size={14} />
+                                {t('catalogue.buttons.outlineText')}
+                            </Button>
+                            <Button variant="outline" aria-pressed>
+                                <LinkIcon size={14} />
+                                {t('catalogue.buttons.outlineText')}
+                            </Button>
+                            <Button variant="outline" disabled>{t('catalogue.states.disabled')}</Button>
+                        </State>
+                        <State label={t('catalogue.buttons.segment')}>
+                            <div className={styles.segments} role="group" aria-label={t('catalogue.buttons.segment')}>
+                                <Button variant="segment" size="segment" aria-pressed>{t('catalogue.buttons.segmentContent')}</Button>
+                                <Button variant="segment" size="segment" aria-pressed={false}>{t('catalogue.buttons.segmentLayout')}</Button>
+                                <Button variant="segment" size="segment" aria-pressed={false} disabled>{t('catalogue.states.disabled')}</Button>
+                            </div>
+                        </State>
+                        <State label={t('catalogue.buttons.fullWidth')}>
+                            <div className={styles.panelList}>
+                                <Button variant="primary" size="sm" fullWidth>{t('catalogue.buttons.save')}</Button>
+                            </div>
                         </State>
                         <State label={t('catalogue.buttons.pressed')}>
                             <Button variant="ghost" size="sm" aria-pressed>
@@ -331,6 +366,11 @@ export function Catalogue() {
                                 </div>
                             </State>
                         ))}
+                        <State label={t('catalogue.input.inline')}>
+                            <div className={styles.panelList}>
+                                <Input variant="inline" aria-label={t('catalogue.input.label')} defaultValue={t('catalogue.input.inlineValue')} />
+                            </div>
+                        </State>
                     </div>
                 </Section>
 
@@ -396,6 +436,23 @@ export function Catalogue() {
                                     </SelectContent>
                                 </Select>
                             </div>
+                        </State>
+                        <State label={t('catalogue.select.compact')}>
+                            <p className={styles.compactLine}>
+                                {t('catalogue.select.compactText')}
+                                <Select items={pageItems} defaultValue="news">
+                                    <SelectTrigger aria-label={t('catalogue.select.label')} size="compact">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(pageItems).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </p>
                         </State>
                     </div>
                 </Section>

@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router';
 import { BoxIcon, ChevronDownIcon, PlusIcon, SearchIcon, TrashIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,7 @@ import { TemplateCard } from '@/components/TemplateCard/TemplateCard';
 import { TEMPLATE_IMPORT_MAX_BYTES } from '@/helper/templateImport/templateImport';
 import { useCmsMasterNodes } from '@/hooks/useCmsQueries';
 import { useMe } from '@/hooks/useGenaixQueries';
-import { useDeleteTemplateSet, useImportTemplateSet, useTemplateSets } from '@/hooks/useTemplateSetQueries';
+import { useDeleteTemplateSet, useDeletingTemplateSetIds, useImportTemplateSet, useTemplateSets } from '@/hooks/useTemplateSetQueries';
 import type { TemplateSet } from '@/services/templateSetService/templateSetService';
 
 import styles from './StartPage.module.css';
@@ -26,10 +27,11 @@ import styles from './StartPage.module.css';
  * is made for it, so the tile is disabled while no node is picked. Without a set of the node, the outline of a card
  * says there is none yet. "Find a set" filters the cards by name as you type; Escape clears it. A card's delete button
  * asks first, in a dialog naming the set, its number of versions and that this cannot be undone, and only then
- * deletes it (`useDeleteTemplateSet`); a toast says when it is deleted.
+ * deletes it (`useDeleteTemplateSet`, which also says when it is deleted, in a toast): until it is gone, its card is covered by the loading skeleton and takes no
+ * clicks (`useDeletingTemplateSetIds`).
  * The tile opens "New template set" (`NewTemplateSetDialog`): an import creates a set for the picked node
  * (`useImportTemplateSet`: a CMS branch and its `design.json`), which goes to the top; the dialog closes only then,
- * with a toast, and stays open when it fails. "From a briefing" is disabled until a later ticket.
+ * with a toast, and the new set opens in its editor (`/sets/$setId`); the dialog stays open when it fails. "From a briefing" is disabled until a later ticket.
  */
 export function StartPage() {
     const { t } = useTranslation();
@@ -45,9 +47,11 @@ export function StartPage() {
     // The node's sets, and those that belong to no node (user decision 2026-12-16).
     const allTemplateSets = everyTemplateSet.filter((set) => set.nodeId === null || set.nodeId === nodeId);
     const deleteSet = useDeleteTemplateSet();
+    const deletingIds = useDeletingTemplateSetIds();
     const importSet = useImportTemplateSet();
     const [isNewOpen, setIsNewOpen] = useState(false);
     const toast = useToast();
+    const navigate = useNavigate();
     // The upload limit GenAIx names for this user, read with the access check (`DesignAccessGate`).
     const maxBytes = useMe().data?.capabilities.upload_max_bytes ?? TEMPLATE_IMPORT_MAX_BYTES;
     // The set the delete dialog asks about; none while it is closed.
@@ -129,6 +133,7 @@ export function StartPage() {
                             pageCount={set.pageCount}
                             updatedAt={set.updatedAt}
                             onDelete={() => setSetToDelete(set)}
+                            isDeleting={deletingIds.includes(set.id)}
                         />
                     ))}
 
@@ -161,9 +166,7 @@ export function StartPage() {
                             size="sm"
                             onClick={() => {
                                 if (setToDelete) {
-                                    deleteSet.mutate(setToDelete.id, {
-                                        onSuccess: () => toast.add({ title: t('studio.templateSets.deleted', { name: setToDelete.name }), type: 'success' }),
-                                    });
+                                    deleteSet.mutate(setToDelete.id);
                                 }
 
                                 setSetToDelete(null);
@@ -185,9 +188,11 @@ export function StartPage() {
                         return;
                     }
 
-                    await importSet.mutateAsync({ name, nodeId, templateImport });
+                    const set = await importSet.mutateAsync({ name, nodeId, templateImport });
+
                     setIsNewOpen(false);
                     toast.add({ title: t('studio.newSet.imported'), type: 'success' });
+                    void navigate({ to: '/sets/$setId', params: { setId: set.id } });
                 }}
             />
         </main>

@@ -1,14 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 
+import { useToast } from '@shared/components/ui/use-toast';
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
 import { buildTemplateDocument } from '@/helper/designPage/designPage';
+import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
 import {
     checkTemplateSet,
     cmsPreviewPage,
     deleteTemplateSet,
+    fetchDecomposition,
     fetchSavedPageTypes,
     fetchSetTemplates,
     fetchTemplateFile,
@@ -21,8 +25,10 @@ import {
     publishTemplateSet,
     repairTemplateSetContentRepository,
     type SavedPageType,
+    saveTagTypes,
     saveTemplateSet,
     type TemplateSet,
+    TemplateSetChangedError,
     TemplateSetNameTakenError,
 } from '@/services/templateSetService/templateSetService';
 
@@ -44,6 +50,10 @@ export const templateSetKeys = {
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
     /** The page types of a revision of a set that its first save gave a CMS template (`fetchSavedPageTypes`). */
     saved: (id: string, revisionId: string) => ['template-sets', 'set', id, 'saved', revisionId] as const,
+    /** The `decomposition.json` of a revision of a set. */
+    decomposition: (id: string, revisionId: string) => ['template-sets', 'set', id, 'decomposition', revisionId] as const,
+    /** The mutation that deletes a set (`useDeleteTemplateSet`), for the deletes under way (`useDeletingTemplateSetIds`). */
+    deleteSet: () => ['template-sets', 'delete'] as const,
 };
 
 /** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
@@ -120,20 +130,38 @@ export function useTemplateDocument(id: string, path: string, cmsTemplate?: Save
 
 /**
  * Deletes a template set (`deleteTemplateSet`, the set's id as the variable). Once deleted, the set leaves the cached
- * list at once and the list is read again; a notification if deleting fails.
+ * list at once and the list is read again, and a toast says "Set “X” deleted"; a notification if deleting fails. Both
+ * come from the mutation itself, so each delete gets its own, also when several run at once or the page that started
+ * it is gone (callbacks passed to `mutate` are only called for the last call of a mounted component).
  */
 export function useDeleteTemplateSet() {
     const queryClient = useQueryClient();
+    const toast = useToast();
+    const { t } = useTranslation();
 
     return useMutation({
+        mutationKey: templateSetKeys.deleteSet(),
         mutationFn: (id: string) => deleteTemplateSet(id),
         onSuccess: (_result, id) => {
+            // Its name, read before it leaves the list.
+            const name = queryClient.getQueryData<TemplateSet[]>(templateSetKeys.list())?.find((set) => set.id === id)?.name ?? '';
+
+            toast.add({ title: t('studio.templateSets.deleted', { name }), type: 'success' });
             queryClient.setQueryData<TemplateSet[]>(templateSetKeys.list(), (sets) => sets?.filter((set) => set.id !== id));
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
         },
         onError: (error) => {
             useErrorNotificationStore.getState().addError({ messageKey: 'studio.templateSets.deleteFailed', detailKey: errorMessageKey(error) });
         },
+    });
+}
+
+/** The ids of the sets being deleted (`useDeleteTemplateSet`, still pending), e.g. for the overview's loading cards. */
+export function useDeletingTemplateSetIds() {
+    return useMutationState({
+        filters: { mutationKey: templateSetKeys.deleteSet(), status: 'pending' },
+        // The only mutation with this key is `useDeleteTemplateSet`'s, whose variable is the set's id.
+        select: (mutation) => mutation.state.variables as string,
     });
 }
 
@@ -221,6 +249,44 @@ export function usePublishTemplateSet() {
         mutationFn: (set: OpenTemplateSet) => publishTemplateSet(set),
         onSuccess: (_result, set) => {
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.cmsDocuments(set.id) });
+        },
+    });
+}
+
+/**
+ * The decomposition of the revision `revisionId` of the set `id` (`fetchDecomposition`); none, without a request,
+ * unless `isEnabled` (a set without a variant has none). A revision never changes, so it is not read again while
+ * cached. A notification once loading it has failed for good.
+ */
+export function useDecomposition(id: string, revisionId: string, isEnabled = true) {
+    return useQuery({
+        queryKey: templateSetKeys.decomposition(id, revisionId),
+        queryFn: ({ signal }) => fetchDecomposition(id, revisionId, signal),
+        enabled: isEnabled,
+        staleTime: Infinity,
+        meta: { errorMessageKey: 'studio.tagTypes.loadFailed' },
+    });
+}
+
+/**
+ * Saves tag types as a new revision of a set (`saveTagTypes`, variables: the set as opened and the tag types),
+ * resolving its id. Then the set and the list are read again, so the set opens on its new revision. A notification if
+ * it fails; another revision made current meanwhile (`TemplateSetChangedError`) has its own message.
+ */
+export function useSaveTagTypes() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: ({ set, tagTypes }: { set: OpenTemplateSet; tagTypes: TagType[] }) => saveTagTypes(set, tagTypes),
+        onSuccess: (_revisionId, { set }) => {
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
+            void queryClient.invalidateQueries({ queryKey: templateSetKeys.list() });
+        },
+        onError: (error) => {
+            useErrorNotificationStore.getState().addError({
+                messageKey: 'studio.tagTypes.saveFailed',
+                detailKey: error instanceof TemplateSetChangedError ? 'studio.tagTypes.changedMeanwhile' : errorMessageKey(error),
+            });
         },
     });
 }

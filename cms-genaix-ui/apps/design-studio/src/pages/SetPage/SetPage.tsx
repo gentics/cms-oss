@@ -29,7 +29,7 @@ export function SetPage() {
                     <div className={styles.canvas}>
                         <TemplateCanvas setId={set.id} revisionId={set.currentRevision} variant={set.variant} onShowPanel={() => setIsPanelShown(true)} />
                     </div>
-                    <SetPanel onHide={() => setIsPanelShown(false)} />
+                    <SetPanel setId={set.id} revisionId={set.currentRevision} variant={set.variant} onHide={() => setIsPanelShown(false)} />
                 </>
             )}
             {isSuccess && set === null && (

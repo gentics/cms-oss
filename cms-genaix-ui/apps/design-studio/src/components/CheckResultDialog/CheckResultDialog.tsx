@@ -21,7 +21,7 @@ interface CheckResultDialogProps {
 /**
  * Why a set's check did not pass (`checkTemplateSet`): every failing check, the blocking ones first. A blocking finding
  * cannot be waived (`transitionPlan`, "Quality gates"); when only warnings are left, "Acknowledge warnings" checks again
- * with their ids, which passes.
+ * with their ids, which passes. The dialog's own close button closes it; with only warnings "Cancel" does too.
  */
 export function CheckResultDialog({ checks, acknowledgeable, isPending, onAcknowledge, onClose }: CheckResultDialogProps) {
     const { t } = useTranslation();
@@ -50,15 +50,15 @@ export function CheckResultDialog({ checks, acknowledgeable, isPending, onAcknow
                         })}
                     </ul>
                 </DialogBody>
-                <DialogFooter>
-                    <Button variant="secondary" size="sm" onClick={onClose}>{t('studio.check.refused.close')}</Button>
-                    {onlyWarnings && (
+                {onlyWarnings && (
+                    <DialogFooter>
+                        <Button variant="secondary" size="sm" onClick={onClose}>{t('studio.check.refused.cancel')}</Button>
                         <Button variant="primary" size="sm" aria-busy={isPending} disabled={isPending} onClick={onAcknowledge}>
                             {isPending && <LoaderCircleIcon size={14} className={styles.spinner} />}
                             {t('studio.check.refused.acknowledge')}
                         </Button>
-                    )}
-                </DialogFooter>
+                    </DialogFooter>
+                )}
             </DialogContent>
         </Dialog>
     );

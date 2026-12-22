@@ -130,7 +130,7 @@
                 "blockingBadge": "Blocking",
                 "warning": "Warning",
                 "acknowledge": "Acknowledge warnings",
-                "close": "Close"
+                "cancel": "Cancel"
             }
         },
         "publish": {
@@ -146,6 +146,8 @@
             "templates": "Templates",
             "allTemplates": "All templates",
             "allTemplatesTitle": "All templates (Esc)",
+            "backToTemplate": "Back to the template {{name}}",
+            "backToTemplateTitle": "Back to the template (Esc)",
             "previous": "Previous template (←)",
             "next": "Next template (→)",
             "open": "Open {{name}}",
@@ -156,19 +158,16 @@
             "empty": "This version has no templates yet.",
             "loadFailed": "The templates could not be loaded.",
             "editOn": "Edit",
-            "editOff": "Stop editing"
+            "editOff": "Stop editing",
+            "tagTypeCount_one": "1 tag type",
+            "tagTypeCount_other": "{{count}} tag types",
+            "review": "Review"
         },
         "panel": {
             "label": "Panel",
-            "tabs": {
-                "tagTypes": "Tag types",
-                "checks": "Checks",
-                "publishing": "Publishing"
-            },
+            "templates": "Templates",
             "empty": {
-                "tagTypes": "No tag types yet.",
-                "checks": "No checks yet.",
-                "publishing": "Nothing to publish yet."
+                "tagTypes": "No tag types yet."
             },
             "toggle": "Expand / collapse panel",
             "resize": "Resize the panel (drag or arrow keys)"
@@ -199,6 +198,130 @@
             "background": "Background",
             "quoteOpen": "“",
             "quoteClose": "”"
+        },
+        "tagTypes": {
+            "part": {
+                "heading": "heading",
+                "text": "text",
+                "image": "image",
+                "link": "link",
+                "background": "background"
+            },
+            "newName": "Tag type {{n}}",
+            "listName": "{{name}} list",
+            "group": "Create tag type (G)",
+            "splitOff": "Split off from “{{name}}” into a tag type of its own (G)",
+            "combine": "Combine",
+            "combineTitle_one": "Combine {{count}} tag type into one",
+            "combineTitle_other": "Combine {{count}} tag types into one",
+            "addTo": "Add to “{{name}}”",
+            "sameAs": "Same as {{name}} (L)",
+            "sameAsLink": "Same as {{name}} · click to link",
+            "takeOut": "Take out of the tag type (Del)",
+            "dissolve": "Dissolve tag type (Shift+G)",
+            "blocked": {
+                "integration": "Integration block: its data model cannot be changed",
+                "static": "Static markup – mark it as a tag type first",
+                "outside": "Lies outside “{{name}}”, which is used in other places too"
+            },
+            "repeatTitle": "Repetition detected",
+            "repeatPlain": "Group statically",
+            "repeatList": "Save as repetition",
+            "repeatListDescription": "One tag type for all {{count}} items – extendable as a list.",
+            "alsoAloneOn": "{{name}} also appears alone on {{pages}} – it stays a tag type of its own there",
+            "cancel": "Cancel",
+            "undo": "Undo",
+            "toast": {
+                "created": "“{{name}}” created",
+                "splitOff": "“{{name}}” split off from “{{from}}”",
+                "combined_one": "{{count}} tag type combined into “{{name}}”",
+                "combined_other": "{{count}} tag types combined into “{{name}}”",
+                "added": "Added to “{{name}}”",
+                "linked": "Linked with “{{name}}”",
+                "takenOut_one": "{{count}} element taken out",
+                "takenOut_other": "{{count}} elements taken out",
+                "dissolved": "“{{name}}” dissolved",
+                "saved": "Tag types saved",
+                "discarded": "“{{name}}” discarded – not confirmed"
+            },
+            "kind": {
+                "content": "Content",
+                "layout_only": "Layout only",
+                "integration": "External data",
+                "list": "Repeats"
+            },
+            "list": "Tag types of the set",
+            "confirmed": "Confirmed",
+            "review": "Review",
+            "placeName": "{{name}} {{n}}",
+            "spots_one": "{{count}} place",
+            "spots_other": "{{count}} places",
+            "save": "Save",
+            "saveTitle": "Save the tag types as a new version",
+            "unsaved": "Not saved",
+            "loadFailed": "The tag types could not be loaded.",
+            "saveFailed": "The tag types could not be saved.",
+            "changedMeanwhile": "Someone saved the set in the meantime. Reload it to see their version.",
+            "edit": "Open the tag type's settings",
+            "settings": {
+                "label": "Settings of “{{name}}”",
+                "back": "All tag types",
+                "name": "Tag type name",
+                "reusable": "Reusable",
+                "reusableDescription": "Goes into the toolkit. Editors can add it on any page, other templates use it too.",
+                "only": "Only in this template",
+                "onlyDescription": "Built into this spot. Always here, can’t be moved or used elsewhere.",
+                "type": "Type",
+                "contentHint": "Editors fill it in.",
+                "layoutHint": "Plain markup. Nobody edits it.",
+                "integrationHint": "Filled from another system.",
+                "linkAll": "Link all",
+                "linkAllTitle": "+{{count}} alike · {{template}}",
+                "info": "Explanations",
+                "change": "What can editors change?",
+                "changeHint": "Numbers match the spots in the preview. Click one to see details.",
+                "externalHead": "What does the external service need?",
+                "externalInfo": "The connection to the service is already in the HTML. Only the fields it needs on the page are listed here – e.g. an e-mail field and a submit button for a newsletter sign-up. Editors can't change them.",
+                "role": "Role",
+                "roleInput": "Input field",
+                "roleButton": "Button · Submit",
+                "roleOutput": "Display",
+                "inputTypes": {
+                    "text": "Text",
+                    "email": "Email",
+                    "password": "Password",
+                    "number": "Number",
+                    "tel": "Phone",
+                    "url": "Web address",
+                    "date": "Date",
+                    "time": "Time",
+                    "checkbox": "Checkbox",
+                    "radio": "Radio button",
+                    "file": "File upload"
+                },
+                "contentNeedsParts": "Add parts with “Add to” first.",
+                "staticBody": "Stays exactly as it is in the template. Editors can’t change anything here.",
+                "parts": "Parts",
+                "partName": "Name",
+                "editable": "Editable",
+                "required": "Required",
+                "fixed": "Fixed",
+                "removePart": "Remove part",
+                "lastPart": "The last part can’t be removed. Switch to Layout only instead.",
+                "confirm": "Confirm",
+                "updated": "Tag type updated",
+                "dissolve": "Dissolve “{{name}}”"
+            },
+            "fieldType": {
+                "string": "Short text",
+                "text": "Text",
+                "html": "Formatted text",
+                "image": "Image",
+                "link": "Link",
+                "select": "Choice list",
+                "reference": "Reference to content",
+                "input": "Input field"
+            }
         }
     }
 }

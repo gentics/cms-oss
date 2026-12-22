@@ -440,8 +440,8 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
 const DESIGN_PACKAGE = 'design-studio';
 
 // The files-private storage of `DESIGN_PACKAGE`, by path: two template sets, each in its branch's directory, with
-// their `design.json` (`12-design-studio-files.md` §2) and the page files (`devPages`) and assets (`devAssets`) of their
-// current revision; their times counted back from `now`.
+// their `design.json` (`12-design-studio-files.md` §2) and the `decomposition.json` (§3), page files (`devPages`) and
+// assets (`devAssets`) of their current revision; their times counted back from `now`.
 function devDesignFiles(now: number): Map<string, string> {
     const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString();
     const sets = [
@@ -486,6 +486,8 @@ function devDesignFiles(now: number): Map<string, string> {
         const variant = `${dir}/revisions/${design.current_revision}/variants/${design.variant}`;
 
         files.set(`${dir}/design.json`, JSON.stringify(design));
+        // As an import writes it, without the hashes of the files: no tag types yet.
+        files.set(`${dir}/revisions/${design.current_revision}/decomposition.json`, JSON.stringify({ revision_id: design.current_revision, page_types: [], locked_files: {}, tag_types: [] }));
 
         for (const [name, html] of Object.entries(pages[branch] ?? {})) {
             files.set(`${variant}/pages/${name}`, html);

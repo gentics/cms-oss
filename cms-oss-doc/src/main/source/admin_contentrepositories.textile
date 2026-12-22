@@ -54,6 +54,36 @@ See the following table on which target type to use:
 
 Conversion between source and target type are done on a best effort basis, but should match if possible.
 
+h4. Publishing new Tagmap Entries
+
+When a tagmap entry is added to a ContentRepository (or to an assigned CR-Fragment), objects that are already published are _not_ republished automatically.
+The new attribute will be missing for those objects until they have been republished.
+
+To publish the new attribute for all existing objects:
+
+# Repair the structure of the ContentRepository, so that the new attribute is known there.
+# Open the +Content Maintenance+ in the Administration UI and select all Nodes and channels which publish into the ContentRepository.
+# Choose the action +Republish objects+ and select the object type of the new tagmap entry.
+# If the feature "Attribute Dirting":feature_attribute_dirting.html is activated, enter the *mapname* (not the tagname) of the new tagmap entry
+into the field +Attributes+. Only this attribute will then be rendered and written, which is generally faster than republishing the objects completely.
+When the field is left empty, all attributes will be republished.
+# Run the publish process.
+
+The same can be done with the REST API by sending a +POST+ request to +/rest/admin/content/publishqueue+:
+
+<javascript>
+{
+  "action": "dirt",
+  "types": ["page"],
+  "nodes": [1, 2, 3],
+  "attributes": ["my_mapname"]
+}
+</javascript>
+
+WARNING: If the feature "Attribute Dirting":feature_attribute_dirting.html is activated, this step is also necessary for later changes to be published:
+as long as the new attribute has not been rendered for an object, changing the tag it refers to will not cause the attribute to be published.
+With multichannelling, this applies to every channel separately.
+
 h3. ContentRepository Fragments
 
 Tagmap Entries can either be created for individual ContentRepositories, or they can be grouped together in "ContentRepository Fragments":admin_cr_fragments.html.

@@ -23,6 +23,12 @@ bq. Example: A page is published into a Content Repository with attributes @cont
 The attribute @url@ has a dependeny on the folder's @pub_dir@, while @content@ has not. After the
 folder's @pub_dir@ is changed, the attribute @url@ of the dependent page is dirted and republished, but not the attribute @content@.
 
+The dependencies of an attribute are stored when the attribute is rendered, separately for every channel. An attribute that has never been rendered for
+an object in a channel has no dependencies there, and will therefore not be dirted when other objects are changed.
+
+NOTE: After adding a new tagmap entry, the existing objects must be republished once for all Nodes and channels.
+See "Publishing new Tagmap Entries":admin_contentrepositories.html#publishing-new-tagmap-entries for details.
+
 h3. Dirting with the Maintenance Dialog
 
 When objects are dirted using the maintenance dialog, the feature activates an additional textbox, where the attributes to be dirted

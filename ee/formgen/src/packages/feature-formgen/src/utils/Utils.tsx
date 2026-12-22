@@ -268,15 +268,14 @@ function isControlSource(source: FormConditionSource): source is FormConditionSo
  *
  * @param formState The state of the current form
  * @param element The element to which the condition originates from
- * @param elementContextId The context-id of the `element`, which is needed for aggregate elements. Null/Undefined if in no context.
- * @param contextIndex The index within the context list to resolve the correct related source data. Null/Undefined if in no list context or if no specific entry should be targeted.
+ * @param parentJsonPath JsonPath of the aggregate row the `element` is rendered in (`jsonpathParent` of ElementRenderer),
+ * to resolve controls of the same row. Empty/Null/Undefined on the root level.
  * @param condition The condition to evaluate
  */
 export function evaluateCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormCondition,
 ): boolean {
 
@@ -285,61 +284,60 @@ export function evaluateCondition(
   }
 
   if (isAndCondition(condition)) {
-    return condition.and.every((innerCondition) => evaluateCondition(formState, element, elementContextId, contextIndex, innerCondition));
+    return condition.and.every((innerCondition) => evaluateCondition(formState, element, parentJsonPath, innerCondition));
   }
 
   if (isOrCondition(condition)) {
-    return condition.or.some((innerCondition) => evaluateCondition(formState, element, elementContextId, contextIndex, innerCondition));
+    return condition.or.some((innerCondition) => evaluateCondition(formState, element, parentJsonPath, innerCondition));
   }
 
   if (isNotCondition(condition)) {
-    return !evaluateCondition(formState, element, elementContextId, contextIndex, condition.not);
+    return !evaluateCondition(formState, element, parentJsonPath, condition.not);
   }
 
-  return evaluateComputableCondition(formState, element, elementContextId, contextIndex, condition);
+  return evaluateComputableCondition(formState, element, parentJsonPath, condition);
 }
 
 export function evaluateComputableCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: ComputableFormCondition,
 ): boolean {
   if (isEqualsCondition(condition)) {
-    return evaluateEqualsCondition(formState, element, elementContextId, contextIndex, condition);
+    return evaluateEqualsCondition(formState, element, parentJsonPath, condition);
   }
 
   if (typeof (condition as FormConditionMatches).matches === 'string') {
-    return evaluateMatchesCondition(formState, element, elementContextId, contextIndex, condition as FormConditionMatches);
+    return evaluateMatchesCondition(formState, element, parentJsonPath, condition as FormConditionMatches);
   }
 
   if (typeof (condition as FormConditionContains).contains !== 'undefined') {
-    return evaluateContainsCondition(formState, element, elementContextId, contextIndex, condition as FormConditionContains);
+    return evaluateContainsCondition(formState, element, parentJsonPath, condition as FormConditionContains);
   }
 
   if (Array.isArray((condition as FormConditionIncludedIn).includedIn)) {
-    return evaluateIncludedInCondition(formState, element, elementContextId, contextIndex, condition as FormConditionIncludedIn);
+    return evaluateIncludedInCondition(formState, element, parentJsonPath, condition as FormConditionIncludedIn);
   }
 
   if (isNumber((condition as FormConditionBiggerThan).biggerThan)) {
-    return evaluateBiggerThanCondition(formState, element, elementContextId, contextIndex, condition as FormConditionBiggerThan);
+    return evaluateBiggerThanCondition(formState, element, parentJsonPath, condition as FormConditionBiggerThan);
   }
 
   if (isNumber((condition as FormConditionLowerThan).lowerThan)) {
-    return evaluateLowerThanCondition(formState, element, elementContextId, contextIndex, condition as FormConditionLowerThan);
+    return evaluateLowerThanCondition(formState, element, parentJsonPath, condition as FormConditionLowerThan);
   }
 
   if (typeof (condition as FormConditionEmpty).empty === 'boolean') {
-    return evaluateEmptyCondition(formState, element, elementContextId, contextIndex, condition as FormConditionEmpty);
+    return evaluateEmptyCondition(formState, element, parentJsonPath, condition as FormConditionEmpty);
   }
 
   if (typeof (condition as FormConditionVisible).visible === 'boolean') {
-    return evaluateVisibleCondition(formState, element, elementContextId, contextIndex, condition as FormConditionVisible);
+    return evaluateVisibleCondition(formState, element, parentJsonPath, condition as FormConditionVisible);
   }
 
   if (typeof (condition as FormConditionDisabled).disabled === 'boolean') {
-    return evaluateDisabledCondition(formState, element, elementContextId, contextIndex, condition as FormConditionDisabled);
+    return evaluateDisabledCondition(formState, element, parentJsonPath, condition as FormConditionDisabled);
   }
 
   logWarning(`[Formgen Condition] Unknown or unsupported condition type on element "${element?.id}". Condition evaluates to false.`, condition);
@@ -349,22 +347,20 @@ export function evaluateComputableCondition(
 export function evaluateEqualsCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionEquals,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
   return condition.equals === value;
 }
 
 export function evaluateMatchesCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionMatches,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
 
   let regex: RegExp;
   try {
@@ -381,11 +377,10 @@ export function evaluateMatchesCondition(
 export function evaluateContainsCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionContains,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
   if (!Array.isArray(value)) {
     logWarning(`[Formgen Condition] "contains" condition on element "${element?.id}" expects a list value, but received a non-list value. Falling back to an equality check.`, { value, condition });
     return value === condition.contains;
@@ -397,22 +392,20 @@ export function evaluateContainsCondition(
 export function evaluateIncludedInCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionIncludedIn,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
   return condition.includedIn.some((inner) => inner === value);
 }
 
 export function evaluateBiggerThanCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionBiggerThan,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
 
   if (isNumber(value)) {
     return value > condition.biggerThan;
@@ -429,11 +422,10 @@ export function evaluateBiggerThanCondition(
 export function evaluateLowerThanCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionLowerThan,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
 
   if (isNumber(value)) {
     return value < condition.lowerThan;
@@ -450,11 +442,10 @@ export function evaluateLowerThanCondition(
 export function evaluateEmptyCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionEmpty,
 ): boolean {
-  const value = resolveConditionCompareValue(formState, element, elementContextId, contextIndex, condition.source);
+  const value = resolveConditionCompareValue(formState, element, parentJsonPath, condition.source);
   const isEmpty = value == null
     || (typeof value === 'string' && value === '')
     || (Array.isArray(value) && value.length === 0)
@@ -466,8 +457,7 @@ export function evaluateEmptyCondition(
 export function evaluateVisibleCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionVisible,
 ): boolean {
   // Visible check only works with controls
@@ -477,19 +467,9 @@ export function evaluateVisibleCondition(
   }
 
   const source = condition.source as FormConditionSourceControl;
-  let data = resolveControlData(formState, source, elementContextId, contextIndex);
+  const data = resolveControlData(formState, source, parentJsonPath);
   if (data == null) {
-    logWarning(`[Formgen Condition] "visible" condition on element "${element?.id}" references control "${source.control}"${source.context != null ? ` in context "${source.context}"` : ''}, but no data for it could be found. Condition evaluates to false.`);
-    return false;
-  }
-
-  // TODO: Still need to determine how aggregates like this are to be handled
-  if (Array.isArray(data)) {
-    data = data[0];
-  }
-
-  if (data == null) {
-    logWarning(`[Formgen Condition] Condition on element "${element?.id}" references control "${source.control}" in context "${source.context}", but the context has no entries containing it. Condition evaluates to false.`);
+    logWarning(`[Formgen Condition] "visible" condition on element "${element?.id}" references control "${source.control}"${parentJsonPath ? ` (element in "${parentJsonPath}")` : ''}, but no data for it could be found. Condition evaluates to false.`);
     return false;
   }
 
@@ -544,7 +524,7 @@ function isUiElementVisible(
       return visibleInside
         && obj.formGridOptions?.hidden !== true
         && (obj.formGridOptions?.condition == null
-          || evaluateCondition(formState, obj, null, null, obj.formGridOptions.condition));
+          || evaluateCondition(formState, obj, null, obj.formGridOptions.condition));
     }
   }
   return null;
@@ -553,8 +533,7 @@ function isUiElementVisible(
 export function evaluateDisabledCondition(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   condition: FormConditionDisabled,
 ): boolean {
   // Disabled check only works with controls
@@ -564,20 +543,10 @@ export function evaluateDisabledCondition(
   }
 
   const source = condition.source as FormConditionSourceControl;
-  let data = resolveControlData(formState, source, elementContextId, contextIndex);
+  const data = resolveControlData(formState, source, parentJsonPath);
 
   if (data == null) {
-    logWarning(`[Formgen Condition] "disabled" condition on element "${element?.id}" references control "${source.control}"${source.context != null ? ` in context "${source.context}"` : ''}, but no data for it could be found. Condition evaluates to false.`);
-    return false;
-  }
-
-  // TODO: Still need to determine how aggregates like this are to be handled
-  if (Array.isArray(data)) {
-    data = data[0];
-  }
-
-  if (data == null) {
-    logWarning(`[Formgen Condition] Condition on element "${element?.id}" references control "${source.control}" in context "${source.context}", but the context has no entries containing it. Condition evaluates to false.`);
+    logWarning(`[Formgen Condition] "disabled" condition on element "${element?.id}" references control "${source.control}"${parentJsonPath ? ` (element in "${parentJsonPath}")` : ''}, but no data for it could be found. Condition evaluates to false.`);
     return false;
   }
 
@@ -585,43 +554,28 @@ export function evaluateDisabledCondition(
   return condition.disabled === (data.editable === false);
 }
 
+/**
+ * Returns the data of the control a condition refers to.
+ * The condition source only holds the control id (`FormConditionSourceControl` has no context), so the control is
+ * resolved like the legacy `dependsOn` in ElementRenderer: inside an aggregate row it is searched below the row's
+ * JsonPath (`jsonpathParent`), so the control of the same row is found; otherwise (or if the row has no such control)
+ * it is taken from the root level.
+ *
+ * @param parentJsonPath JsonPath of the aggregate row the element is rendered in, empty/null on the root level
+ */
 export function resolveControlData(
   formState: FormState,
   source: FormConditionSourceControl,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
-): IDataFieldProperties | IDataFieldProperties[] | undefined | null {
-  // If it's a simple property, we can return the data control directly
-  if (source.context == null) {
-    return formState.data?.properties?.[source.control];
+  parentJsonPath: string | undefined | null,
+): IDataFieldProperties | undefined | null {
+  if (parentJsonPath) {
+    const rowControl = getElementByJsonPath(formState.data, `${parentJsonPath}..["${source.control}"]`);
+    if (rowControl != null) {
+      return rowControl;
+    }
   }
 
-  const aggregate = formState.data?.properties?.[source.context];
-
-  // Aggregates save all sub-properties within 'value'
-  if (aggregate == null || aggregate?.value == null) {
-    logWarning(`[Formgen Condition] Could not resolve control "${source.control}": the context/aggregate "${source.context}" does not exist or has no value.`);
-    return null;
-  }
-
-  // If the aggregate is not a list, then it's a simple sub-form where we only need to get
-  // the control from the map.
-  if (!Array.isArray(aggregate.value)) {
-    return aggregate.value[source.control];
-  }
-
-  const rows = aggregate.value as IDataFieldProperties[];
-  const sourceEntries = rows.map((row) => row.value?.[source.control]);
-
-  // If the condition element is not in the same context as the source element,
-  // or if no index is provided, we return all data controls of the source.
-  // This is more of a edge-case handling, as selecting a control within an aggregate,
-  // when the element itself isn't in the aggregate shouldn't be allowed.
-  if (elementContextId !== source.context || contextIndex == null) {
-    return sourceEntries;
-  }
-
-  return sourceEntries[contextIndex];
+  return formState.data?.properties?.[source.control];
 }
 
 function transformValuesForCompare(value: any): any {
@@ -643,8 +597,7 @@ function transformValuesForCompare(value: any): any {
 export function resolveConditionCompareValue(
   formState: FormState,
   element: IFormElement,
-  elementContextId: string | undefined | null,
-  contextIndex: number | undefined | null,
+  parentJsonPath: string | undefined | null,
   source: FormConditionSource,
 ): FormCompareValue | FormCompareValue[] {
   // The setting and schema sources are for settings only
@@ -656,17 +609,15 @@ export function resolveConditionCompareValue(
   const data = resolveControlData(
     formState,
     source,
-    elementContextId,
-    contextIndex,
+    parentJsonPath,
   );
 
   if (data == null) {
-    logWarning(`[Formgen Condition] Condition on element "${element?.id}" references control "${source.control}"${source.context != null ? ` in context "${source.context}"` : ''}, but no data for it could be found. Compare value resolves to null.`);
+    logWarning(`[Formgen Condition] Condition on element "${element?.id}" references control "${source.control}"${parentJsonPath ? ` (element in "${parentJsonPath}")` : ''}, but no data for it could be found. Compare value resolves to null.`);
     return null;
   }
 
-  const val = Array.isArray(data) ? data.map((d) => d?.value) : data.value;
-  return transformValuesForCompare(val);
+  return transformValuesForCompare(data.value);
 }
 
 /**
@@ -680,8 +631,7 @@ function applyCmsVisibilityToElements(
   parentVisible: boolean,
   data: IData,
   formState: FormState,
-  contextId?: string,
-  contextIndex?: number,
+  parentJsonPath?: string,
 ): void {
   if (!elements) return;
   for (const obj of elements) {
@@ -694,15 +644,14 @@ function applyCmsVisibilityToElements(
       const containerVisible =
         parentVisible &&
         (obj.formGridOptions?.condition
-          ? evaluateCondition(formState, obj, contextId, contextIndex, obj.formGridOptions.condition)
+          ? evaluateCondition(formState, obj, parentJsonPath, obj.formGridOptions.condition)
           : true);
       applyCmsVisibilityToElements(
         obj.elements,
         containerVisible,
         data,
         formState,
-        contextId,
-        contextIndex,
+        parentJsonPath,
       );
       continue;
     }
@@ -722,7 +671,7 @@ function applyCmsVisibilityToElements(
       obj.formGridOptions?.hidden === true
         ? false
         : obj.formGridOptions?.condition
-        ? evaluateCondition(formState, obj, contextId, contextIndex, obj.formGridOptions.condition)
+        ? evaluateCondition(formState, obj, parentJsonPath, obj.formGridOptions.condition)
         : true;
     // Effective visibility = field is visible AND all of its ancestor containers are visible.
     const effectiveVisible = parentVisible && fieldVisible;

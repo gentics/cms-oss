@@ -411,7 +411,13 @@ export function validateField(
     // if visible is not set in data, evaluate condition as fallback
     if (formGridOptions?.condition) {
       const conditionElement = { id, formGridOptions } as IFormElement;
-      let isVisible = utils.evaluateCondition(formState, conditionElement, null, null, formGridOptions.condition);
+      // Fields of an aggregate row have the JsonPath `${jsonpathParent}..["${id}"]` (ElementRenderer): resolve the condition
+      // against the same row as the renderer does. `$..["${id}"]` is a search over the whole form, not a row.
+      const rowSuffix = `..["${id}"]`;
+      const parentJsonPath = jsonpath?.endsWith(rowSuffix) && jsonpath !== `$${rowSuffix}`
+        ? jsonpath.slice(0, -rowSuffix.length)
+        : null;
+      let isVisible = utils.evaluateCondition(formState, conditionElement, parentJsonPath, formGridOptions.condition);
       if(!isVisible){
           return { isValid: true, errorMessage: '' };
       }
@@ -523,7 +529,7 @@ export function areSubElementsValid(
       //container elements are not part of data structure
       if (["container", "conditionalcontainer"].includes(obj.type)) {
         if (obj?.formGridOptions?.condition) {
-          let isVisible = utils.evaluateCondition(formState, obj, null, null, obj.formGridOptions.condition);
+          let isVisible = utils.evaluateCondition(formState, obj, null, obj.formGridOptions.condition);
           if(isVisible){
             let containerValid = areSubElementsValid(formState, obj.elements, updateErrorMessages, mockForm);
             //if any container subElement is invalid - report invalid

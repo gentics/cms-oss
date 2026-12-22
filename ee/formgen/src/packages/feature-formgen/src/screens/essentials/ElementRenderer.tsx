@@ -135,7 +135,7 @@ export function ElementRenderer(props: IFormComponentBaseAttributes) {
       if (typeof isVisible === 'undefined') {
         // if visible is not set in data, evaluate condition as fallback
         if (obj.formGridOptions?.condition) {
-          isVisible = utils.evaluateCondition(formState, obj, props.contextId, props.insideSubaggregatIndex , obj.formGridOptions.condition);
+          isVisible = utils.evaluateCondition(formState, obj, jsonpathParent, obj.formGridOptions.condition);
         } else { // visible is set in AN forms by default
           isVisible = utils.getVisible(formState, jsonpath);
         }

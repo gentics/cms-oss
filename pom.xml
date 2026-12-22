@@ -105,6 +105,8 @@
 		<assertj.version>3.27.7</assertj.version>
 		<junit5.version>5.8.1</junit5.version>
 		<hsqldb.version>2.7.2</hsqldb.version>
+		<antisamy.version>1.7.8</antisamy.version>
+		<httpclient5.version>5.6.6</httpclient5.version>
 
 		<surefire.version>3.1.2</surefire.version>
 		<surefire.forkcount>16</surefire.forkcount>

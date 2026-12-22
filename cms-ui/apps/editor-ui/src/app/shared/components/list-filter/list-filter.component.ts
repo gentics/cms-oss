@@ -1,4 +1,4 @@
-import { Component, ElementRef, Input, OnDestroy, Optional, ViewChild, OnInit, OnChanges, SimpleChanges } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Input, OnDestroy, Optional, ViewChild, OnInit, OnChanges, SimpleChanges } from '@angular/core';
 import { DropdownListComponent } from '@gentics/ui-core';
 import { Observable, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
@@ -14,6 +14,8 @@ import { debounceTime } from 'rxjs/operators';
     selector: 'list-filter',
     templateUrl: './list-filter.tpl.html',
     styleUrls: ['./list-filter.scss'],
+    // The state is changed asynchronously (MutationObserver, dropdown events), which `OnPush` would not detect.
+    changeDetection: ChangeDetectionStrategy.Eager,
     standalone: false
 })
 export class ListFilterComponent implements OnInit, OnChanges, OnDestroy {

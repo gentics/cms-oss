@@ -1,0 +1,12 @@
+---
+title: "Import/Export"
+description: "Importing update files that were placed on the file system."
+weight: 290
+---
+
+:icons: font
+
+[[import-from-filesystem-since-5-14-0]]
+== Import from filesystem (Since 5.14.0)
+
+It is possible to select update files which have been placed in the the /Node/node/system/fs_import_bundles folder on the filesystem. All zip files in this folder will be listed for import.

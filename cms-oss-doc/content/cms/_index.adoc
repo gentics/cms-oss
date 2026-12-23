@@ -1,0 +1,43 @@
+---
+title: "Gentics CMS"
+layout: "single"
+cascade:
+  product: "Gentics CMP"
+---
+
+// Structure follows the Mesh start page (content/mesh/_index.asciidoc): preamble, Contents, Related documentation.
+
+Gentics CMS is where content gets made. Editors write in a WYSIWYG editor, administrators manage users, roles
+and workflows, and the CMS publishes everything into Gentics Mesh, from where portals and apps consume it.
+The core of Gentics CMS is open source (Apache 2.0); the enterprise modules are licensed under BUSL 1.1.
+
+This documentation contains information useful for Gentics CMS implementors, developers and users.
+
+== Contents
+
+* link:{{< relref "/cms/general/_index.adoc" >}}[General] – user interfaces, API tokens, system requirements,
+compatibility list, downloads, support, publishing and third party licenses.
+* link:{{< relref "/cms/features/_index.adoc" >}}[Features] – the open source features, one page per feature,
+and the discontinued features.
+* link:{{< relref "/cms/premium-features/_index.adoc" >}}[Premium Features] – the features that require an Enterprise Edition
+license, such as Forms, Content Staging, Multichannelling and SSO with Keycloak.
+* link:{{< relref "/cms/administration/_index.adoc" >}}[Administration] – installation, configuration, backup,
+log files, the scheduler, monitoring, ContentRepositories, branches and Docker.
+* link:{{< relref "/cms/implementation/_index.adoc" >}}[Implementation] – updating implementations, meta attributes, part types,
+Handlebars, Groovy, page variants, SEO URLs and custom editors.
+* link:{{< relref "/cms/authentication/_index.adoc" >}}[Authentication] – authentication via the REST API.
+* link:{{< relref "/cms/fileupload/_index.adoc" >}}[Fileupload] – uploading files.
+* link:{{< relref "/cms/multichannelling/_index.adoc" >}}[Multichannelling] – the concept of channels, working with channels,
+restricting inheritance and channel synchronization.
+* link:{{< relref "/cms/rest-api/_index.adoc" >}}[REST API] – the Java client and the OpenAPI specification.
+* link:{{< relref "/cms/aloha-editor/_index.adoc" >}}[Aloha Editor] – the integration of Aloha Editor, its plugins and settings.
+* link:{{< relref "/cms/javascript-api/_index.adoc" >}}[Gentics CMS JavaScript API] – the JavaScript API and its
+link:/cms/gcnjsapi/jsdoc/index.html[API documentation].
+* link:{{< relref "/cms/devtools/_index.adoc" >}}[Devtools] – configuration, synchronization and UI of the Devtools.
+
+== Related documentation
+
+* link:{{< relref "/api-docs/_index.adoc" >}}[Open API specifications of Gentics CMP]
+* link:{{< relref "/mesh/_index.asciidoc" >}}[Gentics Mesh]
+* link:https://www.gentics.com/Content.Node/cmp8/changelog-oss/[Gentics CMS OSS changelog]
+* link:https://www.gentics.com/cmp/changelog/[Gentics CMP changelog]

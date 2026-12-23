@@ -1,0 +1,22 @@
+---
+title: "Omit Writing to the Publish Table"
+description: "By activating this feature, pages in nodes that do not publish into the filesystem (only into a contentrepository) will not be written into the publish table in the backend."
+weight: 460
+---
+
+:icons: font
+
+By activating this feature, pages in nodes that do not publish into the filesystem (only into a contentrepository) will not be written into the publish table in the backend.
+This reduces the size of the backend database and increases publish performance.
+
+NOTE: When this feature is activated and nodes that were not published into the filesystem are reconfigured to publish into the filesystem, all pages in that node need to be republished using the maintenance dialog.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	omit_publish_table: true
+----

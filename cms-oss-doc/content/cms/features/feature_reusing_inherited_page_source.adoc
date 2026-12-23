@@ -1,0 +1,24 @@
+---
+title: "Reusing inherited page source"
+description: "If set to true, the publish process will first check, whether the rendered page source of a master page can be reused when rendering the inherited page in a channel."
+weight: 520
+---
+
+:icons: font
+
+If set to true, the publish process will first check, whether the rendered page source of a master page can be reused when rendering the inherited page in a channel.
+The master page source can safely be reused, if no dependency of the page (i.e. no other object, that was used to render the page source) is different (localized) between the master and channel.
+Using this feature might improve the publish performance, if checking the dependencies is faster than actually rendering the page.
+
+NOTE: The feature requires that the published master page source is written into the publish table of the backend db. If the feature omit_publish_table is used, this might not always be the case.
+If the master page source is not written into the publish table, the inherited page is always re-rendered for the channel.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	publish_inherited_source: true
+----

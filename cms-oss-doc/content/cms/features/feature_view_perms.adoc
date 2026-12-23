@@ -1,0 +1,19 @@
+---
+title: "View Perms"
+description: "Adds an extra entry to the tree that is intended for chief editors to enable them to inspect the permission settings for each group he is able to see."
+weight: 620
+---
+
+:icons: font
+
+Adds an extra entry to the tree that is intended for chief editors to enable them to inspect the permission settings for each group he is able to see. However, permissions can not be changed from this dialog.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	view_perms: true
+----

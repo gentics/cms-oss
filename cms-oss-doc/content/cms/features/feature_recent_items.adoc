@@ -1,0 +1,27 @@
+---
+title: "Recent Items"
+description: "Allows the user to view a list of recently opened folders, pages, images, and files."
+weight: 500
+---
+
+:icons: font
+
+Allows the user to view a list of recently opened folders, pages, images, and files.
+
+
+[[overview]]
+== Overview
+
+When enabled, shows a list of recently opened folders, pages, images, and files after clicking the corresponding button in the search bar of the editor UI.
+
+image::/cms/images/gcmsui/feature_recent_items.png[,width=696]
+
+[[configuration]]
+== Configuration
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	recent_items: true
+----

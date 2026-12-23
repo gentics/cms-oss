@@ -1,0 +1,19 @@
+---
+title: "Publish Folder Startpage"
+description: "An additional checkbox will be shown in the node feature view which allows the activation of an additional instant publishing feature."
+weight: 490
+---
+
+:icons: font
+
+An additional checkbox will be shown in the node feature view which allows the activation of an additional instant publishing feature. When enabled the folder startpage of the published pages parent folder will additionally be published when an instant publishing process is invoked.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	publish_folder_startpage: true
+----

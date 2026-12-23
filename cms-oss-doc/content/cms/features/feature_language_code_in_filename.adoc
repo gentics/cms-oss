@@ -1,0 +1,25 @@
+---
+title: "Language Code in Filename"
+description: "Page file names will include an abbreviation of the page language."
+weight: 340
+---
+
+:icons: font
+
+Page file names will include an abbreviation of the page language.
+
+Example: When the page "Testpage" is created in English, with an HTML template,
+the filename will be "testpage.en.html" (or e.g. "testpage1.en.html", if the
+former filename already exists). When the page properties are modified and
+the filename set to empty, this will also include the language code into
+the filename.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	contentgroup3_pagefilename: true
+----

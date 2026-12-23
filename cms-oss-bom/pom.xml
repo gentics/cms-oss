@@ -222,7 +222,7 @@
 			<dependency>
 				<groupId>org.mariadb.jdbc</groupId>
 				<artifactId>mariadb-java-client</artifactId>
-				<!--  When updating this version, update gcn_compatbility_list.textile also! -->
+				<!--  When updating this version, update cms-oss-doc/content/cms/general/gcn_compatibility_list.adoc also! -->
 				<version>2.7.12</version>
 			</dependency>
 			<dependency>

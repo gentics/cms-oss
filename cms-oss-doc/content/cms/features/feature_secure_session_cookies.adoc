@@ -1,0 +1,19 @@
+---
+title: "Secure session cookies"
+description: "This sets the \"Secure\" flag in the session cookie."
+weight: 550
+---
+
+:icons: font
+
+This sets the "Secure" flag in the session cookie. This may only be enabled if all access to the backend and REST-API is done via HTTPS <em>only</em>.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	secure_cookie: true
+----

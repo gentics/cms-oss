@@ -1,0 +1,7 @@
+---
+title: "Gentics CMS JavaScript API"
+layout: "section-overview"
+weight: 100
+---
+
+The reference of all objects and methods is the link:/cms/gcnjsapi/jsdoc/index.html[API Documentation].

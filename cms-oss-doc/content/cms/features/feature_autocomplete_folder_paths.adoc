@@ -1,0 +1,19 @@
+---
+title: "Autocomplete Folder Paths"
+description: "autocomplete_folder_path will automatically generate meaningful folder path name as you type the folder name."
+weight: 50
+---
+
+:icons: font
+
+`+autocomplete_folder_path+` will automatically generate meaningful folder path name as you type the folder name.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	autocomplete_folder_path: true
+----

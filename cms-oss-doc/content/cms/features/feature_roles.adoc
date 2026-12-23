@@ -1,0 +1,19 @@
+---
+title: "Roles"
+description: "Enables you to use roles for language-specific permissions."
+weight: 530
+---
+
+:icons: font
+
+Enables you to use roles for language-specific permissions.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	roles: true
+----

@@ -1,0 +1,21 @@
+---
+title: "Construct Autoenable"
+description: "This feature will add a flag \"autoenable\" to the Tagtype properties dialog."
+weight: 90
+---
+
+:icons: font
+
+This feature will add a flag "autoenable" to the Tagtype properties dialog. Activating
+this flag will autoenable a Tag that has been placed in a page, so that the editor
+does not have to click on it in order to render its contents.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	construct_autoenable: true
+----

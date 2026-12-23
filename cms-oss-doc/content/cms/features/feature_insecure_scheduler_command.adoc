@@ -1,0 +1,19 @@
+---
+title: "Insecure Scheduler Command"
+description: "Whether to allow custom scheduler tasks to execute commands outside of /cms/scheduler-commands."
+weight: 310
+---
+
+:icons: font
+
+Whether to allow custom scheduler tasks to execute commands outside of `+/cms/scheduler-commands+`. This is disabled by default, and it is highly recommended not to activate this feature on production environments. Instead create shell scripts in `+/cms/scheduler-commands+` which execute the desired commands. See the link:https://www.gentics.com/Content.Node/cmp8/guides/scheduler_api.html#custom-tasks[scheduler documentation] for more information.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	insecure_scheduler_command: true
+----

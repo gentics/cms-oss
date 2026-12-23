@@ -1,0 +1,14 @@
+---
+title: "Premium Features"
+layout: "section-overview"
+weight: 25
+---
+
+:icons: font
+
+This section lists the Gentics CMS features that require an Enterprise Edition license. The open source features
+are listed in link:{{< relref "/cms/features/_index.adoc" >}}[Features].
+
+NOTE: Features are by default activated by setting them to boolean `+true+`
+and deactivated by setting them to `+false+`. These are the allowed settings
+for all features, if not documented otherwise.

@@ -1,0 +1,19 @@
+---
+title: "Annotating Aloha Editables"
+description: "Annotates the root elements of Aloha Editor editables with CSS classes for the construct, tag and part."
+weight: 30
+---
+
+:icons: font
+
+For details, read continue reading about link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#annotating-editables[Annotating Editables]
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  aloha_annotate_editables: true
+----

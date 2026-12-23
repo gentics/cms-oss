@@ -1,0 +1,19 @@
+---
+title: "Suspend Scheduler"
+description: "Enables suspension of the scheduler for maintenance."
+weight: 560
+---
+
+:icons: font
+
+Enables suspension of the scheduler for maintenance.
+
+[[feature-activation]]
+== Feature activation
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+	suspend_scheduler: true
+----

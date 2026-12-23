@@ -1,0 +1,32 @@
+---
+title: "Partial Multichannelling"
+description: "The feature Partial Multichannelling extends the feature Multichannelling with the option to localize pages partially."
+weight: 80
+---
+
+:icons: font
+
+The feature `+Partial Multichannelling+` extends the feature `+Multichannelling+` with the option to localize pages partially.
+In a partially localized page, selected root tags can be localized, all other root tags will be inherited.
+
+
+[[activation]]
+== Activation
+
+The Feature `+Partial Multichannelling+` can be activated by adding the line
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  partial_multichannelling: true
+----
+
+to the configuration file `+/cms/conf/features.yml+`.
+
+NOTE: After changing the configuration file, the CMS must be restarted or the configuration must be reloaded via the admin UI for the changes to fully take effect.
+
+[[activation-per-node]]
+== Activation per Node
+
+After the feature has been activated globally, it can be activated for individual nodes and channels.

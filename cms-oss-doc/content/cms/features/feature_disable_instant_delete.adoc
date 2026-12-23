@@ -1,0 +1,24 @@
+---
+title: "Disable instant delete"
+description: "Disables deleting objects from the contentrepository during instant publishing"
+weight: 120
+---
+
+:icons: font
+
+Disables deleting objects from the contentrepository during instant publishing
+
+
+[[configuration]]
+== Configuration
+
+If you want to use this feature, you first have to enable it globally in your node.conf
+
+.conf/features.yml
+[source,bash]
+----
+feature:
+  disable_instant_delete: true
+----
+
+After that, you can enable it per node in the nodes' "Features" dialogues (which can be found either in a node's context menu or in Node – Features).

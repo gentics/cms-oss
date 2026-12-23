@@ -90,7 +90,7 @@ All link:https://github.com/jknack/handlebars.java/blob/master/handlebars/src/ma
 |<<gtx_form,gtx_form>> |Include a form |`+{{gtx_form cms.tag.parts.form type="java" }}+`
 |<<gtx_i18n,gtx_i18n>> |Include a translation in the language of the currently rendered page |`+{{gtx_i18n de="Deutsch" en="English" default="Other language" }}+`
 |<<gtx_script,gtx_script>> |Execute a script from a devtool package and render the output |`+{{gtx_script "demopackage.scriptname" page=cms.page}}+`
-|<<gtx_json_path,gtx_json_path>> |Navigate over a link:gcn_part_type.html[JSON] part type using link:https://goessner.net/articles/JsonPath/[JSONPath] |`+{{gtx_json_path cms.tag.parts.json "$.objarray[0].objfield"}}+`
+|<<gtx_json_path,gtx_json_path>> |Navigate over a link:{{< relref "/cms/implementation/gcn_part_types.adoc" >}}#json-part-type[JSON] part type using link:https://goessner.net/articles/JsonPath/[JSONPath] |`+{{gtx_json_path cms.tag.parts.json "$.objarray[0].objfield"}}+`
 |<<gtx_load,gtx_load>> |Load an object into the context |`+{{#with (gtx_load "page" 1234) }}{{ name }}{{/with}}+`
 |===
 

@@ -331,7 +331,7 @@ The default keys are `+StartInfoScreen+`, `+FormScreen+`, `+SummaryScreen+`, `+P
 . Map a key to it in `+custom/ScreenComponents.tsx+`.
 . Set `+reactClass: SummaryScreenV2+` on the corresponding step of a flow in `+conf/forms.yml+`.
 
-NOTE: See the `+flows+` configuration in link:forms.html[Gentics CMS Forms] for how flow steps, their `+reactClass+` and their buttons are defined.
+NOTE: See the `+flows+` configuration in link:{{< relref "/cms/premium-features/feature_forms.adoc" >}}[Gentics CMS Forms] for how flow steps, their `+reactClass+` and their buttons are defined.
 
 [[styling]]
 == Styling

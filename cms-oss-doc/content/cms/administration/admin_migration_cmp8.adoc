@@ -700,7 +700,7 @@ Use the new link:https://www.gentics.com/Content.Node/cmp8/guides/feature_conten
 [[sso-with-cas]]
 === SSO with CAS
 
-Single-Sign-On is now handled by the link:{{< relref "/cms/authentication/rest_auth.adoc" >}}#sso-with-keycloak[Keycloak integration]
+Single-Sign-On is now handled by the link:{{< relref "/cms/premium-features/feature_keycloak.adoc" >}}[Keycloak integration]
 
 [[activiti-integration]]
 === Activiti Integration

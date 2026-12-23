@@ -95,7 +95,7 @@ head over to link:{{< relref "/cms/implementation/using_meta_attributes.adoc" >}
 |children |list of all subfolders, images and files or NULL
 |isfolder |true
 |folders |list of all <<folder,subfolders>> or NULL
-|link:{{< relref "/cms/implementation/meta_attributes.adoc" >}}#object[object] |prefix to access object properties of this folder
+|link:{{< relref "/cms/implementation/using_meta_attributes.adoc" >}}#object[object] |prefix to access object properties of this folder
 |ismaster |true, if its a master folder, false if the folder is a localized copy
 |inherited |true, if the folder is inherited from a master node, false if not
 |===

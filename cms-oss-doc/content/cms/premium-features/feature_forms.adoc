@@ -205,16 +205,16 @@ The following settings can be set on each control element.
 [cols="6*",options="header"]
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |multiple |Description
-|`+regexValidation+`* |<<select-setting,select>> |true |false |`+validation.regexValidation+` |Validators based on regular expressions with error messages. The value has to be a validation regex object, see the table below for more info.
-|`+minValue+`* |<<number-setting,number>> |true |false |`+validation.minValue+` |Minimal value
-|`+maxValue+`* |<<number-setting,number>> |true |false |`+validation.maxValue+` |Maximal value
-|`+minLength+`* |<<number-setting,number>> |true |false |`+validation.minLength+` |Minimum number of allowed characters
-|`+maxLength+`* |<<number-setting,number>> |true |false |`+validation.maxLength+` |Maximum number of allowed characters
-|`+maxFilesize+`* |<<number-setting,number>> |true |false |`+validation.binary.maxFilesize+` |Maximum filesize in MB
-|`+allowedFileTypes+`* |<<select-setting,select>> |true |true |`+validation.binary.allowedFileTypes+` |Selection list of allowed file types, which are defined in the plugin `+config.yml+` as keys in `+fileUpload.allowedFileTypes+`.
-|`+allowedFileNames+`* |<<select-setting,select>> |true |true |`+validation.binary.allowedFileNames+` |Selection list of allowed file names, which are defined in the plugin `+config.yml+` as keys in `+fileUpload.allowedFileNames+`.
-|`+allowedTypes+`* |<<select-setting,select>> |true |true |`+validation.binary.allowedTypes+` |Values from here are keys from both `+allowedFileTypes+` and `+allowedFileNames+` - Therefore combines these. It is recommended to use this property/setting in favour of the other two. If not provided, it'll use the `+fileUpload.defaultAllowed+` setting from the Form Plugin configuration; which may cause unexpected validations/allowed files.
-|`+isList+` |<<boolean-setting,boolean>> |true |- |false |If the control allows multiple values (for example Multiselect)
+|`+regexValidation+`* |<<select-settings,select>> |true |false |`+validation.regexValidation+` |Validators based on regular expressions with error messages. The value has to be a validation regex object, see the table below for more info.
+|`+minValue+`* |<<element-settings,number>> |true |false |`+validation.minValue+` |Minimal value
+|`+maxValue+`* |<<element-settings,number>> |true |false |`+validation.maxValue+` |Maximal value
+|`+minLength+`* |<<element-settings,number>> |true |false |`+validation.minLength+` |Minimum number of allowed characters
+|`+maxLength+`* |<<element-settings,number>> |true |false |`+validation.maxLength+` |Maximum number of allowed characters
+|`+maxFilesize+`* |<<element-settings,number>> |true |false |`+validation.binary.maxFilesize+` |Maximum filesize in MB
+|`+allowedFileTypes+`* |<<select-settings,select>> |true |true |`+validation.binary.allowedFileTypes+` |Selection list of allowed file types, which are defined in the plugin `+config.yml+` as keys in `+fileUpload.allowedFileTypes+`.
+|`+allowedFileNames+`* |<<select-settings,select>> |true |true |`+validation.binary.allowedFileNames+` |Selection list of allowed file names, which are defined in the plugin `+config.yml+` as keys in `+fileUpload.allowedFileNames+`.
+|`+allowedTypes+`* |<<select-settings,select>> |true |true |`+validation.binary.allowedTypes+` |Values from here are keys from both `+allowedFileTypes+` and `+allowedFileNames+` - Therefore combines these. It is recommended to use this property/setting in favour of the other two. If not provided, it'll use the `+fileUpload.defaultAllowed+` setting from the Form Plugin configuration; which may cause unexpected validations/allowed files.
+|`+isList+` |<<element-settings,boolean>> |true |- |false |If the control allows multiple values (for example Multiselect)
 |===
 
 * The id of the setting is more or less irrelevant/free to choose, as a `+propertyPath+` has to be provided anyways.
@@ -238,7 +238,7 @@ For an in depth example of the `+validation.binary+` settings, see the <<binary-
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
 |`+defaultValue+` |<<string-setting,string>> |true |— |Default value
-|`+numberOfLines+` |<<number-setting,number>> |false |— |Number of lines (renders the input as a multiline text field)
+|`+numberOfLines+` |<<element-settings,number>> |false |— |Number of lines (renders the input as a multiline text field)
 |===
 
 Example:
@@ -294,9 +294,9 @@ forms:
 [cols="5*",options="header"]
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
-|`+defaultValue+` |<<number-setting,number>> |true |— |Default value
-|`+minValue+` |<<number-setting,number>> |true |`+validation.minValue+` |Minimum value for number inputs
-|`+maxValue+` |<<number-setting,number>> |true |`+validation.maxValue+` |Maximum value for number inputs
+|`+defaultValue+` |<<element-settings,number>> |true |— |Default value
+|`+minValue+` |<<element-settings,number>> |true |`+validation.minValue+` |Minimum value for number inputs
+|`+maxValue+` |<<element-settings,number>> |true |`+validation.maxValue+` |Maximum value for number inputs
 |===
 
 Example:
@@ -342,7 +342,7 @@ forms:
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
 |`+defaultValue+` |<<date-setting,date>> |true |— |Default value
-|`+dateOnly+` |<<boolean-setting,boolean>> |true |`+dateOnly+` |Only a date (without time component) can be selected
+|`+dateOnly+` |<<element-settings,boolean>> |true |`+dateOnly+` |Only a date (without time component) can be selected
 |===
 
 Example:
@@ -381,7 +381,7 @@ Same as `+datetime+` but without the `+dateOnly+` setting:
 [cols="4*",options="header"]
 |===
 |Setting |Type |Backend |Description
-|`+defaultValue+` |<<date-srting,date>> |true |Default value
+|`+defaultValue+` |<<date-setting,date>> |true |Default value
 |===
 
 .conf/forms.yml
@@ -411,7 +411,7 @@ forms:
 |===
 |Setting |Type |Backend |Description
 |`+storedValue+` |<<string-setting,string>> |false |Value that is submitted by this checkbox in the form-report, when the checkbox is checked. Defaults to "X".
-|`+defaultValue+` |<<boolean-setting,boolean>> |true |This checkbox is checked by default
+|`+defaultValue+` |<<element-settings,boolean>> |true |This checkbox is checked by default
 |===
 
 .conf/forms.yml
@@ -446,8 +446,8 @@ forms:
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
 |`+selectOptions+` |<<options-setting,options>> |true |— |List of selectable key/value pairs
-|`+customOption+` |<<boolean-setting,boolean>> |false |— |Allows entering an additional selection option
-|`+radio+` |<<boolean-setting,boolean>> |false |— |Render as radio buttons (single value) or checkboxes (multivalue)
+|`+customOption+` |<<element-settings,boolean>> |false |— |Allows entering an additional selection option
+|`+radio+` |<<element-settings,boolean>> |false |— |Render as radio buttons (single value) or checkboxes (multivalue)
 |===
 
 .conf/forms.yml
@@ -650,9 +650,9 @@ Sends an email to the entered address after the form was submitted.
 [cols="5*",options="header"]
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
-|`+maxLength+` |<<number-setting,number>> |true |`+validation.maxLength+` |Maximum number of allowed characters
+|`+maxLength+` |<<element-settings,number>> |true |`+validation.maxLength+` |Maximum number of allowed characters
 |`+mailsubject+` |<<translation-setting,translation>> |true |— |Subject of the email sent to the user
-|`+mailtemplate+` |<<select-setting,select>> |true |— |Email template if set then the defined template inside forms plugin and the configured `+userEmailTemplateOptions+` is overwritten.
+|`+mailtemplate+` |<<select-settings,select>> |true |— |Email template if set then the defined template inside forms plugin and the configured `+userEmailTemplateOptions+` is overwritten.
 |===
 
 .conf/forms.yml
@@ -756,9 +756,9 @@ NOTE: The regular Forms Plugin does not support this type
 [cols="5*",options="header"]
 |===
 |Setting |`+type+` |`+backend+` |`+propertyPath+` |Description
-|`+showFilter+` |<<boolean-setting,boolean>> |false |none |If the aggregation table should add a filter input, where displayed elements are filtered by the input's content.
-|`+showOnlyFirstLine+` |<<boolean-setting,boolean>> |false |none |If true, then each element is displayed as individual collapsible. Only the first element is always displayed, even when collapsed.
-|`+buttonDisplayStyle+` |<<select-setting,select>> |false |none |How the buttons for adding/editing/removing elements should be displayed. Possible option-values: `+icon+`, `+text+`, `+icontext+`
+|`+showFilter+` |<<element-settings,boolean>> |false |none |If the aggregation table should add a filter input, where displayed elements are filtered by the input's content.
+|`+showOnlyFirstLine+` |<<element-settings,boolean>> |false |none |If true, then each element is displayed as individual collapsible. Only the first element is always displayed, even when collapsed.
+|`+buttonDisplayStyle+` |<<select-settings,select>> |false |none |How the buttons for adding/editing/removing elements should be displayed. Possible option-values: `+icon+`, `+text+`, `+icontext+`
 |===
 
 .conf/forms.yml

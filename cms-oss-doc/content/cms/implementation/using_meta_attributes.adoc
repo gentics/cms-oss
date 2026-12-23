@@ -280,7 +280,7 @@ VTL Style: $cms.page.creator.lastname
 [[overview-template]]
 === Overview Template
 
-NOTE: Access the list of link:{{< relref "/cms/implementation/meta_attributes.adoc" >}}#overview-template[overview templates meta attributes] from the link:{{< relref "/cms/implementation/meta_attributes.adoc" >}}[list of meta attributes] page.
+NOTE: Access the list of link:{{< relref "/cms/implementation/meta_attributes.adoc" >}}#overview-parttype[overview templates meta attributes] from the link:{{< relref "/cms/implementation/meta_attributes.adoc" >}}[list of meta attributes] page.
 
 Overview templates are used in overview parttypes. They use a special syntax. Inside an overview you have access to the object that is currently listed as well as some meta properties.
 

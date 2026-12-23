@@ -25,7 +25,7 @@ feature:
   devtools: true
 ----
 
-NOTE: After activating/deactivating the feature or changing other configuration settings, it is necessary to link:content_maintenance.html#reload-configuration[reload the configuration] for the changes
+NOTE: After activating/deactivating the feature or changing other configuration settings, it is necessary to reload the configuration for the changes
 to take effect.
 
 [[watcher-implementation]]

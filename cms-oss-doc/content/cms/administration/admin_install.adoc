@@ -191,7 +191,7 @@ See the link:{{< relref "/cms/administration/admin_migration_cmp8.adoc" >}}[migr
 
 IMPORTANT: It is mandatory to adjust the link:{{< relref "/cms/administration/faq_memory_performance_settings.adoc" >}}[memory settings] for your installation. Not doing so can lead to performance issues.
 
-NOTE: It's considered best practice to use hyphens (-) instead of underscores (<notextile>_</notextile>) in URL's. For new installations you should add link:{{< relref "/cms/features/feature_sanitize_name.adoc" >}}#using-hyphens-instead-of-underscores[these settings] to your configuration.
+NOTE: It's considered best practice to use hyphens (-) instead of underscores (<notextile>_</notextile>) in URL's. For new installations you should add link:{{< relref "/cms/features/feature_sanitize_name.adoc" >}}#setting-the-standard-replacement-character[these settings] to your configuration.
 
 [[resetting-the-database]]
 === Resetting the database

@@ -34,4 +34,4 @@ An object is completely published if all of the following statements are true:
 * The dependencies of the object have been updated (and the transaction has been committed).
 
 When the feature is activated, all completely published objects will immediately be removed from the publish queue.
-This means that the number of objects to republish in the link:content_maintenance.html[content maintenance dialog] will continually decrease during a running publish process.
+This means that the number of objects to republish in the content maintenance dialog will continually decrease during a running publish process.

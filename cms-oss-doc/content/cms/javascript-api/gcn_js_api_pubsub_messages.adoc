@@ -69,7 +69,7 @@ eventually be phased out.
 |===
 |_.Page channels |_.Description |_.Arguments
 |`+page.rendered+` |When link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html#.preview[`+PageAPI.preview()+`] is called. |<ol> <li>HTML string of rendered page. <li>The rendered link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html[`+Page+`]. <li>A function that must be invoked, and that must received the (optionally) modified HTML that was passed as the first argument.
-|`+page.before-saved+` |When link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html#.save[`+PageAPI.save()+`] is called, before local changes to the object are committed to the server. |The link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html[`+page+`] to be saved.
+|`+page.before-saved+` |When link:/cms/gcnjsapi/jsdoc/symbols/ContentObjectAPI.html#.save[`+PageAPI.save()+`] is called, before local changes to the object are committed to the server. |The link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html[`+page+`] to be saved.
 |`+page.before-published+` |When link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html#.publish[`+PageAPI.publish()+`] is called, before request is sent to the server. |The link:/cms/gcnjsapi/jsdoc/symbols/PageAPI.html[`+page+`] to be publish.
 |===
 

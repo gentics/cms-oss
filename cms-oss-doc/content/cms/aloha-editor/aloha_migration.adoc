@@ -62,7 +62,7 @@ In this case, the tags named like `+table1.A1+` must remain in the page, all oth
 
 WARNING: Read this part carefully. Skipping steps can lead to severe problems after enabling Aloha Editor.
 
-* The __Table ext__ Parttype is *no longer supported* when using Aloha Editor. All tables have to be converted to html code. You can use link:feature_migration.html#post-processors[Postprocessors of the Migration feature] or write a custom script that uses the REST API.
+* The __Table ext__ Parttype is *no longer supported* when using Aloha Editor. All tables have to be converted to html code. You can use Postprocessors of the Migration feature or write a custom script that uses the REST API.
 * Make sure your Constructs all have a single root tag, as described in link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#constructs[Constructs - Single Root Tags].
 * In the latest version of Gentics CMS, existing Live editable tags must *not* be converted to use the `+HTML (long)+` parts for their contents - see link:{{< relref "/cms/features/aloha_gcn_overview.adoc" >}}#live-editable-tags[Live Editable Tags]. It is recommended to not change existing editables, because it would be necessary to migrate all stored contents from newlines to breaks (including versioned content), which is not possible.
 
@@ -98,7 +98,7 @@ Activate Aloha Editor from the Node settings.
 [[adapt-plugins-and-configuration-optional]]
 === Adapt Plugins and Configuration (optional)
 
-NOTE: This step ist optional. You can start out with the link:{{< relref "/cms/aloha-editor/aloha_gcn_plugins.adoc" >}}#list-of-default-aloha-editor-plugins[default set of plugins] provided by Gentics CMS.
+NOTE: This step ist optional. You can start out with the link:{{< relref "/cms/aloha-editor/aloha_gcn_plugins.adoc" >}}#list-of-default-plugins[default set of plugins] provided by Gentics CMS.
 
 link:{{< relref "/cms/aloha-editor/aloha_gcn_plugins.adoc" >}}[Adapt the list of plugins] to be loaded with Aloha Editor and the corresponding link:{{< relref "/cms/aloha-editor/aloha_gcn_settings.adoc" >}}[plugin settings] to match your needs.
 

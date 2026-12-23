@@ -1,6 +1,8 @@
+import { ContentRepository, Node } from '@gentics/cms-models';
 import {
     clickModalAction,
     clickTableRow,
+    CONTENT_REPOSITORY_MESH,
     EntityImporter,
     findTableRowById,
     loginWithForm,
@@ -25,6 +27,8 @@ const SELECTORS = {
     TAB_LINK: 'gtx-tabs .tab-link',
     NAME_INPUT: 'gtx-node-properties gtx-input[formcontrolname="name"] input',
     HOST_INPUT: 'gtx-node-properties gtx-input[formcontrolname="host"] input',
+    CONTENT_REPOSITORY_SELECT: 'gtx-node-publishing-properties gtx-select[formcontrolname="contentRepositoryId"]',
+    SAVE_BUTTON: 'gtx-entity-detail-header [data-action="save"] button',
     LANGUAGE_ROW: 'gtx-language-table .grid-row.data-row',
 } as const;
 
@@ -107,6 +111,56 @@ test.describe('Node Settings', () => {
                 const input = page.locator(SELECTORS.MESH_PROJECT_NAME_INPUT);
                 await expect(input).toBeVisible();
                 await expect(input).toHaveValue(MESH_PROJECT_NAME);
+            });
+        });
+    });
+
+    test.describe('Publishing Tab', () => {
+        // The clear button sent `null` as ContentRepository ID, which is ignored by the CMS.
+        test('should remove the ContentRepository from the node when it is cleared', {
+            annotation: [{
+                type: 'ticket',
+                description: 'SUP-20582',
+            }],
+        }, async ({ page }) => {
+            const node: Node = IMPORTER.get(NODE_MINIMAL);
+            const cr: ContentRepository = IMPORTER.get(CONTENT_REPOSITORY_MESH);
+            let publishingTab: Locator;
+            let selectedValue: Locator;
+
+            await test.step('Assign the ContentRepository via REST', async () => {
+                await IMPORTER.client.node.update(node.id, {
+                    node: {
+                        contentRepositoryId: cr.id,
+                    },
+                }).send();
+            });
+
+            await test.step('Open the publishing settings of the node', async () => {
+                const master = await navigateToModule(page, 'nodes');
+                const row = await findTableRowById(master, node.id);
+                await clickTableRow(row);
+
+                publishingTab = await selectTab(page.locator(SELECTORS.EDITOR), 'publishing');
+                selectedValue = publishingTab.locator(`${SELECTORS.CONTENT_REPOSITORY_SELECT} .view-value`);
+                await expect(selectedValue).toContainText(cr.name);
+            });
+
+            await test.step('Clear the ContentRepository and save', async () => {
+                await publishingTab.locator(`${SELECTORS.CONTENT_REPOSITORY_SELECT} [data-action="clear"] button`).click();
+                await expect(selectedValue).not.toContainText(cr.name);
+
+                const saveReq = waitForResponseFrom(page, 'POST', `/rest/node/${node.id}`);
+                const reloadReq = waitForResponseFrom(page, 'GET', `/rest/node/${node.id}`);
+                await publishingTab.locator(SELECTORS.SAVE_BUTTON).click();
+                await saveReq;
+                await reloadReq;
+            });
+
+            await test.step('The node should not have a ContentRepository anymore', async () => {
+                const loaded = (await IMPORTER.client.node.get(node.id).send()).node;
+                expect(loaded.contentRepositoryId).toBe(0);
+                await expect(selectedValue).not.toContainText(cr.name);
             });
         });
     });

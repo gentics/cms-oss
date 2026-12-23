@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import { ContentRepository, Variant } from '@gentics/cms-models';
+import { ContentRepository, Node, Variant } from '@gentics/cms-models';
 import { GCMSRestClientRequestError, RequestMethod } from '@gentics/cms-rest-client';
 import {
     clickModalAction,
@@ -143,6 +143,42 @@ test.describe('Content Repositories Module', () => {
 
         const createButton = tagMap.locator(SELECTORS.TAGMAP.CREATE_BUTTON);
         await expect(createButton).toBeEnabled();
+    });
+
+    // The node kept returning the ID of the deleted ContentRepository, because it was not removed from the cache.
+    test('should remove the ContentRepository from assigned nodes when it is deleted', {
+        annotation: [{
+            type: 'ticket',
+            description: 'SUP-20582',
+        }],
+    }, async ({ page }) => {
+        const node: Node = IMPORTER.get(NODE_MINIMAL);
+
+        await test.step('Assign the ContentRepository via REST', async () => {
+            await IMPORTER.client.node.update(node.id, {
+                node: {
+                    contentRepositoryId: testCr.id,
+                },
+            }).send();
+
+            // Loading the node also makes sure that it is cached in the CMS
+            const loaded = (await IMPORTER.client.node.get(node.id).send()).node;
+            expect(loaded.contentRepositoryId).toBe(testCr.id);
+        });
+
+        await test.step('Delete the ContentRepository', async () => {
+            const row = await findTableRowById(master, testCr.id);
+            await findTableAction(row, 'delete').click();
+
+            const deleteReq = waitForResponseFrom(page, 'DELETE', `/rest/contentrepositories/${testCr.id}`);
+            await clickModalAction(page.locator('gtx-confirm-delete-modal'), 'confirm');
+            await deleteReq;
+        });
+
+        await test.step('The node should not have a ContentRepository anymore', async () => {
+            const loaded = (await IMPORTER.client.node.get(node.id).send()).node;
+            expect(loaded.contentRepositoryId).toBe(0);
+        });
     });
 
     test.describe('Mesh Management', () => {

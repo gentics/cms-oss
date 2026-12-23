@@ -2684,9 +2684,10 @@ public class ContentRepositoryFactory extends AbstractFactory {
 			Collection<ContentRepository> deletedCRs = getDeleteList(t, ContentRepository.class);
 
 			for (ContentRepository cr : deletedCRs) {
-				DBUtils.executeUpdate("UPDATE node SET contentrepository_id = ? WHERE contentrepository_id = ?", new Object[] { 0, cr.getId()});
-
+				// get the nodes before updating them, because afterwards, they are not found any more
 				List<Node> nodes = cr.getNodes();
+
+				DBUtils.executeUpdate("UPDATE node SET contentrepository_id = ? WHERE contentrepository_id = ?", new Object[] { 0, cr.getId()});
 
 				for (Node node : nodes) {
 					t.dirtObjectCache(Node.class, node.getId());

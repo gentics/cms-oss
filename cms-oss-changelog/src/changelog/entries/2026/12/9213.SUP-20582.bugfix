@@ -1,0 +1,1 @@
+Clearing the ContentRepository of a node in the Administration User Interface and saving the node now removes the assignment. Also, when a ContentRepository is deleted, nodes it was assigned to no longer keep returning its ID.

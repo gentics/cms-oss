@@ -132,7 +132,11 @@ export class NodeEditorComponent extends BaseEntityEditorComponent<EditableEntit
                 this.fgPublishing.disable();
 
                 return this.handler.updateMapped(this.entityId, {
-                    node: value,
+                    node: {
+                        ...value,
+                        // The CMS ignores `null`, the assignment is only removed when sending `0`
+                        contentRepositoryId: value.contentRepositoryId ?? 0,
+                    },
                 }).pipe(
                     discard(entity => {
                         this.handleEntityLoad(entity);

@@ -76,6 +76,8 @@ are served under a path prefix each, with their own sources, built site and API 
 
 | Prefix | Version | API mock |
 |---|---|---|
+| `/rc10/` | `1.0.0-rc.10`, a draft: what a save built, sample values, Portal Java integration blocks | container `genaix-mock-rc10`, port 8086 |
+| `/rc9/` | `1.0.0-rc.9`, a draft: the Design Studio imports and merges | container `genaix-mock-rc9`, port 8085 |
 | `/rc8/` | `1.0.0-rc.8`, a draft: Design Studio triggers and shared sets | container `genaix-mock-rc8`, port 8084 |
 | `/rc7/` | `1.0.0-rc.7`, a draft: the Design Studio section and permission fallbacks | container `genaix-mock-rc7`, port 8083 |
 | `/rc5/` | `1.0.0-rc.5`, agreed 2026-10-15 | container `genaix-mock-rc5`, port 8082 |

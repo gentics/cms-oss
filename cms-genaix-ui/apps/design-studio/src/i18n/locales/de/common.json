@@ -88,10 +88,10 @@
             "hidePanel": "Bereich ausblenden"
         },
         "save": {
-            "glow": {
+            "overlay": {
                 "saving": "Deine Änderungen werden gespeichert",
-                "building": "GenAIx übernimmt und speichert deine Änderungen",
-                "hint": "Du kannst währenddessen weiterarbeiten."
+                "building": "GenAIx speichert gerade und nimmt Änderungen vor",
+                "hint": "Bitte warte einen Moment."
             },
             "action": "Speichern",
             "actionTitle": "Im CMS speichern (Strg+S)",
@@ -102,11 +102,11 @@
             "conflict": "Jemand anderes hat das Set inzwischen gespeichert. Lade die Seite neu und speichere erneut.",
             "conflictWritten": "Jemand anderes hat das Set inzwischen gespeichert, deshalb wurde deine Speicherung nicht zur aktuellen Version. Lade die Seite neu.",
             "loadFailed": "Ob das Template-Set gespeichert ist, konnte nicht geladen werden.",
-            "saving": "Speichern …",
             "repaired": "Das Portal ist aktualisiert.",
             "repairFailed": "Gespeichert, aber das Portal konnte nicht aktualisiert werden.",
             "repairNoResult": "Das CMS hat keinen Grund genannt.",
             "built": "GenAIx hat die Tagtypen im CMS angelegt.",
+            "notInTemplates": "GenAIx hat diese Tagtypen nicht vollständig in die Templates eingefügt:",
             "buildFailed": "Gespeichert, aber GenAIx konnte die Tagtypen nicht im CMS anlegen. Speichere erneut, um es noch einmal zu versuchen.",
             "buildEnded": {
                 "failed": "GenAIx hat keinen Grund genannt.",

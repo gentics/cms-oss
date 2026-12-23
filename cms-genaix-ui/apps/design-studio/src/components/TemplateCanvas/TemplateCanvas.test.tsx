@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useToast } from '@shared/components/ui/use-toast';
 import { createWrapper } from '@shared/test/renderWithProviders';
 
 import type { FrameElement, FrameGroup } from '@/helper/frameEditing/frameEditing';
@@ -1116,7 +1117,7 @@ describe('TemplateCanvas saving', () => {
         return result;
     }
 
-    it('saves the set to the CMS once, repairs the content repository while the button has turned into the saving glow, then shows the CMS\'s rendering', async () => {
+    it('saves the set to the CMS once, repairs the content repository under the saving overlay, then shows the CMS\'s rendering', async () => {
         let finishRepair!: (answer: object) => void;
         const requests = stubSaveCms({ repair: new Promise((resolve) => {
             finishRepair = resolve;
@@ -1131,8 +1132,8 @@ describe('TemplateCanvas saving', () => {
         await user.click(button);
 
         await waitFor(() => expect(requests).toContain('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
-        // The button has turned into the glow over the canvas (decided 2026-12-22); GenAIx builds nothing here.
-        expect(screen.getByRole('status')).toHaveTextContent('Saving your changesYou can keep working meanwhile.');
+        // The overlay covers the canvas (decided 2026-12-23); GenAIx builds nothing here.
+        expect(screen.getByRole('status')).toHaveTextContent('Saving your changesPlease wait a moment.');
         expect(screen.queryByRole('button', { name: /^Sav/ })).not.toBeInTheDocument();
         expect(requests.findLastIndex((request) => request.startsWith('POST /rest/template?'))).toBeLessThan(requests.indexOf('PUT /rest/contentrepositories/3/structure/repair?wait=0'));
         expect(screen.queryByText('3 templates saved to the CMS')).not.toBeInTheDocument();
@@ -1268,13 +1269,92 @@ describe('TemplateCanvas saving', () => {
         await user.click(await screen.findByRole('button', { name: 'Save' }));
 
         await waitFor(() => expect(polls).toBe(1));
-        // Saved, but not built yet: the glow says GenAIx is at work, and there is nothing to check.
-        expect(screen.getByRole('status')).toHaveTextContent('GenAIx is applying and saving your changes');
+        // Saved, but not built yet: the overlay says GenAIx is at work, and there is nothing to check.
+        expect(screen.getByRole('status')).toHaveTextContent('GenAIx is saving and making changes');
         expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
 
         status = 'completed';
         expect(await screen.findByRole('button', { name: 'Check (mock)' }, { timeout: 4000 })).toBeEnabled();
-        expect(screen.queryByText('GenAIx is applying and saving your changes')).not.toBeInTheDocument();
+        expect(screen.queryByText('GenAIx is saving and making changes')).not.toBeInTheDocument();
+    });
+
+    it('locks the canvas under the overlay until a save is done: no clicks, no keys, no "Undo" of an open toast', async () => {
+        let status = 'running';
+
+        function ToastWithUndo() {
+            const toast = useToast();
+
+            return <button type="button" onClick={() => toast.add({ title: 'Tag type created', actionProps: { children: 'Undo' } })}>Add toast</button>; // eslint-disable-line no-restricted-syntax -- a test's own trigger
+        }
+
+        stubSaveCms({ pageTypes: savedHome, run: () => ({ status }) });
+        const user = userEvent.setup();
+
+        renderWithRouter(<><CanvasOfSet /><ToastWithUndo /></>, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) });
+        await user.click(await screen.findByRole('button', { name: 'Open home' }));
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([intro]);
+        await user.click(screen.getByRole('button', { name: 'Add toast' }));
+        await screen.findByText('Tag type created');
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        const overlay = await screen.findByRole('status');
+        const tab = () => screen.getByRole('tab', { name: 'home' });
+
+        expect(overlay.closest('[inert]')).toBeNull();
+        expect(tab().closest('[inert]')).not.toBeNull();
+        expect(screen.getByRole('button', { name: 'Edit' }).closest('[inert]')).not.toBeNull();
+        await waitFor(() => expect(screen.queryByText('Tag type created')).not.toBeInTheDocument());
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(tab()).toHaveAttribute('aria-selected', 'true');
+
+        status = 'completed';
+        await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), { timeout: 4000 });
+        expect(tab().closest('[inert]')).toBeNull();
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        await waitFor(() => expect(tab()).toHaveAttribute('aria-selected', 'false'));
+    });
+
+    it('names the tag types that are not in the templates by GenAIx\'s record of the build, instead of saying they are built', async () => {
+        const upload = async (dir: string, name: string, content: string) => {
+            const body = new FormData();
+
+            body.append('file', new File([content], name));
+            await fetch(`${root}/${dir}/`, { method: 'POST', body });
+        };
+        const design = 'branches/12/design';
+        const recorded = 'r0004-bbbb';
+        const spots = [{ region_id: 'rg-1', page_type: 'home', template_id: 88, tag: 'intro' }];
+        const outro: TagType = { ...intro, id: 'tt-2', name: 'Outro', spots: [{ region_id: 'rg-2', page_type: 'home', selector: 'body > p' }] };
+
+        stubSaveCms({
+            pageTypes: savedHome,
+            // GenAIx's revision after the build: the intro is in the template, the outro was not built.
+            message: async () => {
+                const current = JSON.parse(await (await fetch(`${root}/${design}/design.json`)).text()) as { revisions: object[] };
+                const tagTypes = [{ ...intro, built: { construct_id: 44, keyword: 'intro', parts: {}, spots } }, outro];
+
+                for (const [name, content] of Object.entries(files)) {
+                    await upload(`${design}/revisions/${recorded}/variants/imported/pages`, name, content);
+                }
+
+                await upload(`${design}/revisions/${recorded}`, 'decomposition.json', JSON.stringify({ revision_id: recorded, page_types: savedHome, tag_types: tagTypes }));
+                await upload(design, 'design.json', JSON.stringify({ ...current, current_revision: recorded, revisions: [...current.revisions, { id: recorded, previous: null, label: 'Saved', by: 'genaix', at: '2026-12-23T00:00:00Z' }] }));
+            },
+        });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await changeTagTypes([intro, outro]);
+        await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('GenAIx has not placed these tag types in the templates completely:')).toBeInTheDocument();
+        expect(screen.getByText('Outro')).toBeInTheDocument();
+        expect(screen.queryByText('GenAIx has built the tag types in the CMS.')).not.toBeInTheDocument();
+        await waitFor(() => expect(useTagTypeStore.getState().revisionId).toBe(recorded));
     });
 
     it('saves a change of samples only without GenAIx: a new revision, nothing built', async () => {
@@ -1532,6 +1612,22 @@ describe('TemplateCanvas saving', () => {
         warn.mockRestore();
     });
 
+    it('takes over what is typed in a field, which is only done once it is left, before it saves with Ctrl+S', async () => {
+        const messages: unknown[] = [];
+
+        stubSaveCms({ pageTypes: savedHome, message: (body) => messages.push(body) });
+        const user = userEvent.setup();
+
+        renderWithRouter(<><CanvasOfSet /><input aria-label="Name" onBlur={() => useTagTypeStore.getState().change([intro])} /></>, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) });
+        await screen.findByRole('button', { name: 'Check (mock)' });
+        await waitFor(() => expect(useTagTypeStore.getState().revisionId).not.toBeNull());
+        await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Intro');
+        await user.keyboard('{Control>}s{/Control}');
+
+        await waitFor(() => expect(messages).toHaveLength(1));
+        expect(useTagTypeStore.getState().savedTagTypes).toEqual([intro]);
+    });
+
     it('saves with Ctrl+S, and does nothing on Ctrl+S once the set is saved', async () => {
         const requests = stubSaveCms();
         const user = userEvent.setup();
@@ -1669,7 +1765,7 @@ describe('TemplateCanvas saving', () => {
             act(() => take());
 
             await waitFor(() => expect(router.state.location.pathname).toBe('/sets/13'));
-            expect(screen.getByRole('status')).toHaveTextContent('GenAIx is applying and saving your changes');
+            expect(screen.getByRole('status')).toHaveTextContent('GenAIx is saving and making changes');
 
             status = 'completed';
             await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), { timeout: 4000 });

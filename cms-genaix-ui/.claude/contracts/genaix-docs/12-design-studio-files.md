@@ -113,7 +113,10 @@ CMS API; GenAIx writes its proposals into it. Its schema is `DesignDecomposition
         { "id": "p2", "name": "Image", "element": "img@src", "field_types": ["image"], "editors": "editable" },
         { "id": "p3", "name": "Kicker", "element": "p.kicker", "field_types": ["text"], "editors": "fixed", "value": "Neu" }
       ],
-      "target": { "type": "new" } },
+      "target": { "type": "new" },
+      "built": { "construct_id": 41, "keyword": "design-hero",
+                 "parts": { "p1": ["headline"], "p2": ["image"] },
+                 "spots": [ { "region_id": "rg-hero", "page_type": "home", "template_id": 93, "tag": "hero" } ] } },
     { "id": "tt-teaser", "name": "Teaser", "kind": "content", "reusable": true,
       "confirmed": true, "source": "hand",
       "spots": [
@@ -156,7 +159,9 @@ CMS API; GenAIx writes its proposals into it. Its schema is `DesignDecomposition
 - **`reusable`:** `true` puts the tag type in the editors' toolkit; `false` builds it into its spot
   only. New tag types default to `false`.
 - **`parts[].editors`:** `editable`, `required` (editors must fill it) or `fixed` (the same on every
-  page, with its `value`, not shown to editors). `field_types` lists what the part may hold.
+  page, with its `value`, not shown to editors). `field_types` lists what the part may hold. On an
+  `editable` or `required` part a `value` is a sample for the Design Studio's preview only: a save
+  never writes it into the tag type.
 - **`spots`:** every place the tag type is used. Spots with the same structure, on one page or
   across page types, are linked by being spots of one tag type. A spot without one of the parts
   names it in `missing_parts`. Unlinking a spot makes it a tag type of its own, with
@@ -180,6 +185,15 @@ CMS API; GenAIx writes its proposals into it. Its schema is `DesignDecomposition
 A save builds what `decomposition.json` says (`11-design-studio-use-cases.md` §4). The CMS objects
 it built are recorded in the GenAIx plan's `cms_objects`, each with its `branch_id`.
 
+- **`built`:** after each save GenAIx writes one more revision in which every tag type it built
+  carries what it became: the construct's id and keyword, per part the construct part keywords that
+  hold it (in the part's `element` order; a link has two, URL then text), and per spot the template
+  and the tag's name in it. GenAIx checks every id, keyword and tag against the branch before it
+  writes the record. `built` is GenAIx's: the Design Studio never writes it and copies it unchanged
+  into its own revisions, and the next save replaces it. A tag type without `built` is not built;
+  one the designer makes from others (combining, splitting or unlinking) starts without `built`.
+  `target` stays the designer's decision; a built `new` tag type is still `new`.
+
 ## 4. Two writers: the UI and GenAIx
 
 Both write a revision the same way:
@@ -200,15 +214,17 @@ The Design Studio tells GenAIx about a revision it wrote with a message naming i
 `design_revision` reference; GenAIx's next run starts from the current revision in either case.
 Since `1.0.0-rc.8` the Design Studio names it in a `design_action` part instead (`10-design-studio.md`
 §2.1). An import the Design Studio reads itself is written the same way, as the set's first
-revision with every imported file in `locked_files`; uploading the source to GenAIx is then not
-needed.
+revision with every imported file in `locked_files`. Since `1.0.0-rc.9` this is the only import
+path: the Design Studio also builds the import in the branch (`11-design-studio-use-cases.md` §1),
+and an upload to GenAIx builds nothing.
 
 Several sessions, also of different users, may write the same set (`10-design-studio.md` §3.3).
 The conditional write orders them: whoever moves the pointer second gets the conflict.
 
 ## 5. Design metadata after publishing
 
-Each template a published set creates or changes keeps a file `templates/<template>.json`: its
+GenAIx writes these when the Design Studio's merge is recorded with `publish`
+(`14-design-studio-publishing.md` §3). Each template a published set creates or changes keeps a file `templates/<template>.json`: its
 regions, what each maps to and its bindings, taken from the published revision's decomposition.
 A later Design Studio session, or GenAIx, starts from the same region identifiers instead of
 decomposing the template again.

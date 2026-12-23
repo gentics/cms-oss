@@ -88,10 +88,10 @@
             "hidePanel": "Hide the panel"
         },
         "save": {
-            "glow": {
+            "overlay": {
                 "saving": "Saving your changes",
-                "building": "GenAIx is applying and saving your changes",
-                "hint": "You can keep working meanwhile."
+                "building": "GenAIx is saving and making changes",
+                "hint": "Please wait a moment."
             },
             "action": "Save",
             "actionTitle": "Save to the CMS (Ctrl+S)",
@@ -102,11 +102,11 @@
             "conflict": "Someone else has saved the set in the meantime. Reload the page and save again.",
             "conflictWritten": "Someone else has saved the set in the meantime, so your save did not become the current version. Reload the page.",
             "loadFailed": "Whether the template set is saved could not be loaded.",
-            "saving": "Saving …",
             "repaired": "The portal has been updated.",
             "repairFailed": "Saved, but the portal could not be updated.",
             "repairNoResult": "The CMS gave no reason.",
             "built": "GenAIx has built the tag types in the CMS.",
+            "notInTemplates": "GenAIx has not placed these tag types in the templates completely:",
             "buildFailed": "Saved, but GenAIx could not build the tag types in the CMS. Save again to retry.",
             "buildEnded": {
                 "failed": "GenAIx gave no reason.",

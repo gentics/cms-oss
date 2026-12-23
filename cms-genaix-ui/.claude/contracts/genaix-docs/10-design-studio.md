@@ -15,7 +15,7 @@ it. The Design Studio's HTML prototype illustrates it and specifies nothing.
 | 11 | `11-design-studio-use-cases.md` | The flow of the user story as API calls and events, and the pilot's acceptance scenarios |
 | 12 | `12-design-studio-files.md` | Where a design lives: the set, its variants, the decomposition, versions and status |
 | 13 | `13-design-studio-verification.md` | The checks before publishing: decomposition, tag types, integrations, render difference, accessibility |
-| 14 | `14-design-studio-publishing.md` | Publishing: the branch merge, the gate before it, and merge conflicts |
+| 14 | `14-design-studio-publishing.md` | Publishing: the Design Studio's branch merge, and what GenAIx records |
 | 15 | `15-design-studio-cms-and-si.md` | The CMS MCP tools this needs, and what a System Integrator's integration must declare |
 
 ## 1. What the Design Studio is
@@ -41,8 +41,8 @@ Six decisions shape everything in this section:
    package synchronisation is never used.
 5. **Checked before publishing.** GenAIx checks the saved state in five groups
    (`13-design-studio-verification.md`), and green checks only make publishing possible.
-6. **Publishing is the CMS's branch merge**, behind a gate that proves the branch is still what
-   was checked (`14-design-studio-publishing.md`).
+6. **Publishing is the CMS's branch merge**, which the Design Studio makes after the checks
+   passed; GenAIx records it (since `1.0.0-rc.9`, `14-design-studio-publishing.md`).
 
 The Design Studio never implements system integrations. A block whose data comes from an external
 system is mapped to an integration a System Integrator built in code
@@ -52,16 +52,18 @@ system is mapped to an integration a System Integrator built in code
 
 ```mermaid
 flowchart LR
-    I["Import<br/>HTML files or ZIP"] --> F
+    I["Import<br/>Design Studio builds it in the branch"] --> F
     B["Briefing<br/>text and assets"] --> V["Variants<br/>2 or 3, iterate"] --> R["Review<br/>sign-off, one variant"] --> F
     F["Frozen set"] --> D["Decompose<br/>by hand, or GenAIx proposes"]
-    D --> S["Save<br/>GenAIx builds in the branch"]
+    D --> S["Save<br/>GenAIx builds the decomposition in the branch"]
     S --> C["Checks<br/>five groups"]
     C -->|"blocking finding"| D
-    C -->|"green"| P["Publish<br/>gate, then branch merge"]
+    C -->|"green"| P["Publish<br/>Design Studio merges, GenAIx records"]
 ```
 
-- **Import** is the main path: finished templates are frozen at once and never changed.
+- **Import** is the main path: finished templates are frozen at once and never changed. Since
+  `1.0.0-rc.9` the Design Studio builds the import in the branch itself
+  (`11-design-studio-use-cases.md` §1).
 - **Briefing** starts from text and uploaded assets: GenAIx generates 2 or 3 variants of the whole
   set; the designer iterates, sends the set to review, and signs off one variant, which freezes it.
 - The **URL** of an existing site is an optional source, to be implemented later.
@@ -79,7 +81,7 @@ interpret, and never shows a plan to accept:
 | Propose the rest | `design_action`, `action: propose_rest` | none, as above |
 | Save | `design_action`, `action: save`, `revision_id` of the decomposition | the action itself: no `confirm` |
 | Run checks | the design plan's `release` transition | a passed check is the approval to publish |
-| Publish | the design plan's `publish` transition | the designer's click |
+| Publish | the Design Studio merges the branch, then calls the design plan's `publish` transition (since `1.0.0-rc.9`) | the designer's click |
 
 Each Design Studio session has its design plan from creation (`done`, nothing built), so the
 transitions work at once and every message is a direct revision of it. Free-text messages stay
@@ -121,7 +123,7 @@ design can do:
 - **Rendering:** pages can be rendered in the branch through the CMS, with the branch's tag types
   and templates. Portals do not evaluate the branch yet.
 - **Merging** applies everything in one transaction, or refuses as a whole with a list of
-  conflicts (`14-design-studio-publishing.md`).
+  conflicts (`14-design-studio-publishing.md`). Since `1.0.0-rc.9` the Design Studio merges.
 - **Permissions** on branches work like those on ContentRepositories: view, edit (which includes
   merging), delete.
 
@@ -130,11 +132,10 @@ design can do:
 GenAIx sets the target branch on every CMS call of a design session's runs on a branched object,
 reads included, and refuses a call naming another branch. It refuses a write the CMS cannot make in
 a branch, a write through a tool without branch support, and a write naming a node other than the
-target's. The model never chooses a branch. The only change that reaches the default branch is the
-merge when the designer publishes, with one exception that follows from it: after a successful merge,
-GenAIx's publish run assigns and publishes a portal implementation the merge created, when the CMS
-answers that this is needed (`14-design-studio-publishing.md` §4). A refused call is a tool error
-inside the run, never a failed run.
+target's. The model never chooses a branch. GenAIx makes no change to the default branch: the
+merge, and assigning a portal implementation after it, are the Design Studio's (since `1.0.0-rc.9`,
+`14-design-studio-publishing.md`). A refused call is a tool error inside the run, never a failed
+run.
 
 ### 3.3 One set, several users (since `1.0.0-rc.8`)
 
@@ -146,15 +147,15 @@ the set whoever saved it. A save reads what earlier saves built from the branch,
 reconciles another session's build.
 
 Concurrent work is caught where it meets: a revision write that expects another current revision
-is a conflict (`12-design-studio-files.md` §4), and `publish` merges only a branch unchanged since
-its checks passed (`14-design-studio-publishing.md` §2).
+is a conflict (`12-design-studio-files.md` §4), and a save after the checks changes the branch's
+fingerprint, which the released plan exposes (`14-design-studio-publishing.md` §2).
 
 ## 4. Who builds what
 
 | Who | Builds |
 |---|---|
-| Design Studio UI (Gentics) | The mode in the shell; the gallery, import and briefing dialogs; showing sets and variants; the visual decomposition editor and its tag type settings; review links and sign-off; setting up the branch; creating CMS tasks the agent hands over, such as a missing integration (`03-genaix-api.md` §9.2) |
-| GenAIx (ioflair) | Variants from a briefing and set-wide changes; decomposition proposals; building tag types, templates and portal templates in the branch on save; the branch rule (§3.2); the five checks; the gate before the merge and conflict resolutions; this handout |
+| Design Studio UI (Gentics) | The mode in the shell; the gallery, import and briefing dialogs; showing sets and variants; the import save in the branch (static files, page views, templates, since `1.0.0-rc.9`); the visual decomposition editor and its tag type settings; review links and sign-off; setting up the branch; the merge, the structure repair and conflicts (since `1.0.0-rc.9`); creating CMS tasks the agent hands over, such as a missing integration (`03-genaix-api.md` §9.2) |
+| GenAIx (ioflair) | Variants from a briefing and set-wide changes; decomposition proposals; building tag types, templates and portal templates in the branch on save; the branch rule (§3.2); the five checks; recording the merge (since `1.0.0-rc.9`); this handout |
 | CMS core (Gentics) | Branches (GPU-2793); the API-only file storage for design files with a conditional write (§5); portal implementations as CMS objects; the integration object |
 | CMS MCP server (ioflair builds, on a cms-oss branch) | The tools in `15-design-studio-cms-and-si.md` §1, branch-aware |
 | Portals (Gentics) | Evaluating the branch for previews |
@@ -173,7 +174,7 @@ What the Gentics CMS team does for the Design Studio. The numbers are used acros
 | G8 | **Name the endpoint that lists the pages using a template**, for `get_template_usage`. | Publishing reports the live pages a changed template affects |
 | G9 | **Merge branches (GPU-2793) into a release**, with what is still open: showing a template created in a branch on a page before the merge, and portals evaluating the branch. | The design target (§3) and the render check (`13-design-studio-verification.md`) |
 | G10 | **Define the integration object in the CMS** and how it is listed and read, with the contents of `15-design-studio-cms-and-si.md` §2. | GenAIx maps integration blocks to registered integrations |
-| G11 | Optional: **a conditional merge** (merge only if the branch is unchanged since a given state). | It would make the gate before the merge and the merge atomic (`14-design-studio-publishing.md` §2) |
+| G11 | Optional: **a conditional merge** (merge only if the branch is unchanged since a given state). | It would let the Design Studio merge only the branch the checks passed (`14-design-studio-publishing.md` §5) |
 
 G4 (a publish run of a design node) and G7 (a preview URL per node copy) went with the preview
 node.

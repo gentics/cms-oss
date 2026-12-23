@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TagType, TagTypePart } from '@/helper/tagTypeStructure/tagTypeStructure';
 
-import { canRemovePart, canSetKind, confirm, differsOnlySamples, EXAMPLE_INTEGRATION, removePart, rename, renamePart, roleOf, setKind, setPartEditors, setPartRole, setPartValue, setReusable } from './tagTypeSettings';
+import { canRemovePart, canSetKind, confirm, differsOnlySamples, EXAMPLE_INTEGRATION, missingInTemplates, removePart, rename, renamePart, roleOf, setKind, setPartEditors, setPartRole, setPartValue, setReusable } from './tagTypeSettings';
 
 // A teaser on two pages: heading and image; the image is missing on the news page.
 const teaser: TagType = {
@@ -25,6 +25,21 @@ describe('tag type settings', () => {
         expect(rename(tagTypes, 'tt-1', '   ')).toBe(tagTypes);
         expect(rename(tagTypes, 'tt-1', 'x'.repeat(120))[0].name).toHaveLength(100);
         expect(rename(tagTypes, 'tt-1', 'Hero')[1]).toBe(footer);
+    });
+
+    it('finds the tag types GenAIx did not build or left without a tag at a place, not those that get none', () => {
+        const spots = teaser.spots.map(({ region_id, page_type }, index) => ({ region_id, page_type, template_id: 88 + index, tag: 'teaser' }));
+        const built = { construct_id: 44, keyword: 'teaser', parts: {}, spots };
+        const list: TagType = { ...footer, id: 'tt-3', kind: 'list', item: 'tt-1', built: { ...built, spots: [{ ...spots[0]!, region_id: 'rg-3' }] } };
+        const noPlaces = { ...teaser, built: { ...built, spots: [] } };
+
+        expect(missingInTemplates([{ ...teaser, built }, footer])).toEqual([]);
+        expect(missingInTemplates(tagTypes)).toEqual([teaser]);
+        expect(missingInTemplates([{ ...teaser, built: { ...built, spots: [spots[0]!] } }])).toHaveLength(1);
+        expect(missingInTemplates([noPlaces])).toEqual([noPlaces]);
+        // Its places are in the list.
+        expect(missingInTemplates([noPlaces, list])).toEqual([]);
+        expect(missingInTemplates([{ ...teaser, kind: 'integration', target: { type: 'missing_integration' } }])).toEqual([]);
     });
 
     it('makes a tag type reusable and back', () => {
@@ -105,14 +120,14 @@ describe('tag type settings', () => {
         expect(renamePart(tagTypes, 'tt-1', 'p1', ' ')).toBe(tagTypes);
     });
 
-    it('sets who may change a part: fixed keeps the template\'s text (60 characters at most), editable and required keep it as their sample', () => {
+    it('sets who may change a part: fixed keeps the template\'s whole text, editable and required keep it as their sample', () => {
         const fixed = setPartEditors(tagTypes, 'tt-1', 'p1', 'fixed', `  ${'New '.repeat(20)}`);
         const part = { id: 'p1', name: 'heading', element: 'h3', field_types: ['string', 'text'] };
 
-        expect(fixed[0].parts?.[0]).toEqual({ ...part, editors: 'fixed', value: 'New '.repeat(15).trim() });
-        // Made editable again: the whole text of the template, else the fixed value.
-        expect(setPartEditors(fixed, 'tt-1', 'p1', 'editable', `  ${'New '.repeat(20)}`)[0].parts?.[0]).toEqual({ ...part, editors: 'editable', value: 'New '.repeat(20).trim() });
-        expect(setPartEditors(fixed, 'tt-1', 'p1', 'required')[0].parts?.[0]).toEqual({ ...part, editors: 'required', value: 'New '.repeat(15).trim() });
+        expect(fixed[0].parts?.[0]).toEqual({ ...part, editors: 'fixed', value: 'New '.repeat(20).trim() });
+        // Made editable again: the text of the template, else the fixed value.
+        expect(setPartEditors(fixed, 'tt-1', 'p1', 'editable', '  Other text ')[0].parts?.[0]).toEqual({ ...part, editors: 'editable', value: 'Other text' });
+        expect(setPartEditors(fixed, 'tt-1', 'p1', 'required')[0].parts?.[0]).toEqual({ ...part, editors: 'required', value: 'New '.repeat(20).trim() });
 
         // Between editable and required the sample stays, whatever the template says.
         const sample = setPartValue(tagTypes, 'tt-1', 'p1', 'Opening hours');

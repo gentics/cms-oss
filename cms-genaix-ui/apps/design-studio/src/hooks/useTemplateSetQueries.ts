@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,6 +8,7 @@ import { useErrorNotificationStore } from '@shared/store/useErrorNotificationSto
 
 import { buildTemplateDocument, pageInAnyRevision, type TemplateDocument } from '@/helper/designPage/designPage';
 import { sampleKey } from '@/helper/previewTags/previewTags';
+import { missingInTemplates } from '@/helper/tagTypeSettings/tagTypeSettings';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import type { TemplateImport } from '@/helper/templateImport/templateImport';
 import {
@@ -63,6 +64,8 @@ export const templateSetKeys = {
     decomposition: (id: string, revisionId: string) => ['template-sets', 'set', id, 'decomposition', revisionId] as const,
     /** The mutation that deletes a set (`useDeleteTemplateSet`), for the deletes under way (`useDeletingTemplateSetIds`). */
     deleteSet: () => ['template-sets', 'delete'] as const,
+    /** The mutation that saves a set (`useSaveTemplateSet`), for the save under way (`useSavingTemplateSet`). */
+    saveSet: () => ['template-sets', 'save'] as const,
 };
 
 /** The template sets of the user (`fetchTemplateSets`); a notification once loading them has failed for good. */
@@ -250,6 +253,11 @@ export interface SaveTemplateSetResult {
     repairError: unknown;
     /** Why GenAIx did not build the revision; `null` if it did, or was not asked. */
     buildError: unknown;
+    /**
+     * The names of the tag types that are not in the templates though the build completed (`missingInTemplates`);
+     * `undefined` if GenAIx was not asked, or its record of the build could not be read.
+     */
+    missing?: string[];
 }
 
 /**
@@ -259,7 +267,8 @@ export interface SaveTemplateSetResult {
  * 1. The changed tag types as a new revision (`saveTagTypes`); the tag types are saved from then on (`useTagTypeStore`).
  * 2. The Studio's first save (`saveTemplateSet`), then the repair of the node's content repository
  *    (`repairTemplateSetContentRepository`), so that the portal has what it wrote.
- * 3. GenAIx builds the revision in the branch (`buildDecomposition`).
+ * 3. GenAIx builds the revision in the branch (`buildDecomposition`) and records what it built as one more revision
+ *    (`12-design-studio-files.md` §3), which is loaded before the save ends (`loadBuiltRevision`).
  *
  * What the steps wrote stays when a later one fails: a failed repair or build does not undo the save, it resolves as
  * `repairError` or `buildError`; a failed first save is thrown (a `TemplateSetSaveError` names what is missing, a
@@ -274,12 +283,14 @@ export function useSaveTemplateSet() {
     const [isHandedOver, setHandedOver] = useState(false);
 
     const mutation = useMutation({
+        mutationKey: templateSetKeys.saveSet(),
         onMutate: () => setHandedOver(false),
         mutationFn: async ({ set, tagTypes, isFirstSave, build }: SaveTemplateSetVariables): Promise<SaveTemplateSetResult> => {
             let current = set;
             let saved: SavedPageType[] | null = null;
             let repairError: unknown = null;
             let buildError: unknown = null;
+            let missing: string[] | undefined;
             const moveTo = (revisionId: string) => {
                 current = { ...current, currentRevision: revisionId, versionCount: current.versionCount + 1, updatedAt: new Date() };
                 queryClient.setQueryData(templateSetKeys.set(set.id), current);
@@ -314,9 +325,13 @@ export function useSaveTemplateSet() {
 
             if (build) {
                 buildError = await buildDecomposition(current, current.currentRevision, () => setHandedOver(true)).then(() => null, (error: unknown) => error);
+
+                if (!buildError) {
+                    missing = await loadBuiltRevision(queryClient, set.id, current.currentRevision);
+                }
             }
 
-            return { revisionId: current.currentRevision, saved, repairError, buildError };
+            return { revisionId: current.currentRevision, saved, repairError, buildError, missing };
         },
         onSettled: (_result, _error, { set, isFirstSave, build }) => {
             void queryClient.invalidateQueries({ queryKey: templateSetKeys.set(set.id), exact: true });
@@ -330,6 +345,47 @@ export function useSaveTemplateSet() {
     });
 
     return { ...mutation, isSending: mutation.isPending && !isHandedOver };
+}
+
+// Loads the revision GenAIx wrote with its build of `builtRevision`, as the canvas reads it, while nothing can be edited yet: it replaces
+// the tag types worked on, so a change made before it arrives would be lost. What cannot be loaded does not fail the
+// save; the canvas's own queries read it again and say so. Resolves the names of the tag types missing in the templates
+// (`SaveTemplateSetResult.missing`).
+async function loadBuiltRevision(queryClient: QueryClient, id: string, builtRevision: string): Promise<string[] | undefined> {
+    try {
+        const set = await queryClient.fetchQuery({ queryKey: templateSetKeys.set(id), queryFn: ({ signal }) => fetchTemplateSet(id, signal), retry: false });
+
+        if (set) {
+            const { currentRevision } = set;
+
+            const [decomposition] = await Promise.all([
+                queryClient.fetchQuery({ queryKey: templateSetKeys.decomposition(id, currentRevision), queryFn: ({ signal }) => fetchDecomposition(id, currentRevision, signal), staleTime: Infinity, retry: false }),
+                queryClient.fetchQuery({ queryKey: templateSetKeys.saved(id, currentRevision), queryFn: ({ signal }) => fetchSavedPageTypes(id, currentRevision, signal), staleTime: Infinity, retry: false }),
+            ]);
+
+            if (currentRevision !== builtRevision) {
+                return missingInTemplates(decomposition.tag_types).map((tagType) => tagType.name);
+            }
+
+            console.warn('Design Studio: GenAIx wrote no revision with what it built.');
+        }
+    } catch (error) {
+        console.warn('Design Studio: the revision GenAIx built could not be loaded.', error);
+    }
+
+    return undefined;
+}
+
+/**
+ * What is being saved of the set `id` (`useSaveTemplateSet`), `undefined` when nothing is: also after its page was left
+ * and opened again while GenAIx still builds. Until it is done, the set must not be edited.
+ */
+export function useSavingTemplateSet(id: string): SaveTemplateSetVariables | undefined {
+    return useMutationState({
+        filters: { mutationKey: templateSetKeys.saveSet(), status: 'pending' },
+        // The only mutation with this key is `useSaveTemplateSet`'s.
+        select: (mutation) => mutation.state.variables as SaveTemplateSetVariables,
+    }).findLast(({ set }) => set.id === id);
 }
 
 /**

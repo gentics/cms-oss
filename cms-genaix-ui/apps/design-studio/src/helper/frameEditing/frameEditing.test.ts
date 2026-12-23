@@ -300,7 +300,7 @@ describe('startFrameEditing', () => {
         frame.hover('title');
         expect(trees()).toHaveLength(1);
 
-        // Longer than 30 characters: cut, with `…`. The elements keep their ids.
+        // A long text comes whole, as a part's sample is taken from it. The elements keep their ids.
         frame.element('claim').textContent = 'Power for the whole region, from the region';
         frame.element('business').remove();
         frame.hover('private');
@@ -312,7 +312,7 @@ describe('startFrameEditing', () => {
             element(3, 1, 'nav', 'container', 'body > header > nav'),
             element(4, 3, 'a', 'link', 'body > header > nav > a', 'Private'),
             element(6, null, 'section', 'container', 'body > section', '', true),
-            element(7, 6, 'p', 'text', 'body > section > p', 'Power for the whole region, fr…'),
+            element(7, 6, 'p', 'text', 'body > section > p', 'Power for the whole region, from the region'),
             element(8, null, 'svg', 'image', 'body > svg'),
             element(9, null, 'input', 'text', 'body > input'),
         ]);

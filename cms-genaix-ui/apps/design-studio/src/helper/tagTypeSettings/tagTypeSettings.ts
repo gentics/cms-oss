@@ -59,9 +59,6 @@ export function setPartRole(tagTypes: TagType[], id: string, partId: string, rol
     return changePart(tagTypes, id, partId, ({ value: _value, ...part }) => ({ ...part, editors: 'fixed', field_types: roleTypes(role) }));
 }
 
-/** The longest value a part made fixed takes over from the template's text (mockup `hSetMode`: 60 characters). */
-const FIXED_VALUE_LENGTH = 60;
-
 function changeTagType(tagTypes: TagType[], id: string, update: (tagType: TagType) => TagType) {
     return tagTypes.map((tagType) => tagType.id === id ? update(tagType) : tagType);
 }
@@ -133,6 +130,23 @@ export function differsOnlySamples(before: TagType[], after: TagType[]) {
     return JSON.stringify(withoutSamples(before)) === JSON.stringify(withoutSamples(after));
 }
 
+/**
+ * The tag types that GenAIx's record of its build (`built`, `12-design-studio-files.md` §3) does not have in the
+ * templates: not built at all, or a place of theirs without a tag. Never one that is not meant to be: layout only, and
+ * a placeholder for a missing integration; for a list's item only that it is built, as its places are in the list.
+ */
+export function missingInTemplates(tagTypes: TagType[]): TagType[] {
+    const items = new Set(tagTypes.map((tagType) => tagType.item));
+
+    return tagTypes.filter(({ id, kind, target, built, spots }) => {
+        if (kind === 'layout_only' || target?.type === 'missing_integration') {
+            return false;
+        }
+
+        return !built || (!items.has(id) && spots.some((spot) => !built.spots.some((entry) => entry.region_id === spot.region_id)));
+    });
+}
+
 /** Renames a part; an empty name keeps the old one. */
 export function renamePart(tagTypes: TagType[], id: string, partId: string, name: string): TagType[] {
     const trimmed = name.trim();
@@ -142,15 +156,15 @@ export function renamePart(tagTypes: TagType[], id: string, partId: string, name
 
 /**
  * Who may change a part (`editors`), with `text` the template's text at the part. `fixed` takes that text as its
- * `value` (cut to 60 characters), on every page. `editable` and `required` (editors must fill it) keep their `value` as
- * the sample the preview shows (decided 2026-12-22; the contract names `value` for `fixed` only, ioflair to confirm):
+ * `value`, whole (the mockup cut it to 60 characters), as it is the content on every page. `editable` and `required` (editors must fill it) keep their `value` as
+ * the sample the preview shows (decided 2026-12-22; in the contract since rc.10):
  * a fixed part turned editable takes the whole text, else keeps its fixed value; between editable and required the
  * sample stays as it is.
  */
 export function setPartEditors(tagTypes: TagType[], id: string, partId: string, editors: TagTypePart['editors'], text = ''): TagType[] {
     return changePart(tagTypes, id, partId, ({ value, ...part }) => {
         if (editors === 'fixed') {
-            return { ...part, editors, value: text.trim().slice(0, FIXED_VALUE_LENGTH).trimEnd() };
+            return { ...part, editors, value: text.trim() };
         }
 
         const sample = part.editors === 'fixed' ? text.trim() || value : value;

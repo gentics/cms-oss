@@ -654,8 +654,8 @@ export interface paths {
          *
          *     | action | from (`PlanStatus`) | to | starts a run |
          *     |---|---|---|---|
-         *     | `release` | `done` (also `running`, which stops it); a Design Studio plan also `released`, which runs its checks again and replaces the recorded fingerprint (`14-design-studio-publishing.md` §2) | `released` | no |
-         *     | `publish` | `released` | `published` or `review_requested` | yes |
+         *     | `release` | `done` (also `running`, which stops it); a Design Studio plan also `released`, which runs its checks again and replaces the recorded fingerprint, shown as `Plan.design_release` (`14-design-studio-publishing.md` §2) | `released` | no |
+         *     | `publish` | `released` | `published` or `review_requested`; a Design Studio plan only records the Design Studio's merge, `409 design_branch_not_merged` while the branch still holds changes (since `1.0.0-rc.9`, `14-design-studio-publishing.md` §3) | yes |
          *     | `request_review` | `released` | `review_requested` | yes |
          *     | `discard` | any open status | `discarded` | only with `on_discard: restore` |
          *
@@ -1809,7 +1809,7 @@ export interface components {
          * @example run_already_active
          * @enum {string}
          */
-        GenaixCode: "malformed_request" | "invalid_cursor" | "subject_missing" | "identity_invalid" | "unsupported_accept" | "invalid_installation_token" | "session_forbidden" | "session_not_found" | "run_not_found" | "file_not_found" | "interaction_not_found" | "plan_not_found" | "unknown_workflow" | "run_already_active" | "session_archived" | "workflow_transition_invalid" | "plan_outdated" | "plan_closed" | "plan_not_proposed" | "plan_not_revisable" | "plan_scope_violation" | "interaction_already_answered" | "interaction_expired" | "events_pruned" | "file_too_large" | "unsupported_media_type" | "validation_failed" | "quality_gate_failed" | "cms_object_locked" | "mcp_connection_not_found" | "mcp_connection_limit" | "mcp_authorization_required" | "mcp_authorization_rejected" | "mcp_unreachable" | "cms_request_failed" | "model_error" | "model_rate_limited" | "rate_limited" | "service_unavailable" | "design_target_required" | "design_target_immutable" | "design_revision_conflict" | "design_merge_conflict" | "design_branch_changed" | "design_action_invalid";
+        GenaixCode: "malformed_request" | "invalid_cursor" | "subject_missing" | "identity_invalid" | "unsupported_accept" | "invalid_installation_token" | "session_forbidden" | "session_not_found" | "run_not_found" | "file_not_found" | "interaction_not_found" | "plan_not_found" | "unknown_workflow" | "run_already_active" | "session_archived" | "workflow_transition_invalid" | "plan_outdated" | "plan_closed" | "plan_not_proposed" | "plan_not_revisable" | "plan_scope_violation" | "interaction_already_answered" | "interaction_expired" | "events_pruned" | "file_too_large" | "unsupported_media_type" | "validation_failed" | "quality_gate_failed" | "cms_object_locked" | "mcp_connection_not_found" | "mcp_connection_limit" | "mcp_authorization_required" | "mcp_authorization_rejected" | "mcp_unreachable" | "cms_request_failed" | "model_error" | "model_rate_limited" | "rate_limited" | "service_unavailable" | "design_target_required" | "design_target_immutable" | "design_revision_conflict" | "design_merge_conflict" | "design_branch_changed" | "design_action_invalid" | "design_branch_not_merged";
         /**
          * Ping
          * @description Result of the installation-token check.
@@ -3126,8 +3126,8 @@ export interface components {
          *     and sets the target when it creates the session. GenAIx pins it, with the session's CMS
          *     connection, and it cannot change afterwards (`409 design_target_immutable`). GenAIx sets the
          *     branch on every call of the session's runs on a branched object and refuses another branch,
-         *     a write the CMS cannot make in a branch and a write naming another node. The only change that
-         *     reaches the default branch is the merge when the designer publishes.
+         *     a write the CMS cannot make in a branch and a write naming another node. GenAIx makes no
+         *     change to the default branch: since `1.0.0-rc.9` the Design Studio merges the branch.
          * @example {
          *       "branch_id": 7,
          *       "node_id": 3
@@ -3212,9 +3212,26 @@ export interface components {
                     field_types?: string[];
                     /** @enum {string} */
                     editors: "editable" | "required" | "fixed";
-                    /** @description The value of a `fixed` part. */
+                    /** @description The content of a `fixed` part. On an `editable` or `required` part a preview sample only, never content. */
                     value?: string;
                 }[];
+                /** @description What GenAIx's last save built for this tag type, written by GenAIx after each save and checked against the branch. The Design Studio never writes it and copies it unchanged into its own revisions; the next save replaces it. Absent while the tag type is not built. */
+                built?: {
+                    construct_id: number;
+                    /** @description The construct's keyword. */
+                    keyword: string;
+                    /** @description Part id to the construct part keywords that hold it, in the part's `element` order; a link has two (URL, then text). */
+                    parts: {
+                        [key: string]: string[];
+                    };
+                    spots: {
+                        region_id: string;
+                        page_type: string;
+                        template_id: number;
+                        /** @description The tag's name in the template. */
+                        tag: string;
+                    }[];
+                };
                 /** @description What the tag type becomes; GenAIx proposes, the designer decides. */
                 target?: {
                     /** @enum {string} */
@@ -4771,6 +4788,15 @@ export interface components {
             reason?: string;
             /** @description The history of the plan's versions, oldest first, one entry per version from `1` to `version` (since `1.0.0-rc.5`); empty while the plan is `drafting` at version `0`. */
             versions?: components["schemas"]["PlanVersion"][];
+            /** @description The last passed checks of a released design plan (since `1.0.0-rc.9`): the branch's fingerprint from `get_branch`, the decomposition revision and when they passed. Present only on design plans that were released; a Design Studio compares the fingerprint before it merges (`14-design-studio-publishing.md` §2). */
+            design_release?: {
+                /** @description The branch's content fingerprint, as `get_branch` reported it. */
+                fingerprint: string;
+                /** @description The decomposition revision the checks read. */
+                revision_id: string;
+                /** Format: date-time */
+                at: string;
+            };
         };
         /**
          * PlanVersion

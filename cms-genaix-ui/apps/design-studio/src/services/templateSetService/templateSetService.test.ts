@@ -1235,12 +1235,13 @@ describe('fetchSavedPageTypes and saveTemplateSet', () => {
         expect(JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/rest/page/preview'))![1]!.body))).toEqual({ page, nodeId: 41 });
     });
 
-    it('shows the samples of the current revision\'s editable parts in the template\'s tags, found by name (a stopgap)', async () => {
+    it('shows the samples of the current revision\'s editable parts in the template\'s tags GenAIx built', async () => {
         const fetchMock = stubSaveCms(setFiles());
         const tagTypes = [{
             id: 'tt-1', name: 'Hero', kind: 'content', reusable: false, confirmed: true, source: 'hand',
             spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
             parts: [{ id: 'p1', name: 'Heading', element: 'h1', field_types: ['string'], editors: 'editable', value: 'Build faster' }],
+            built: { construct_id: 44, keyword: 'hero', parts: { p1: ['heading'] }, spots: [{ region_id: 'rg-1', page_type: 'home', template_id: 88, tag: 'hero' }] },
         }];
         const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
 
@@ -1271,6 +1272,7 @@ describe('fetchSavedPageTypes and saveTemplateSet', () => {
             id: 'tt-1', name: 'Hero', kind: 'content' as const, reusable: false, confirmed: true, source: 'hand' as const,
             spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > section' }],
             parts: [{ id: 'p1', name: 'Heading', element: 'h1', editors: 'editable' as const, value: 'Unsaved' }],
+            built: { construct_id: 44, keyword: 'hero', parts: { p1: ['heading'] }, spots: [{ region_id: 'rg-1', page_type: 'home', template_id: 88, tag: 'hero' }] },
         }];
         const heroTag = { name: 'hero', constructId: 44, construct: { id: 44, name: 'Hero', parts: [{ keyword: 'heading', name: 'Heading', type: 'STRING', editable: true }] } };
 

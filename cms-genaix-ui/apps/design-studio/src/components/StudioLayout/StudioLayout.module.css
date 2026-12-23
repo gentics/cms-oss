@@ -7,13 +7,11 @@
   background: var(--bg-canvas);
 }
 
-/* Over everything of the page, also in a view transition, which draws its named elements above the page in their
-   order: the saving glow (`SavingGlow`, `morph`) stays below the topbar while it morphs (decided 2026-12-22). */
+/* Over everything of the page. */
 .topbar {
   position: relative;
   z-index: 10;
   flex: none;
-  view-transition-name: studio-topbar;
 }
 
 /* The page of the route, scrolled on its own below the topbar. */

@@ -362,9 +362,10 @@ target is `409 design_target_immutable`. GenAIx sets the branch on every CMS cal
 runs on a branched object and refuses another branch, a write the CMS cannot make in a branch and a
 write naming another node. A run reports a revision as a `design_revision` part, with the set's
 status; a comment on an area is a `reference` part of type `design_region`; `preview.updated`
-carries the `revision_id`. The plan's `release` runs the checks and `publish` merges the branch,
-failing with `409 design_branch_changed` or `409 design_merge_conflict`. Everything else is as for
-any session. The Design Studio section, documents 10 to 15, describes the rest.
+carries the `revision_id`. The plan's `release` runs the checks; since `1.0.0-rc.9` the Design
+Studio merges the branch itself and `publish` records the merge, failing with
+`409 design_branch_not_merged` while the branch still holds changes. Everything else is as for any
+session. The Design Studio section, documents 10 to 15, describes the rest.
 
 Since `1.0.0-rc.8`:
 
@@ -383,7 +384,16 @@ Since `1.0.0-rc.8`:
   everyone else); the branch and its design files are the shared state. Each session works with
   its own user's CMS rights, and its plan, conversation and credentials stay its own. Concurrent
   work is caught where it meets: a revision write expecting another current revision is a
-  conflict, and `publish` merges only a branch unchanged since the checks passed.
+  conflict, and a save after the checks changes the fingerprint the released plan shows.
+
+Since `1.0.0-rc.9`:
+
+- **The Design Studio imports and merges.** It builds an import in the branch itself (static files,
+  one view per page type, templates naming it in `object.templateName`), merges the branch and runs
+  the structure repair. GenAIx's save keeps a template's `object.templateName` and static
+  references; `publish` only records the merge (`14-design-studio-publishing.md`).
+- **What was checked.** A released design plan carries `design_release`: the fingerprint, revision
+  and time of the last passed checks.
 
 ## 4. Session lifecycle
 
@@ -1927,7 +1937,7 @@ since it keeps its exact string across contract versions. Every response also ca
 | 401 | Installation token missing, unknown or revoked, or the identity is not acceptable: a CMS assertion that fails verification, a proxied request to an installation with no CMS key, a direct user-route request to one with a key | `invalid_installation_token`, `identity_invalid` |
 | 403 | Exists, but owned by a different subject under this installation | `session_forbidden` |
 | 404 | Unknown id, or an id belonging to another installation | `session_not_found`, `plan_not_found`, `run_not_found`, `file_not_found`, `interaction_not_found`, `mcp_connection_not_found` |
-| 409 | State conflict | `run_already_active`, `session_archived`, `workflow_transition_invalid`, `plan_outdated`, `plan_closed`, `plan_not_proposed`, `plan_not_revisable`, `interaction_already_answered`, `quality_gate_failed`, `mcp_connection_limit` |
+| 409 | State conflict | `run_already_active`, `session_archived`, `workflow_transition_invalid`, `plan_outdated`, `plan_closed`, `plan_not_proposed`, `plan_not_revisable`, `interaction_already_answered`, `quality_gate_failed`, `mcp_connection_limit`; Design Studio: `design_target_immutable`, `design_revision_conflict`, `design_branch_not_merged` (since `1.0.0-rc.9`, on `run.failed`) |
 | 410 | Resource existed, no longer available | `interaction_expired`, `events_pruned` |
 | 413 | Upload over the configured limit | `file_too_large` |
 | 422 | Body parsed but failed validation, or a connection's credential was refused, or a write outside the executing plan was refused | `design_action_invalid` (since `1.0.0-rc.8`), `validation_failed` (also a `plan` part out of place or out of dependency order, a `revise` message with no plan to revise, a `continued_from` that names no session of the caller, a `cms_sub` erasure without a CMS key, a `workflow` in a session `PATCH`), `unsupported_media_type`, `unknown_workflow`, `mcp_authorization_rejected`, `plan_scope_violation` (on `tool.failed` only, §9.1) |

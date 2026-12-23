@@ -6,50 +6,65 @@ import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 
 import { previewTags, sampleKey } from './previewTags';
 
-// The hero of the template GenAIx built on devtest on 2026-12-22 (template 13): the construct is named like the tag
-// type, its parts like the tag type's parts, a link became a PAGE part and its text.
-const part = (keyword: string, name: string, type: string, nameI18n?: Record<string, string>) => ({ keyword, name, type, editable: true, ...(nameI18n ? { nameI18n } : {}) });
+// A hero as GenAIx built it on devtest on 2026-12-23 (template 24): `built` names its tag and the construct parts, two
+// for a link. The construct's names differ from the tag type's here, as they no longer matter.
+const part = (keyword: string, type: string) => ({ keyword, name: `CMS ${keyword}`, type, editable: true });
 const hero: CmsTemplateTag = {
-    name: 'tagtyp_1',
-    constructId: 44,
+    name: 'new_hero',
+    constructId: 47,
     construct: {
-        id: 44,
-        keyword: 'tagtyp_1',
-        name: 'Tagtyp 1',
+        id: 47,
+        keyword: 'new_hero',
+        name: 'Renamed in the CMS',
         parts: [
             { keyword: 'handlebars', name: 'Test', type: 'RICHTEXT', editable: false },
-            part('text', 'Text', 'STRING'),
-            part('ueberschrift', 'Heading', 'STRING', { de: 'Überschrift', en: 'Heading' }),
-            part('link', 'Link', 'PAGE'),
-            part('link_text', 'Link-Text', 'STRING'),
+            part('text', 'RICHTEXT'),
+            part('ueberschrift', 'STRING'),
+            part('link_url', 'STRING'),
+            part('link_text', 'STRING'),
+            part('image', 'IMAGE'),
         ],
     },
 };
+const built: NonNullable<TagType['built']> = {
+    construct_id: 47,
+    keyword: 'new_hero',
+    parts: { p1: ['text'], p2: ['ueberschrift'], p4: ['link_url', 'link_text'], p5: ['image'], p6: ['handlebars'] },
+    spots: [{ region_id: 'rg-1', page_type: 'simple-modern-page', template_id: 24, tag: 'new_hero' }],
+};
 const tagType: TagType = {
-    id: 'tt-1', name: 'Tagtyp 1', kind: 'content', reusable: false, confirmed: true, source: 'hand',
+    id: 'tt-1', name: 'new-hero', kind: 'content', reusable: false, confirmed: true, source: 'hand',
     spots: [{ region_id: 'rg-1', page_type: 'simple-modern-page', selector: 'body > main > section.hero > div' }],
     parts: [
         { id: 'p1', name: 'Text', element: 'span', field_types: ['text', 'html'], editors: 'editable', value: 'New & <fresh>' },
-        { id: 'p2', name: 'Überschrift', element: 'h1', field_types: ['string', 'text'], editors: 'required', value: 'Build faster' },
-        { id: 'p4', name: 'Link', element: 'div > a:nth-of-type(1)', field_types: ['link'], editors: 'editable', value: 'Get started' },
+        { id: 'p2', name: 'Überschrift', element: 'h1', field_types: ['string', 'text'], editors: 'required', value: 'Tips & tricks' },
+        { id: 'p4', name: 'Link', element: 'div > a:nth-of-type(1)', field_types: ['link'], editors: 'editable', value: 'Start free trial' },
     ],
+    built,
 };
 
 describe('previewTags', () => {
-    it('fills the template tag of each tag type\'s construct with its parts\' samples, escaped, a link\'s into its text part', () => {
-        expect(previewTags([tagType], 'simple-modern-page', [hero])).toEqual({
-            tagtyp_1: {
-                name: 'tagtyp_1',
-                constructId: 44,
+    it('fills the template tag GenAIx built for each tag type with its parts\' samples, escaped only as HTML, a link\'s into its text, not its URL', () => {
+        expect(previewTags([tagType], 24, [hero])).toEqual({
+            new_hero: {
+                name: 'new_hero',
+                constructId: 47,
                 active: true,
                 properties: {
-                    text: { type: 'STRING', stringValue: 'New &amp; &lt;fresh&gt;' },
-                    // Found by its German name, though the CMS answered in English.
-                    ueberschrift: { type: 'STRING', stringValue: 'Build faster' },
-                    link_text: { type: 'STRING', stringValue: 'Get started' },
+                    text: { type: 'RICHTEXT', stringValue: 'New &amp; &lt;fresh&gt;' },
+                    ueberschrift: { type: 'STRING', stringValue: 'Tips & tricks' },
+                    link_text: { type: 'STRING', stringValue: 'Start free trial' },
                 },
             },
         });
+    });
+
+    it('fills every tag of a tag type in the template, those of other templates not', () => {
+        const twice = { ...tagType, built: { ...built, spots: [...built.spots, { ...built.spots[0]!, region_id: 'rg-2', tag: 'new_hero_2' }, { ...built.spots[0]!, region_id: 'rg-3', template_id: 25, tag: 'new_hero_3' }] } };
+        const templateTags = [hero, { ...hero, name: 'new_hero_2' }, { ...hero, name: 'new_hero_3' }];
+
+        expect(Object.keys(previewTags([twice], 24, templateTags))).toEqual(['new_hero', 'new_hero_2']);
+        expect(Object.keys(previewTags([twice], 25, templateTags))).toEqual(['new_hero_3']);
     });
 
     it('keys the samples of editable parts: equal while they are, whatever else changes', () => {
@@ -60,27 +75,25 @@ describe('previewTags', () => {
         expect(sampleKey([{ ...tagType, parts: tagType.parts!.map((entry) => ({ ...entry, editors: 'fixed' as const })) }])).toBe('[]');
     });
 
-    it('fills a tag type placed on every page type, too', () => {
-        const everywhere = { ...tagType, spots: [{ ...tagType.spots[0]!, page_type: '*' }] };
-
-        expect(Object.keys(previewTags([everywhere], 'other', [hero]))).toEqual(['tagtyp_1']);
+    it('keys where GenAIx built the tag types, too, so that the preview follows once that is known', () => {
+        expect(sampleKey([{ ...tagType, built: undefined }])).not.toBe(sampleKey([tagType]));
     });
 
-    it('fills nothing for another page type, a construct of another name, fixed parts, parts without a sample or without a text part', () => {
+    it('fills nothing for a tag type not built, a tag the template lacks, fixed parts, parts without a sample or without a text part', () => {
         const unfilled: TagType = {
             ...tagType,
             parts: [
                 { id: 'p1', name: 'Text', element: 'span', editors: 'fixed', value: 'Fixed' },
                 { id: 'p2', name: 'Überschrift', element: 'h1', editors: 'editable' },
                 { id: 'p5', name: 'Image', element: 'img@src', editors: 'editable', value: 'a.png' },
+                { id: 'p6', name: 'Not editable', element: 'p', editors: 'editable', value: 'x' },
+                { id: 'p7', name: 'Not built', element: 'p', editors: 'editable', value: 'x' },
             ],
         };
-        const withoutText = { ...hero, construct: { ...hero.construct!, parts: hero.construct!.parts!.filter((entry) => entry.keyword !== 'link_text') } };
 
-        expect(previewTags([tagType], 'other', [hero])).toEqual({});
-        expect(previewTags([{ ...tagType, name: 'Renamed' }], 'simple-modern-page', [hero])).toEqual({});
-        expect(previewTags([unfilled], 'simple-modern-page', [hero])).toEqual({});
-        expect(previewTags([{ ...tagType, parts: [tagType.parts![2]!] }], 'simple-modern-page', [withoutText])).toEqual({});
-        expect(previewTags([tagType], 'simple-modern-page', [{ name: 'other', constructId: 9 }])).toEqual({});
+        expect(previewTags([{ ...tagType, built: undefined }], 24, [hero])).toEqual({});
+        expect(previewTags([tagType], 24, [{ name: 'other', constructId: 9 }])).toEqual({});
+        expect(previewTags([tagType], 24, [{ name: 'new_hero', constructId: 47 }])).toEqual({});
+        expect(previewTags([unfilled], 24, [hero])).toEqual({});
     });
 });

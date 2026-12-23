@@ -38,9 +38,9 @@ templates of the default branch (D-250 in GenAIx's drift log).
 | `read_portal_implementation_file` | read | Read one file of a portal implementation | `GET /portalimplementations/{id}/content/{path}?branch=` |
 | `write_portal_implementation_file` | write | Write one file of a portal implementation in the branch | `PUT /portalimplementations/{id}/content/{path}?branch=` |
 | `delete_portal_implementation_file` | write | Delete one file of a portal implementation in the branch, for a block a later save no longer has | `DELETE /portalimplementations/{id}/content/{path}?branch=` |
-| `assign_portal_implementation` | write | Assign a portal implementation to a node; not branched, so only after the merge, by the publish run | `PUT /node/{id}/portalimplementations/{id}` |
-| `get_branch` | read | The branch, the objects it creates, changes or deletes, and a fingerprint of their contents (for the gate before the merge) | `GET /branch/{id}`, and the branched resources |
-| `merge_branch` | write | Merge the branch; the conflict list when refused. Called only by the GenAIx harness | `POST /branch/{id}/merge` |
+| `assign_portal_implementation` | write | Assign a portal implementation to a node; not branched, so only after the merge. Not called by GenAIx since `1.0.0-rc.9`: the Design Studio assigns | `PUT /node/{id}/portalimplementations/{id}` |
+| `get_branch` | read | The branch, the objects it creates, changes or deletes, and a fingerprint of their contents (recorded by `release`; read by `publish` to see that the branch is merged) | `GET /branch/{id}`, and the branched resources |
+| `merge_branch` | write | Merge the branch; the conflict list when refused. Not called by GenAIx since `1.0.0-rc.9`: the Design Studio merges through the CMS API | `POST /branch/{id}/merge` |
 | `keep_branch_object` | write | Resolve a `modified` or `deleted` conflict in favour of the branch | `POST /{resource}/{id}/keep?branch=` |
 | `reset_branch_object` | write | Reset one object in the branch: remove what an earlier save built, or resolve a conflict in favour of the default branch | `POST /{resource}/{id}/reset?branch=` |
 

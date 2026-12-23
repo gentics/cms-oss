@@ -85,7 +85,8 @@
             "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere.",
             "design_merge_conflict": "Das Design konnte nicht veröffentlicht werden: Es steht in Konflikt mit Änderungen, die inzwischen im CMS gemacht wurden.",
             "design_branch_changed": "Das Design wurde seit der Prüfung geändert. Bitte die Prüfung erneut starten.",
-            "design_action_invalid": "Diese Design-Aktion ist hier nicht möglich."
+            "design_action_invalid": "Diese Design-Aktion ist hier nicht möglich.",
+            "design_branch_not_merged": "Die Veröffentlichung konnte nicht vermerkt werden: Das Design enthält noch Änderungen, die nicht im CMS veröffentlicht sind."
         },
         "cms": {
             "AUTHREQUIRED": "Bitte melden Sie sich im CMS an.",

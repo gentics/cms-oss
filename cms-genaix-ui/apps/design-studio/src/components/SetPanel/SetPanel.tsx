@@ -9,7 +9,7 @@ import { LayerTree } from '@/components/LayerTree/LayerTree';
 import { TagTypeSettings } from '@/components/TagTypeSettings/TagTypeSettings';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useTagTypeSettings } from '@/hooks/useTagTypeSettings';
-import { useSetTemplates } from '@/hooks/useTemplateSetQueries';
+import { useSavingTemplateSet, useSetTemplates } from '@/hooks/useTemplateSetQueries';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './SetPanel.module.css';
@@ -46,12 +46,15 @@ function clamp(value: number, min: number, max: number) {
  * While a template is open in editing mode, it shows its layers (`LayerTree`, `useEditingStore`), else that there are no
  * tag types yet. While a tag type's settings are open (`useTagTypeSettings`; e.g. right after creating it), they take
  * the layers' place (`TagTypeSettings`, mockup: drill-down in the "Tagtypen" tab, back with "← Alle Tagtypen").
+ *
+ * While the set is saved it is `inert`, as the canvas is under its overlay (`SavingOverlay`): nothing is edited meanwhile.
  */
 export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) {
     const { t } = useTranslation();
     const isPhone = useIsPhone();
     const ref = useRef<HTMLElement>(null);
     const { data: templates = [] } = useSetTemplates(setId, revisionId, variant);
+    const isSaving = useSavingTemplateSet(setId) !== undefined;
     const templateKey = useEditingStore((state) => state.templateKey);
     const layersKey = useEditingStore((state) => (state.isEditing ? state.templateKey : null));
     const settings = useTagTypeSettings();
@@ -116,6 +119,7 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
             ref={ref}
             className={[styles.panel, isDragging ? styles.resizing : ''].filter(Boolean).join(' ')}
             data-open={isShownOpen}
+            inert={isSaving}
             style={style}
             aria-label={t('studio.panel.label')}
         >

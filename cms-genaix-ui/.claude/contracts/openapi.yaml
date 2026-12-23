@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GenAIx API
-  version: 1.0.0-rc.8
+  version: 1.0.0-rc.10
   summary: Agentic content API for Gentics CMP 9.
   description: |
     The GenAIx API drives agentic content work against a Gentics CMS installation. A
@@ -204,6 +204,32 @@ info:
     UUIDv4 strings; CMS object ids are integers as the CMS REST API reports them.
 
     ## Changelog
+
+    **1.0.0-rc.10** (draft, 2026-12-22, additive). **Design Studio: what a save built.** After each
+    save GenAIx writes one more revision in which every tag type it built carries `built` (new,
+    optional, in `DesignDecomposition`): the construct's id and keyword, per part the construct part
+    keywords that hold it, per spot the template and the tag's name. GenAIx checks it against the
+    branch; the Design Studio copies it unchanged into its own revisions. `value` on an `editable` or
+    `required` part is a preview sample, never content. Integration blocks reach a Portal Java page
+    through an evaluating view (`11-design-studio-use-cases.md` §4); Portal PHP is not part of the
+    pilot. The MCP tool specification moves to `1.0.0-rc.10` without a tool change.
+
+    **1.0.0-rc.9** (draft, 2026-12-22, additive in shape; changes a design plan's `publish`).
+    **Design Studio: the Studio imports and merges.** Agreed with the Design Studio team on
+    2026-12-21. The Design Studio builds an import in the branch itself (static files under
+    `static/design/<branch id>/`, one view per page type `design-<branch id>-<page type>`, templates
+    naming it in `object.templateName`) and writes it as the first revision; an upload to GenAIx
+    builds nothing. GenAIx's save of a decomposition updates an existing page type's template from
+    its current source in the branch and keeps its `object.templateName` and static references. The
+    Design Studio merges the branch, runs the structure repair and handles merge conflicts; `publish`
+    on a design plan only records the merge: it fails `409 design_branch_not_merged` (new) while the
+    branch still holds changes, and GenAIx no longer merges, assigns portal implementations or
+    proposes conflict resolutions. `design_merge_conflict` and `design_branch_changed` are no longer
+    returned. A released design plan carries `Plan.design_release` (new, optional): the fingerprint,
+    revision and time of the last passed checks. Open: how an integration block reaches the page,
+    and a proof before the merge in the CMS REST API. The MCP tool specification moves to
+    `1.0.0-rc.9`; only the descriptions of `merge_branch`, `get_branch`,
+    `assign_portal_implementation`, `keep_branch_object` and `reset_branch_object` change.
 
     **1.0.0-rc.8** (draft, 2026-12-17, additive). **Design Studio: fixed triggers and shared sets.**
     The user part `design_action` (`UserDesignActionPart`) starts a Design Studio task by a fixed
@@ -2860,8 +2886,8 @@ paths:
 
         | action | from (`PlanStatus`) | to | starts a run |
         |---|---|---|---|
-        | `release` | `done` (also `running`, which stops it); a Design Studio plan also `released`, which runs its checks again and replaces the recorded fingerprint (`14-design-studio-publishing.md` §2) | `released` | no |
-        | `publish` | `released` | `published` or `review_requested` | yes |
+        | `release` | `done` (also `running`, which stops it); a Design Studio plan also `released`, which runs its checks again and replaces the recorded fingerprint, shown as `Plan.design_release` (`14-design-studio-publishing.md` §2) | `released` | no |
+        | `publish` | `released` | `published` or `review_requested`; a Design Studio plan only records the Design Studio's merge, `409 design_branch_not_merged` while the branch still holds changes (since `1.0.0-rc.9`, `14-design-studio-publishing.md` §3) | yes |
         | `request_review` | `released` | `review_requested` | yes |
         | `discard` | any open status | `discarded` | only with `on_discard: restore` |
 
@@ -7939,6 +7965,7 @@ components:
         - design_merge_conflict
         - design_branch_changed
         - design_action_invalid
+        - design_branch_not_merged
       examples:
         - run_already_active
 
@@ -10141,8 +10168,8 @@ components:
         and sets the target when it creates the session. GenAIx pins it, with the session's CMS
         connection, and it cannot change afterwards (`409 design_target_immutable`). GenAIx sets the
         branch on every call of the session's runs on a branched object and refuses another branch,
-        a write the CMS cannot make in a branch and a write naming another node. The only change that
-        reaches the default branch is the merge when the designer publishes.
+        a write the CMS cannot make in a branch and a write naming another node. GenAIx makes no
+        change to the default branch: since `1.0.0-rc.9` the Design Studio merges the branch.
       required: [branch_id, node_id]
       properties:
         branch_id:
@@ -10294,8 +10321,42 @@ components:
                       enum: [editable, required, fixed]
                     value:
                       type: string
-                      description: The value of a `fixed` part.
+                      description: The content of a `fixed` part. On an `editable` or `required` part a preview sample only, never content.
                   additionalProperties: false
+              built:
+                type: object
+                description: What GenAIx's last save built for this tag type, written by GenAIx after each save and checked against the branch. The Design Studio never writes it and copies it unchanged into its own revisions; the next save replaces it. Absent while the tag type is not built.
+                required: [construct_id, keyword, parts, spots]
+                properties:
+                  construct_id:
+                    type: integer
+                  keyword:
+                    type: string
+                    description: The construct's keyword.
+                  parts:
+                    type: object
+                    description: Part id to the construct part keywords that hold it, in the part's `element` order; a link has two (URL, then text).
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                  spots:
+                    type: array
+                    items:
+                      type: object
+                      required: [region_id, page_type, template_id, tag]
+                      properties:
+                        region_id:
+                          type: string
+                        page_type:
+                          type: string
+                        template_id:
+                          type: integer
+                        tag:
+                          type: string
+                          description: The tag's name in the template.
+                      additionalProperties: false
+                additionalProperties: false
               target:
                 type: object
                 description: What the tag type becomes; GenAIx proposes, the designer decides.
@@ -12353,6 +12414,22 @@ components:
             `0`.
           items:
             $ref: '#/components/schemas/PlanVersion'
+        design_release:
+          type: object
+          description: >-
+            The last passed checks of a released design plan (since `1.0.0-rc.9`): the branch's fingerprint from `get_branch`, the decomposition revision and when they passed. Present only on design plans that were released; a Design Studio compares the fingerprint before it merges (`14-design-studio-publishing.md` §2).
+          required: [fingerprint, revision_id, at]
+          properties:
+            fingerprint:
+              type: string
+              description: The branch's content fingerprint, as `get_branch` reported it.
+            revision_id:
+              type: string
+              description: The decomposition revision the checks read.
+            at:
+              type: string
+              format: date-time
+          additionalProperties: false
       additionalProperties: false
 
     PlanVersion:

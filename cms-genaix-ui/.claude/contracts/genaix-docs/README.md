@@ -28,14 +28,16 @@ Since `1.0.0-rc.7` a **Design Studio section** follows, a draft for the pilot:
 | 11 | `11-design-studio-use-cases.md` | Import, briefing with variants, review, decompose, save, checks, publish and duplicate, as API call and event sequences; the pilot's acceptance scenarios |
 | 12 | `12-design-studio-files.md` | Where a design lives: the set, its variants, the decomposition, revisions and status in the CMS's API-only storage; two writers |
 | 13 | `13-design-studio-verification.md` | The five checks before publishing: decomposition, tag types, integrations, render difference in the branch, accessibility |
-| 14 | `14-design-studio-publishing.md` | Publishing: the gate before the merge, the branch merge, conflicts per reason |
+| 14 | `14-design-studio-publishing.md` | Publishing: the Design Studio's branch merge, and what GenAIx records |
 | 15 | `15-design-studio-cms-and-si.md` | The CMS MCP tools the Design Studio needs, and what a System Integrator's integration must declare |
 
 Read 01 first regardless of role. A Workspace UI developer then wants 03, 08 and the
 `examples/` directory; a CMS integrator wants 02, 04, 05, 06 and 09. A Design Studio UI developer
 reads 01 and 03, then 10 to 14; the CMS and portal teams read 10, 12 and 15.
 
-The documents describe **`1.0.0-rc.8`, a draft** (Design Studio triggers and shared sets, below) on
+The documents describe **`1.0.0-rc.10`, a draft** (what a Design Studio save built, below) on
+**`1.0.0-rc.9`, a draft** (the Design Studio imports and merges, below) on
+**`1.0.0-rc.8`, a draft** (Design Studio triggers and shared sets, below) on
 **`1.0.0-rc.7`, a draft** (requesting what the user may not create, below) on
 **`1.0.0-rc.6`, a draft** (Forms, guidelines, user administration and
 reference fields, below), on top of **`1.0.0-rc.5`, agreed by all parties on 2026-10-15** (living plans,
@@ -105,7 +107,7 @@ to rebuild after a contract change.
 ## Contract versions
 
 The GenAIx API (`openapi.yaml`) and the CMS MCP tool specification (`mcp/tools.json`) share the
-same version line. `openapi.yaml` and `mcp/tools.json` carry `1.0.0-rc.8`, a draft for agreement.
+same version line. `openapi.yaml` and `mcp/tools.json` carry `1.0.0-rc.10`, a draft for agreement.
 `1.0.0-rc.5`, **agreed by all parties on 2026-10-15**, stays frozen for development until then:
 implementations build against it as it stands. A change from here is made by agreement, recorded in the changelogs, and a breaking change only where no additive form exists. A revision that touches only one of the two leaves the other at its previous number. Both files carry their own changelog; the summary below
 omits detail already there.
@@ -238,6 +240,24 @@ omits detail already there.
   CMS tools are unchanged. New transcript `s8-living-plan.sse`; S1 to S7 carry the rc.5 shapes,
   and S7's "make it a news item instead" revises the proposed plan. The genaix-mock and the
   reference client follow.
+- **`1.0.0-rc.10`** (draft, 2026-12-22) — **Design Studio: what a save built.** Answers the Design
+  Studio team's points of 2026-12-22. After each save GenAIx writes one more revision in which every
+  tag type it built carries `built` (construct id and keyword, the construct part keywords per part,
+  the template and tag per spot), checked against the branch; the Design Studio copies it unchanged.
+  On an `editable` or `required` part `value` is a preview sample, never content. Integration blocks
+  reach a Portal Java page through an evaluating view (`{{{evaluate node.fields.content}}}` and an
+  `<eval>` partial include per spot); Portal PHP is not part of the pilot, and a page with an
+  integration gets text parts only. `mcp/tools.json` moves to `1.0.0-rc.10` without a tool change.
+- **`1.0.0-rc.9`** (draft, 2026-12-22) — **Design Studio: the Studio imports and merges.** As
+  agreed with the Design Studio team on 2026-12-21. The Design Studio builds an import in the
+  branch (static files under `static/design/<branch id>/`, a view per page type
+  `design-<branch id>-<page type>`, templates naming it in `object.templateName`), merges the branch,
+  runs the structure repair and handles conflicts. GenAIx decomposes, saves decompositions (keeping
+  a template's `object.templateName` and static references) and checks; `publish` on a design plan
+  only records the merge, with the new problem `design_branch_not_merged` (`409`), and
+  `Plan.design_release` shows what the checks checked. Open: how an integration block reaches the
+  page, and a proof before the merge in the CMS REST API. `mcp/tools.json` moves to `1.0.0-rc.9`
+  with five tool descriptions changed.
 - **`1.0.0-rc.8`** (draft, 2026-12-17) — **Design Studio: fixed triggers and shared sets.** The user
   part `design_action` (`decompose`, `propose_rest`, `save` on a named design revision) starts a
   Design Studio task without free text; a `save` action is the designer's acceptance and asks no

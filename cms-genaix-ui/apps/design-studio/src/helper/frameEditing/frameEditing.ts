@@ -78,7 +78,7 @@ export interface FrameElement {
     /** Its tag name, e.g. `nav`. */
     tag: string;
     kind: FrameElementKind;
-    /** Its text, at most 30 characters and `…`; empty for a container or an image. */
+    /** Its whole text (a part's sample is taken from it; `shortText` to list it); empty for a container or an image. */
     text: string;
     /** A container with a background image: content, selected alone, not with what lies in it. */
     hasBackground: boolean;
@@ -90,6 +90,13 @@ export interface FrameElement {
     selector: string;
     /** Its first class; empty without one. */
     className: string;
+}
+
+const SHORT_TEXT_LENGTH = 30;
+
+/** An element's text as the panel lists it: at most 30 characters and `…`. */
+export function shortText(text: string) {
+    return text.length > SHORT_TEXT_LENGTH ? `${text.slice(0, SHORT_TEXT_LENGTH)}…` : text;
 }
 
 /**
@@ -217,7 +224,6 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
     const IMAGES = new Set(['img', 'picture', 'svg', 'video']);
     const LINKS = new Set(['a', 'button']);
     const DRAG_START = 5;
-    const TEXT_LENGTH = 30;
     const doc = win.document;
 
     let settings = initial ?? null;
@@ -616,14 +622,13 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
             const parent = parents[index];
             const name = element.localName;
             const kind = kindOf(element, containers);
-            const text = kind === 'container' || kind === 'image' ? '' : textOf(element);
 
             return {
                 id: idOf(element),
                 parentId: parent ? idOf(parent) : null,
                 tag: name,
                 kind,
-                text: text.length > TEXT_LENGTH ? `${text.slice(0, TEXT_LENGTH)}…` : text,
+                text: kind === 'container' || kind === 'image' ? '' : textOf(element),
                 hasBackground: kind === 'container' && hasBackground(element),
                 selector: selectorOf(element, paths),
                 className: element.classList[0] ?? '',

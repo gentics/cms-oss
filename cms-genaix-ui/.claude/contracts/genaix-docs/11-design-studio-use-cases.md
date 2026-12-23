@@ -2,7 +2,8 @@
 
 Each use case below follows the user story "Design Studio Flow" (2026-12-01) as a sequence of
 GenAIx API calls and the events a client sees, using only routes and events of `openapi.yaml`
-(since `1.0.0-rc.7`; fixed triggers and shared sets since `1.0.0-rc.8`). The new shapes are `SessionContext.design_target`, the `design_revision`
+(since `1.0.0-rc.7`; fixed triggers and shared sets since `1.0.0-rc.8`; the Design Studio's import
+save and merge since `1.0.0-rc.9`). The new shapes are `SessionContext.design_target`, the `design_revision`
 part, the `design_revision` and `design_region` reference types and the optional `revision_id` on
 `preview.updated` (`10-design-studio.md` §3, `03-genaix-api.md` §3.2).
 
@@ -18,9 +19,11 @@ What does not change:
 - the stream is replayable (§6.1).
 
 What the Design Studio does without GenAIx, through the CMS API:
+- the import save in the branch (§1, since `1.0.0-rc.9`);
 - the decomposition editor;
 - sending a set to review and the review link;
 - signing off;
+- the merge, the structure repair and merge conflicts (§6, since `1.0.0-rc.9`);
 - duplicating a published set.
 
 It tells GenAIx about a change with a message naming the new version: since `1.0.0-rc.8` in a
@@ -28,7 +31,7 @@ It tells GenAIx about a change with a message naming the new version: since `1.0
 
 | Step of the user story | GenAIx API |
 |---|---|
-| New set, import | `POST /sessions` with the target; the Design Studio writes the import as the first revision (§1), or uploads it in a message |
+| New set, import | `POST /sessions` with the target; the Design Studio builds the import in the branch and writes it as the first revision (§1) |
 | New set, briefing | a message with the briefing text and uploaded assets (§2) |
 | Iterate on a variant | a message (§2) |
 | Send to review, mark as reviewed | the Design Studio, through the CMS API (§2) |
@@ -36,12 +39,13 @@ It tells GenAIx about a change with a message naming the new version: since `1.0
 | Decompose by hand, correct | the Design Studio, through the CMS API (§3) |
 | Save | a message with `design_action` `save` naming the decomposition revision; no confirmation (§4) |
 | Run checks | the design plan's `release` transition, from any user's session on the branch (§5) |
-| Publish templates | the plan's `publish` transition (§6) |
+| Publish templates | the Design Studio merges the branch, then the plan's `publish` transition records it (§6) |
 | Duplicate as draft | a new session on a new branch (§7) |
 
 ## 1. Import (the main path)
 
-The designer drops finished templates; GenAIx freezes them as they are.
+The designer drops finished templates; they are frozen as they are. Since `1.0.0-rc.9` the Design
+Studio builds the import in the branch itself, through the CMS API; GenAIx builds nothing for it.
 
 ```mermaid
 sequenceDiagram
@@ -51,27 +55,33 @@ sequenceDiagram
     participant C@{ "type": "entity" } as CMS
     D->>UI: New template set, import, drop a ZIP
     UI->>G: POST /sessions (workflow design_create, context.design_target)
-    UI->>G: POST /sessions/{id}/files (the ZIP, mode source)
-    UI->>G: POST /sessions/{id}/messages (text + file_ref)
-    G->>C: Write version 1 of the set, files byte-identical, hashes recorded
-    G-->>UI: part design_revision (status reviewed, "Imported ‹file›")
-    G-->>UI: text "Nothing was changed"
+    UI->>C: Static files, page views, templates in the branch
+    UI->>C: Version 1 of the set, files byte-identical, hashes recorded
+    UI->>C: Structure repair
+    UI->>G: POST /sessions/{id}/messages (design_action decompose, revision_id)
 ```
 
 1. `POST /sessions` with `workflow: "design_create"` and `context.design_target`
    (`{branch_id, node_id}`). A design module without a target is `422 design_target_required`.
    Since `1.0.0-rc.8` the session has its design plan from creation, in status `done`.
+2. The Design Studio reads the ZIP and builds the import in the branch:
+   - every file that is not a page (CSS, images, fonts) under `static/design/<branch id>/` of the
+     node's portal implementation, with the references in the pages rewritten to
+     `/static/design/<branch id>/…`;
+   - one portal view per page type, `design-<branch id>-<page type>` (in `templates/` for Portal
+     Java, `views/` for Portal PHP), for now a pass-through that prints the page the CMS rendered;
+   - one CMS template per page type, with the page as its source and the view's name in
+     `object.templateName`.
+3. It writes the set's first revision (`12-design-studio-files.md` §4): the files byte-identical,
+   every file in `locked_files` with its hash, status `reviewed`. An import is signed off at once.
+4. It runs the structure repair of the node's content repository
+   (`PUT /rest/contentrepositories/{id}/structure/repair`), so that the portal receives the new
+   files.
+5. The next step is §3 or §4 on that revision.
 
-   **Without GenAIx (since `1.0.0-rc.8`):** the Design Studio may read the ZIP itself and write it
-   as the set's first revision through the CMS API (`12-design-studio-files.md` §4), every file in
-   `locked_files`. Steps 2 to 4 are then not needed; the next step is §3 or §4 on that revision.
-2. `POST /sessions/{id}/files` with the ZIP or HTML files (`mode: source`), then a message whose
-   parts are a `text` part and a `file_ref` part naming each upload.
-3. The run reads the files, records their page types, shared resources and files it could not
-   assign, and writes version 1 of the set to the CMS (`12-design-studio-files.md`). The imported
-   files stay **byte-identical**; their hashes go into the decomposition as `locked_files`.
-4. The run ends with a `design_revision` part, `status: reviewed`, label "Imported ‹file›": an
-   import is signed off at once. Its text says that nothing was changed.
+GenAIx never writes a page view, a static file or `object.templateName`, and never runs the
+structure repair. Uploading the source to GenAIx (`POST /sessions/{id}/files`, `mode: source`) stays
+possible, as material for a message, but builds nothing in the branch.
 
 A later step that would change a locked file is not made; the run reports it as a finding.
 
@@ -142,7 +152,28 @@ sequenceDiagram
    types not confirmed yet. A write that a free-text message leads to still asks one `confirm`.
 4. It builds all of the decomposition in the branch, reviewed or not:
    - tag types first, then one template per page type;
-   - then one portal template per integration block, with one block per state.
+   - then, per integration block, one portal template per state in the node's portal
+     implementation, `templates/design-<branch id>/<keyword>.<state>.hbs` (since `1.0.0-rc.10`).
+
+   A page type's template that already exists in the branch, such as the one the Design Studio's
+   import created (§1), is updated from its current source in the branch: each mapped spot is
+   replaced by its tag, and the rest of the source stays as it is. Its `object.templateName` and its
+   references to `/static/design/<branch id>/` are kept (since `1.0.0-rc.9`). The imported file is
+   never the source of a template that exists.
+
+   An integration block reaches the page through an evaluating view (Portal Java, since
+   `1.0.0-rc.10`). For a page type with an integration spot, the save replaces that page type's view
+   `templates/design-<branch id>-<page type>.hbs` with `{{{evaluate node.fields.content}}}`, and the
+   integration tag type renders `<eval>{{> design-<branch id>/<keyword>.success}}</eval>` at its
+   spot. The portal compiles only the text between `<eval>` and `</eval>`, so imported text such as
+   `{{…}}` stays as written. The name in `object.templateName` does not change, and page types
+   without an integration spot keep the Design Studio's pass-through view. Until the integration
+   object exists the page shows the `success` state. On Portal PHP no view is written and the save
+   reports it: Portal PHP is not part of the pilot.
+
+   On a page type with an integration spot, the save builds tag type parts only as text the CMS
+   escapes, so that nothing an editor types is compiled. A part that would output raw HTML there is
+   not built, and the save reports it to the designer.
 
    Each object is an item of the session's plan (kinds `construct`, `template`,
    `portal_implementation`).
@@ -154,7 +185,8 @@ sequenceDiagram
    save that stopped part-way is completed.
 
 The default branch is never touched. If the user may not edit the branch or create tag types, the
-CMS refuses the writes and the run reports it. The run ends by reporting what it built and removed;
+CMS refuses the writes and the run reports it. The run ends by reporting what it built and removed,
+and records it as `built` in one more revision (`12-design-studio-files.md` §3, since `1.0.0-rc.10`);
 saving an earlier revision again undoes a save.
 
 ## 5. Run checks
@@ -178,22 +210,18 @@ allowed again from `released` for that, and replaces the recorded fingerprint. A
 
 ## 6. Publish
 
-`POST /sessions/{id}/plans/{plan_id}/transitions` with `publish`, after the designer confirmed in
-the Design Studio. The run is GenAIx's own, without a model (`14-design-studio-publishing.md`):
+Since `1.0.0-rc.9` the Design Studio publishes (`14-design-studio-publishing.md`):
 
-1. The gate `branch_unchanged` compares the branch's fingerprint and the current decomposition
-   revision with those recorded at `release`. If either differs, the run ends `run.failed` with
-   `409 design_branch_changed`; the designer runs the checks again (`release` from `released`).
-2. Directly after it, the run merges the branch.
-3. Success: the `design_revision` part ends `status: published`, and the run reports what the CMS
-   answered: the tag types and templates now live, the pages that use a changed template, and,
-   for a portal implementation, whether it still has to be assigned or published.
-4. Conflicts: `run.failed` with `409 design_merge_conflict` and the CMS's conflict list. The plan
-   stays `released`, and the designer revises it (`POST /sessions/{id}/messages` with
-   `options.mode: revise`). The proposing run proposes one item per conflict
-   (`14-design-studio-publishing.md` §3) and asks the designer what only the designer may decide.
-   After acceptance the run resolves the conflicts; the designer runs the checks again (`release`
-   from `released`) and publishes again.
+1. After the designer confirmed, it merges the branch (`POST /rest/branch/{id}/merge`). On conflicts
+   nothing is changed; the Design Studio lists them, and after a resolution the checks run again
+   (`release` from `released`).
+2. After a successful merge it runs the structure repair, and a regular publish makes portal
+   implementations live.
+3. Then it calls `POST /sessions/{id}/plans/{plan_id}/transitions` with `publish`. GenAIx's run, without
+   a model, reads the branch:
+   - still holds changes: `run.failed` with `409 design_branch_not_merged`, nothing changed, the plan
+     stays `released`;
+   - empty: the plan is `published`, and the `design_revision` part ends `status: published`.
 
 A published set takes no further change: a `revise` of its plan is refused.
 
@@ -210,7 +238,7 @@ model, the CMS with branches and the Design Studio UI. Stories 1 to 7 are those 
 
 | # | Scenario | Accepted when | Use case |
 |---|---|---|---|
-| A1 | Import a ZIP with a home page, a content page and a detail page | One version, status `reviewed`; files unchanged and hashed; "Nothing was changed" | §1 |
+| A1 | Import a ZIP with a home page, a content page and a detail page | The Design Studio builds static files, page views and templates in the branch; one version, status `reviewed`; files unchanged and hashed | §1 |
 | A2 | Briefing with three variants, iterate, sign off variant B | Three variants for every page type; a change applies to all page types of the active variant; signing off freezes variant B | §2 |
 | A3 | Story 1 and 2: create the hero by hand, correct its boundaries | One confirmed hero tag type with named, typed parts; the design unchanged | §3 |
 | A4 | Story 3 and 4: a static footer, a fixed logo, teasers as a list | The footer is layout only; the logo fixed; one teaser tag type in a list | §3 |
@@ -219,9 +247,11 @@ model, the CMS with branches and the Design Studio UI. Stories 1 to 7 are those 
 | A7 | "Propose the rest" after three hand-made tag types | Proposals only outside those three, each with confidence and reason, all to be reviewed | §3 |
 | A8 | Story 7: save with three unconfirmed tag types | The Design Studio names three before the click; the `save` action builds all without a confirmation; the checks block on each by name | §4, §5 |
 | A9 | Save again after combining two tag types | The branch holds the combined tag type only | §4 |
-| A10 | Checks pass, publish | The gate passes, the branch is merged, the set is `published`, and the live pages render the new templates | §5, §6 |
-| A11 | Another editor changes the branch after the checks | Publishing is refused with `design_branch_changed`; nothing is merged | §6 |
-| A12 | A live tag type changed since the branch copied it | The merge is refused with the conflict; the revision asks the designer; after the checks the publish succeeds | §6 |
+| A10 | Checks pass, publish | The Design Studio merges the branch, `publish` records the set as `published`, and the live pages render the new templates | §5, §6 |
+| A11 | Another editor changes the branch after the checks | The branch's fingerprint no longer matches the plan's `design_release`; the checks run again before the merge | §5, §6 |
+| A12 | A live tag type changed since the branch copied it | The Design Studio's merge is refused with the conflict and nothing changes; after a resolution the checks run again | §6 |
 | A13 | A write outside the branch | A write the model attempts without the branch, on another branch or on another node never reaches the CMS | `10` §3.2 |
-| A14 | Anna saves a set; Ben opens his own session on the same branch | Ben's `release` runs the checks on Anna's save, and a passed check lets Ben publish from his session | §5, §6, `10` §3.3 |
-| A15 | Anna saves after Ben's checks passed | Ben's publish is refused with `design_branch_changed`; nothing is merged | §6, `10` §3.3 |
+| A14 | Anna saves a set; Ben opens his own session on the same branch | Ben's `release` runs the checks on Anna's save; after the Design Studio's merge, `publish` from Ben's session records the set | §5, §6, `10` §3.3 |
+| A15 | Anna saves after Ben's checks passed | The fingerprint on Ben's plan no longer matches the branch; the checks run again before the merge | §5, §6, `10` §3.3 |
+| A16 | `publish` before the Design Studio merged | `409 design_branch_not_merged`; nothing changed, the plan stays `released` | §6 |
+| A17 | Save a decomposition of an imported page type | The template holds the tags in place of the spots and still names its view and its `/static/design/<branch id>/` references | §1, §4 |

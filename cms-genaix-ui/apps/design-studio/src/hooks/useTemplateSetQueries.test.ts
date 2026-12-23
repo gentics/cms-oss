@@ -12,6 +12,7 @@ import {
     checkTemplateSet,
     cmsPreviewPage,
     deleteTemplateSet,
+    fetchDecomposition,
     fetchSavedPageTypes,
     fetchSetTemplates,
     fetchTemplateFile,
@@ -30,7 +31,7 @@ import {
 } from '@/services/templateSetService/templateSetService';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
-import { templateSetKeys, useCheckTemplateSet, useDeleteTemplateSet, useDeletingTemplateSetIds, useImportTemplateSet, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
+import { templateSetKeys, useCheckTemplateSet, useDeleteTemplateSet, useDeletingTemplateSetIds, useImportTemplateSet, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSavingTemplateSet, useSetTemplates, useTemplateDocument, useTemplateSet, useTemplateSets } from './useTemplateSetQueries';
 
 // The service's requests replaced; its error class kept, as the hook tells it apart.
 vi.mock('@/services/templateSetService/templateSetService', async (importOriginal) => ({
@@ -42,6 +43,7 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
     fetchTemplateFile: vi.fn(),
     deleteTemplateSet: vi.fn(),
     importTemplateSet: vi.fn(),
+    fetchDecomposition: vi.fn(),
     fetchSavedPageTypes: vi.fn(),
     saveTemplateSet: vi.fn(),
     previewSavedTemplate: vi.fn(),
@@ -480,6 +482,9 @@ describe('useSaveTemplateSet', () => {
         vi.mocked(repairTemplateSetContentRepository).mockReset();
         vi.mocked(saveTagTypes).mockReset();
         vi.mocked(buildDecomposition).mockReset();
+        vi.mocked(fetchTemplateSet).mockReset();
+        vi.mocked(fetchSavedPageTypes).mockReset();
+        vi.mocked(fetchDecomposition).mockReset();
         useTagTypeStore.getState().reset();
     });
 
@@ -500,6 +505,37 @@ describe('useSaveTemplateSet', () => {
         expect(saveTemplateSet).not.toHaveBeenCalled();
         expect(useTagTypeStore.getState()).toMatchObject({ revisionId: 'r0003-cccc', savedTagTypes: tagTypes });
         expect(queryClient.getQueryData(templateSetKeys.set('s1'))).toMatchObject({ currentRevision: 'r0003-cccc', versionCount: openSet.versionCount + 1 });
+    });
+
+    it('is saving until the revision GenAIx wrote with its build is loaded, so that nothing is edited before it replaces the tag types', async () => {
+        const built = { revision_id: 'r0004-dddd', page_types: [], tag_types: [intro] };
+        const pageTypes = [{ pageType: 'home', templateId: 88 }];
+        let load!: () => void;
+
+        vi.mocked(saveTagTypes).mockResolvedValue('r0003-cccc');
+        vi.mocked(buildDecomposition).mockResolvedValue();
+        vi.mocked(fetchTemplateSet).mockResolvedValue({ ...openSet, currentRevision: 'r0004-dddd' });
+        vi.mocked(fetchSavedPageTypes).mockResolvedValue(pageTypes);
+        vi.mocked(fetchDecomposition).mockImplementation(() => new Promise((resolve) => {
+            load = () => resolve(built);
+        }));
+        const queryClient = createQueryClient();
+        const { result } = renderHook(() => ({ save: useSaveTemplateSet(), saving: useSavingTemplateSet('s1'), other: useSavingTemplateSet('s2') }), { wrapper: createWrapper(queryClient) });
+
+        expect(result.current.saving).toBeUndefined();
+        act(() => result.current.save.mutate({ set: openSet, tagTypes: [intro], isFirstSave: false, build: true }));
+
+        await waitFor(() => expect(fetchDecomposition).toHaveBeenCalledWith('s1', 'r0004-dddd', expect.any(AbortSignal)));
+        expect(result.current).toMatchObject({ save: { isPending: true }, saving: { build: true } });
+        expect(result.current.other).toBeUndefined();
+
+        await act(async () => load());
+        await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
+        expect(result.current.saving).toBeUndefined();
+        expect(queryClient.getQueryData(templateSetKeys.decomposition('s1', 'r0004-dddd'))).toEqual(built);
+        expect(queryClient.getQueryData(templateSetKeys.saved('s1', 'r0004-dddd'))).toEqual(pageTypes);
+        // GenAIx's record has nothing of the tag type.
+        expect(result.current.save.data?.missing).toEqual([intro.name]);
     });
 
     it('is sending until GenAIx has taken the build, though pending until it is built', async () => {

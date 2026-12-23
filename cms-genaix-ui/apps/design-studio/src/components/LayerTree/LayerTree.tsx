@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@shared/components/ui/tabs';
 
 import { TagTypeList } from '@/components/TagTypeList/TagTypeList';
-import type { FrameElement } from '@/helper/frameEditing/frameEditing';
+import { type FrameElement, shortText } from '@/helper/frameEditing/frameEditing';
 import { tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
@@ -120,7 +120,7 @@ export function LayerTree() {
 
     function label(element: FrameElement) {
         if (element.kind !== 'container') {
-            return element.text || t(`studio.element.${element.kind}`);
+            return shortText(element.text) || t(`studio.element.${element.kind}`);
         }
 
         const name = t(`studio.element.${CONTAINERS[element.tag] ?? 'box'}`);

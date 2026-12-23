@@ -724,8 +724,8 @@ export function staticPage(html: string, pagePath: string, pagesRoot: string, st
 
 /**
  * The first save of the template set `set`: what an import becomes in its CMS branch, so that the node's portal
- * renders a page of each template as the imported page (user decision 2026-12-18, GPU-2808; the contract has GenAIx
- * build on `design_action: save` instead). Everything is written in the set's branch (`?branch=`):
+ * renders a page of each template as the imported page (user decision 2026-12-18, GPU-2808; in the contract
+ * since rc.9, `11-design-studio-use-cases.md` §1). Everything is written in the set's branch (`?branch=`):
  *
  * 1. Before anything is written, it reads what it needs and throws a `TemplateSetSaveError` if something is missing:
  *    the node's root folder, the one portal implementation assigned to the node, the object property
@@ -968,8 +968,8 @@ export interface SavedTemplatePreview {
  * An unsaved page of the set `set` with the CMS template `templateId` its first save created for
  * the page type `pageType`, rendered by the CMS in the set's branch (`previewCmsPage`), in the node's root folder. The
  * CMS renders the template's source, the imported page (`saveTemplateSet`) with the tags GenAIx built into it; the
- * portal is not asked. The page's tags show the samples of the tag types' editable parts (`previewTags`, a stopgap
- * matching by name): of `tagTypes`, the ones worked on, saved or not (decided 2026-12-22), else of the set's current
+ * portal is not asked. The page's tags show the samples of the tag types' editable parts, where GenAIx built them
+ * (`previewTags`): of `tagTypes`, the ones worked on, saved or not (decided 2026-12-22), else of the set's current
  * revision; if they cannot be read, the page has none and the tags render empty.
  */
 export async function previewSavedTemplate(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<SavedTemplatePreview> {
@@ -979,7 +979,7 @@ export async function previewSavedTemplate(set: OpenTemplateSet, pageType: strin
         throw new TemplateSetSaveError('noNode');
     }
 
-    const [node, portals, tags] = await Promise.all([loadCmsNode(nodeId), listCmsNodePortalImplementations(nodeId), samplePreviewTags(set, pageType, templateId, tagTypes)]);
+    const [node, portals, tags] = await Promise.all([loadCmsNode(nodeId), listCmsNodePortalImplementations(nodeId), samplePreviewTags(set, templateId, tagTypes)]);
     const page: CmsPagePreviewDraft = { name: `${set.name} · ${pageType}`, folderId: node.folderId, templateId, ...(Object.keys(tags).length > 0 ? { tags } : {}) };
     const html = await previewCmsPage(page, nodeId, set.id);
 
@@ -990,15 +990,15 @@ export async function previewSavedTemplate(set: OpenTemplateSet, pageType: strin
     };
 }
 
-// The tags that show the samples in the preview of `pageType` (`previewTags`); none if they cannot be read.
-async function samplePreviewTags(set: OpenTemplateSet, pageType: string, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<Record<string, CmsPagePreviewTag>> {
+// The tags that show the samples in the preview of the template (`previewTags`); none if they cannot be read.
+async function samplePreviewTags(set: OpenTemplateSet, templateId: number, tagTypes?: DesignDecomposition['tag_types']): Promise<Record<string, CmsPagePreviewTag>> {
     try {
         const [types, templateTags] = await Promise.all([
             tagTypes ?? fetchDecomposition(set.id, set.currentRevision).then((decomposition) => decomposition.tag_types),
             listCmsTemplateTags(templateId, set.id),
         ]);
 
-        return previewTags(types, pageType, templateTags);
+        return previewTags(types, templateId, templateTags);
     } catch (error) {
         console.warn('Design Studio: the preview\'s sample values could not be read.', error);
 
@@ -1066,8 +1066,8 @@ export function cmsPreviewPage(preview: SavedTemplatePreview, set: OpenTemplateS
  * Publishes a saved set (the Studio's task, agreed with ioflair 2026-12-21) by merging its CMS branch into the default
  * branch (`mergeCmsBranch`), so that its templates, and the files the save wrote to the portal implementation, are in
  * the CMS outside the branch; then repairs the node's content repository (`repairTemplateSetContentRepository`), so
- * that the portal has them too. The contract has GenAIx merge on the plan's `publish`
- * (`14-design-studio-publishing.md`); the Studio does it instead.
+ * that the portal has them too. In the contract since rc.9
+ * (`14-design-studio-publishing.md` §2); the design plan's `publish`, which records the merge (§3), is not called yet.
  * The branch stays, empty, so the set can be saved and published again. A merge with conflicts changes nothing
  * (`CmsBranchMergeConflictError`); a failed repair does not undo the merge and resolves as `repairError`.
  */

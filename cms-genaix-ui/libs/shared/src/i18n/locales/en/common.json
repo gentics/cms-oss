@@ -85,7 +85,8 @@
             "design_revision_conflict": "This design revision is outdated: a newer one exists.",
             "design_merge_conflict": "The design could not be published: it conflicts with changes made in the CMS in the meantime.",
             "design_branch_changed": "The design has changed since the checks. Please run the checks again.",
-            "design_action_invalid": "This design action is not possible here."
+            "design_action_invalid": "This design action is not possible here.",
+            "design_branch_not_merged": "The publication could not be recorded: the design still has changes that are not published in the CMS."
         },
         "cms": {
             "AUTHREQUIRED": "Please log in to the CMS.",

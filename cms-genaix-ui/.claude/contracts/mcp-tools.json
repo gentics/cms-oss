@@ -1,6 +1,6 @@
 {
   "$schema_note": "Specification of the Gentics CMS MCP tool surface (cms-mcp). Companion document: stage1/04-mcp-scope.md. Every inputSchema and outputSchema is JSON Schema draft 2020-12. $ref values resolve against the root of THIS document; dereference them before handing a schema to an MCP client. Tool names are snake_case; input and output field names are camelCase, identical to the CMS REST model names. Input schemas are strict (additionalProperties false); output schemas are intentionally open so cms-mcp can add fields additively.",
-  "version": "1.0.0-rc.8",
+  "version": "1.0.0-rc.10",
   "changelog": [
     {
       "version": "1.0.0-draft.1",
@@ -52,6 +52,14 @@
     {
       "version": "1.0.0-rc.8",
       "summary": "Draft. No tool change: the version follows the GenAIx API, whose rc.8 adds the Design Studio's fixed triggers and shared design targets."
+    },
+    {
+      "version": "1.0.0-rc.9",
+      "summary": "Draft. Descriptions only: the Design Studio merges the branch and assigns portal implementations itself, so GenAIx no longer calls merge_branch, assign_portal_implementation or keep_branch_object, and uses reset_branch_object only to remove what an earlier save built; get_branch's fingerprint is recorded by release and read by publish."
+    },
+    {
+      "version": "1.0.0-rc.10",
+      "summary": "Draft. No tool change: the version follows the GenAIx API, whose rc.10 records what a Design Studio save built in the design files."
     }
   ],
   "status": "1.0.0-rc.6 draft, proposed for agreement; 1.0.0-rc.5 stays agreed until then; 1.0.0 at the demo-readiness checkpoint",
@@ -11315,7 +11323,7 @@
         {
           "name": "assign_portal_implementation",
           "title": "Assign portal implementation",
-          "description": "Assigns a portal implementation to a node. Not branched: a portal implementation created in a branch can be assigned only after the branch is merged; GenAIx calls it after publishing when the CMS answers that one is needed.",
+          "description": "Assigns a portal implementation to a node. Not branched: a portal implementation created in a branch can be assigned only after the branch is merged. Since 1.0.0-rc.9 the Design Studio assigns it after its merge; GenAIx never calls it.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -11378,7 +11386,7 @@
         {
           "name": "get_branch",
           "title": "Get branch",
-          "description": "Reads a branch: its name and description, the objects it creates, changes or deletes, and a fingerprint of their contents. GenAIx compares the fingerprint, together with the decomposition revision, before the merge to prove the branch is what was checked.",
+          "description": "Reads a branch: its name and description, the objects it creates, changes or deletes, and a fingerprint of their contents. GenAIx records the fingerprint, together with the decomposition revision, when the checks pass, and reads the branch on publish to see that it was merged.",
           "group": "design",
           "access": "read",
           "roles": [
@@ -11509,7 +11517,7 @@
         {
           "name": "merge_branch",
           "title": "Merge branch",
-          "description": "Merges a branch into the default branch in one transaction. Called only by the GenAIx harness when the designer publishes, after the gate that proves the branch is unchanged; never offered to the model.",
+          "description": "Merges a branch into the default branch in one transaction; the conflict list when refused. Since 1.0.0-rc.9 the Design Studio merges through the CMS API; GenAIx never calls it and never offers it to the model.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -11606,7 +11614,7 @@
         {
           "name": "keep_branch_object",
           "title": "Keep branch object",
-          "description": "Resolves a merge conflict of reason modified or deleted in favour of the branch: the default branch's current state becomes the base of the branch's copy (modified), or the copy becomes an object created in the branch (deleted). GenAIx calls it only for a conflict an accepted plan item names.",
+          "description": "Resolves a merge conflict of reason modified or deleted in favour of the branch: the default branch's current state becomes the base of the branch's copy (modified), or the copy becomes an object created in the branch (deleted). Since 1.0.0-rc.9 conflicts are the Design Studio's; GenAIx never calls it.",
           "group": "design",
           "access": "write",
           "roles": [
@@ -11680,7 +11688,7 @@
         {
           "name": "reset_branch_object",
           "title": "Reset branch object",
-          "description": "Resets one object in a branch to the default branch: the branch's copy is discarded, an object deleted in the branch is visible again, an object created in the branch is deleted (409 while it is used). GenAIx uses it to remove what an earlier save built that the decomposition no longer holds, and to resolve a merge conflict in favour of the default branch, each only for an accepted plan item that names the object.",
+          "description": "Resets one object in a branch to the default branch: the branch's copy is discarded, an object deleted in the branch is visible again, an object created in the branch is deleted (409 while it is used). GenAIx uses it only to remove what an earlier save built that the decomposition no longer holds, for an accepted plan item that names the object; since 1.0.0-rc.9 conflicts are the Design Studio's.",
           "group": "design",
           "access": "write",
           "roles": [

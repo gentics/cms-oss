@@ -70,6 +70,11 @@ describe('errorMessageKey', () => {
         expect(translation(`errors.genaix.${code}`)).toEqual(expect.any(String));
     });
 
+    it('maps the Design Studio problem of a branch not merged yet (rc.9)', () => {
+        expect(errorMessageKey(genaixError(409, 'design_branch_not_merged'))).toBe('errors.genaix.design_branch_not_merged');
+        expect(translation('errors.genaix.design_branch_not_merged')).toEqual(expect.any(String));
+    });
+
     it('names a revise message without a plan to revise (rc.5)', () => {
         const problem = {
             type: 'x',

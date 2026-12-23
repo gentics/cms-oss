@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
 
+import { shortText } from '@/helper/frameEditing/frameEditing';
 import { absolute, isOnPage, type PageView, type TagType, type TagTypeSpot } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
 import { useEditingStore } from '@/store/useEditingStore';
@@ -54,7 +55,7 @@ export function TagTypeList() {
         const own = elements.filter((element) => selectors.includes(element.selector) && element.text !== '');
         const named = (['heading', 'text', 'link'] as const).map((kind) => own.find((element) => element.kind === kind)).find(Boolean);
 
-        return named ? named.text : t('studio.tagTypes.placeName', { name: tagType.name, n: index + 1 });
+        return named ? shortText(named.text) : t('studio.tagTypes.placeName', { name: tagType.name, n: index + 1 });
     }
 
     function hoverProps(regionIds: string[]) {

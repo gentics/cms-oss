@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -50,8 +50,7 @@ function stubLayout() {
 }
 
 /** The panel of set 12, whose current revision has four templates (as the canvas loaded them). */
-function renderPanel() {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })) {
     const templates: DesignTemplate[] = ['home', 'kontakt', 'news', 'service'].map((key) => ({ key, files: { de: `pages/${key}.de.html` } }));
 
     queryClient.setQueryData(templateSetKeys.templates('12', 'r0002-7f3a', 'imported'), templates);
@@ -91,6 +90,32 @@ describe('SetPanel', () => {
         expect(splitter()).toHaveAttribute('aria-valuenow', '380');
         expect(splitter()).toHaveAttribute('title', 'Drag · double-click resets');
         expect(screen.queryByRole('button', { name: /^Move the panel/ })).not.toBeInTheDocument();
+    });
+
+    it('is locked while its set is saved, not while another one is', async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+        // A save as `useSaveTemplateSet` runs it, done once the result is called.
+        const startSave = (id: string) => {
+            let finish!: () => void;
+            const saved = new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+
+            act(() => void queryClient.getMutationCache().build(queryClient, { mutationKey: templateSetKeys.saveSet(), mutationFn: (_variables: object) => saved }).execute({ set: { id }, build: true }));
+
+            return finish;
+        };
+
+        renderPanel(queryClient);
+        startSave('13');
+        expect(panel()).not.toHaveAttribute('inert');
+
+        const finish = startSave('12');
+
+        await waitFor(() => expect(panel()).toHaveAttribute('inert'));
+
+        act(() => finish());
+        await waitFor(() => expect(panel()).not.toHaveAttribute('inert'));
     });
 
     it('shows the open template\'s name and its layers while editing, a new tree for each template, else its notice', async () => {

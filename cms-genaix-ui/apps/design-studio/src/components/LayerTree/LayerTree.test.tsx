@@ -52,6 +52,13 @@ describe('LayerTree', () => {
         vi.unstubAllGlobals();
     });
 
+    it('cuts an element\'s long text to 30 characters', () => {
+        renderTree();
+        act(() => useEditingStore.getState().setElements([element(1, null, 'h1', 'heading', 'Build faster with tools that stay out of your way')]));
+
+        expect(row('Build faster with tools that s…, Heading')).toBeInTheDocument();
+    });
+
     it('shows Elements first, at the top level, each row with its text or name and its kind; Tag types has none yet', async () => {
         const user = userEvent.setup();
 

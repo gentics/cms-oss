@@ -9,7 +9,7 @@ import { TASK_USER, taskFixture, withTasks } from '@/test/cmsTasks';
 import { TaskList } from './TaskList';
 
 // The CMS credential of a new session has tests of its own; here it would take the stubbed responses.
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     newSessionCmsAuthorization: () => Promise.resolve({ connection_id: 'c-1', auth_type: 'bearer', token: 'cmstok', token_name: 'n', expires_at: '2026-12-01T00:00:00.000Z' }),
 }));
 

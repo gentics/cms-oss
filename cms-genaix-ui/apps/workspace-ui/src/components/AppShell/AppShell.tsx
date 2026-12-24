@@ -1,7 +1,8 @@
 import { useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 
-import { Topbar } from '@/components/Topbar/Topbar';
+import { Topbar } from '@shared/components/Topbar/Topbar';
+
 import { WorkspaceLayout } from '@/components/WorkspaceLayout/WorkspaceLayout';
 
 import styles from './AppShell.module.css';

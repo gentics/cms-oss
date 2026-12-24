@@ -22,7 +22,7 @@ const { AUTHORIZATION } = vi.hoisted(() => ({
     AUTHORIZATION: { connection_id: 'c-1', auth_type: 'bearer', token: 'cmstok_dev_1', token_name: 'genaix-pending-1', expires_at: '2026-10-08T08:00:00.000Z' },
 }));
 
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     newSessionCmsAuthorization: () => Promise.resolve(AUTHORIZATION),
 }));
 

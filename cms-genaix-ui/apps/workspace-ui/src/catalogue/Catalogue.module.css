@@ -108,6 +108,34 @@
   gap: 6px;
 }
 
+/* A compact select in a line of small muted text. */
+.compactLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* The row buttons' list at a panel's width, as the Design Studio's tag types have it. */
+/* The track of a segmented switch. */
+.segments {
+  display: flex;
+  gap: 2px;
+  width: 280px;
+  padding: 2px;
+  border-radius: var(--corner-md);
+  background: var(--bg-subtle);
+}
+
+.panelList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 280px;
+}
+
 /* A fixed height for the textarea variant `fill` to fill, as a panel would give it. */
 .fillField {
   height: 160px;

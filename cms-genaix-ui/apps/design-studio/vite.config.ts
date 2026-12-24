@@ -30,8 +30,8 @@ export default defineConfig(({ mode }) => {
             // Tailwind, for the component layer in libs/shared/src/components/ui only (see ui.css).
             tailwindcss(),
 
-            // Without a CMS, the dev server answers the logged-in user itself.
-            ...(cmsProxyTarget ? [] : [devCmsStub()]),
+            // Without a CMS, the dev server answers the logged-in user itself, and without GenAIx also `GET /me`.
+            ...(cmsProxyTarget ? [] : [devCmsStub({ genaixMe: Object.keys(genaixProxy).length === 0 })]),
         ],
 
         // Same `@/` and `@shared/` aliases as `vitest.config.ts` and the `paths` in `tsconfig.app.json`.

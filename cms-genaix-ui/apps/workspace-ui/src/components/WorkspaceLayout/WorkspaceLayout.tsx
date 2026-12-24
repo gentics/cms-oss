@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Splitter } from '@/components/Splitter/Splitter';
+import { Splitter } from '@shared/components/Splitter/Splitter';
 
 import {
     clampColumnWidths,

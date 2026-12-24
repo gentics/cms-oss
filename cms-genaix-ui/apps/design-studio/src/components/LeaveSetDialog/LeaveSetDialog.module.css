@@ -1,0 +1,10 @@
+/* Waiting until everything is sent: the icon turns. */
+.spinner {
+  animation: spin var(--duration-attention) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

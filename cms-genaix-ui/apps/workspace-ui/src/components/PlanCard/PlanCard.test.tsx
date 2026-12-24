@@ -3,20 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { useTranslation } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import type { Interaction, Plan, PlanItem } from '@shared/services/apiService/genaix/types';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 import { createWrapper } from '@shared/test/renderWithProviders';
 
 import { InteractionCard } from '@/components/InteractionCard/InteractionCard';
 import { PlanAdjustActions } from '@/components/PlanBar/PlanAdjustActions';
-import { ensureSessionCmsAuthorization } from '@/helper/sessionAuthorization/sessionAuthorization';
 import { usePlanAdjustment } from '@/hooks/usePlanAdjustment';
 import { useWorkspaceEventStore } from '@/store/useWorkspaceEventStore';
 
 import { PlanCard } from './PlanCard';
 
 // The CMS credential has tests of its own (`sessionAuthorization.test.ts`).
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     ensureSessionCmsAuthorization: vi.fn(),
 }));
 

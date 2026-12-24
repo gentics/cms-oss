@@ -47,6 +47,10 @@ const GENAIX_CODES: Record<GenaixCode, true> = {
     design_target_required: true,
     design_target_immutable: true,
     design_revision_conflict: true,
+    design_merge_conflict: true,
+    design_branch_changed: true,
+    design_action_invalid: true,
+    design_branch_not_merged: true,
 };
 
 const CMS_RESPONSE_CODES: Record<CmsResponseCode, true> = {

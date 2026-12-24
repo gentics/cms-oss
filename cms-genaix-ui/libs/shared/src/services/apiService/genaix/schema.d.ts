@@ -654,8 +654,8 @@ export interface paths {
          *
          *     | action | from (`PlanStatus`) | to | starts a run |
          *     |---|---|---|---|
-         *     | `release` | `done` (also `running`, which stops it) | `released` | no |
-         *     | `publish` | `released` | `published` or `review_requested` | yes |
+         *     | `release` | `done` (also `running`, which stops it); a Design Studio plan also `released`, which runs its checks again and replaces the recorded fingerprint, shown as `Plan.design_release` (`14-design-studio-publishing.md` §2) | `released` | no |
+         *     | `publish` | `released` | `published` or `review_requested`; a Design Studio plan only records the Design Studio's merge, `409 design_branch_not_merged` while the branch still holds changes (since `1.0.0-rc.9`, `14-design-studio-publishing.md` §3) | yes |
          *     | `request_review` | `released` | `review_requested` | yes |
          *     | `discard` | any open status | `discarded` | only with `on_discard: restore` |
          *
@@ -848,6 +848,7 @@ export interface paths {
          *     | `file_ref` | `[[file name]]` |
          *     | `filter` | `#[label]` |
          *     | `plan` | a numbered list, `1. label` per item, items separated by `\n` |
+         *     | `design_action` | `[design: <action> <revision_id>]` (since `1.0.0-rc.8`) |
          *
          *     Parts are concatenated in order with nothing inserted between them: the spacing
          *     belongs to the `text` parts, and a client that puts a `plan` part after text ends
@@ -1808,7 +1809,7 @@ export interface components {
          * @example run_already_active
          * @enum {string}
          */
-        GenaixCode: "malformed_request" | "invalid_cursor" | "subject_missing" | "identity_invalid" | "unsupported_accept" | "invalid_installation_token" | "session_forbidden" | "session_not_found" | "run_not_found" | "file_not_found" | "interaction_not_found" | "plan_not_found" | "unknown_workflow" | "run_already_active" | "session_archived" | "workflow_transition_invalid" | "plan_outdated" | "plan_closed" | "plan_not_proposed" | "plan_not_revisable" | "plan_scope_violation" | "interaction_already_answered" | "interaction_expired" | "events_pruned" | "file_too_large" | "unsupported_media_type" | "validation_failed" | "quality_gate_failed" | "cms_object_locked" | "mcp_connection_not_found" | "mcp_connection_limit" | "mcp_authorization_required" | "mcp_authorization_rejected" | "mcp_unreachable" | "cms_request_failed" | "model_error" | "model_rate_limited" | "rate_limited" | "service_unavailable" | "design_target_required" | "design_target_immutable" | "design_revision_conflict";
+        GenaixCode: "malformed_request" | "invalid_cursor" | "subject_missing" | "identity_invalid" | "unsupported_accept" | "invalid_installation_token" | "session_forbidden" | "session_not_found" | "run_not_found" | "file_not_found" | "interaction_not_found" | "plan_not_found" | "unknown_workflow" | "run_already_active" | "session_archived" | "workflow_transition_invalid" | "plan_outdated" | "plan_closed" | "plan_not_proposed" | "plan_not_revisable" | "plan_scope_violation" | "interaction_already_answered" | "interaction_expired" | "events_pruned" | "file_too_large" | "unsupported_media_type" | "validation_failed" | "quality_gate_failed" | "cms_object_locked" | "mcp_connection_not_found" | "mcp_connection_limit" | "mcp_authorization_required" | "mcp_authorization_rejected" | "mcp_unreachable" | "cms_request_failed" | "model_error" | "model_rate_limited" | "rate_limited" | "service_unavailable" | "design_target_required" | "design_target_immutable" | "design_revision_conflict" | "design_merge_conflict" | "design_branch_changed" | "design_action_invalid" | "design_branch_not_merged";
         /**
          * Ping
          * @description Result of the installation-token check.
@@ -2286,6 +2287,8 @@ export interface components {
              * @description The MCP connection through which this object was reached, so an object stays unambiguous when a user is connected to more than one CMS. Present on objects a session recorded; absent on a reference the client supplied.
              */
             connection_id?: string;
+            /** @description The CMS branch the object was written or read in (since `1.0.0-rc.7`, a Design Studio session's target, `10-design-studio.md` §3); absent for the default branch. */
+            branch_id?: number;
             /**
              * @description What the session did with it most recently. `read` is recorded for single-object reads (`get_page`, `get_template`, `get_file`, `get_image`, `get_page_tags`, `get_page_versions`, `render_preview`, `get_construct`, `get_datasource`); search, list, count and permission calls touch nothing and report a `result_count` on their `tool.completed` instead (since `1.0.0-rc.2`). A later read never demotes a write.
              * @enum {string}
@@ -3056,30 +3059,35 @@ export interface components {
         MessagePart: components["schemas"]["TextPart"] | components["schemas"]["StatusNotePart"] | components["schemas"]["TreeViewPart"] | components["schemas"]["SelectableListPart"] | components["schemas"]["PropertiesListPart"] | components["schemas"]["ImageGridPart"] | components["schemas"]["TablePart"] | components["schemas"]["PageStructurePart"] | components["schemas"]["ConstructDraftPart"] | components["schemas"]["ApiCallLogPart"] | components["schemas"]["CitationPart"] | components["schemas"]["FileRefPart"] | components["schemas"]["DesignRevisionPart"];
         /**
          * DesignRevisionPart
-         * @description A revision of the design of a Design Studio session (since `1.0.0-rc.7`,
-         *     `12-design-studio-files.md`). The files are in the CMS, in the private storage of the design
-         *     target's devtools package at `files-private/design/<path>`, reachable only through the
-         *     authenticated package file API; the part only points at them. A revision never changes; a correction is a new revision.
+         * @description A revision ("version" in the user story) of a Design Studio set (since `1.0.0-rc.7`,
+         *     `12-design-studio-files.md`). The design files are in the CMS's API-only file storage of the
+         *     design target, reachable only through the authenticated CMS API; the part only points at
+         *     them. A revision never changes; a change is a new revision. `status` is the set's status
+         *     after this revision.
          * @example {
          *       "type": "design_revision",
          *       "revision_id": "r0004-7f3a",
-         *       "previous_revision_id": "r0003-c21e",
-         *       "package": "design-umdasch-2026-11",
-         *       "path": "revisions/r0004-7f3a",
+         *       "previous_revision_id": "r0003-9e04",
+         *       "label": "Decomposed by hand, 3 tag types proposed",
+         *       "status": "decomposed",
+         *       "variants": [
+         *         "b"
+         *       ],
          *       "pages": [
          *         {
-         *           "page_key": "home",
+         *           "variant": "b",
+         *           "page_type": "home",
          *           "language": "de",
-         *           "file": "pages/home.de.html"
+         *           "file": "variants/b/pages/home.de.html"
          *         },
          *         {
-         *           "page_key": "home",
+         *           "variant": "b",
+         *           "page_type": "home",
          *           "language": "en",
-         *           "file": "pages/home.en.html"
+         *           "file": "variants/b/pages/home.en.html"
          *         }
          *       ],
-         *       "status": "verified",
-         *       "text": "Revision r0004-7f3a, verified."
+         *       "text": "Revision r0004-7f3a, decomposed."
          *     }
          */
         DesignRevisionPart: {
@@ -3091,91 +3099,166 @@ export interface components {
             /** @description A sequence number and four random hex digits, so concurrent writers never share a directory. */
             revision_id: string;
             previous_revision_id?: string | null;
-            /** @description The design target's devtools package. */
-            package: string;
-            /** @description The revision directory under `files-private/design/`, e.g. `revisions/r0004-7f3a`. */
-            path: string;
-            /** @description The revision's pages, one per page and language. */
-            pages?: {
-                page_key: string;
-                language: string;
-                /** @description Path relative to the revision directory, e.g. `pages/home.de.html`. */
-                file: string;
-            }[];
+            /** @description What made this revision, e.g. "Imported site.zip", "3 variants generated", "Sent to review". */
+            label?: string;
             /**
-             * @description `draft` until the render check passes, `verified` after it, `approved` when the plan is released, `promoted` when the promotion plan has written it to the live node.
+             * @description The set's status (`12-design-studio-files.md` §2): `draft` while variants are iterated, `in_review` once sent to review, `reviewed` when frozen (an import at once, a briefing with one signed-off variant), `decomposed` once a decomposition exists, `published` when the branch is merged.
              * @enum {string}
              */
-            status: "draft" | "verified" | "approved" | "promoted";
+            status: "draft" | "in_review" | "reviewed" | "decomposed" | "published";
+            /** @description The set's variants; one after sign-off, `imported` for an import. */
+            variants?: string[];
+            /** @description The revision's pages, one per variant, page type and language. */
+            pages?: {
+                variant?: string;
+                page_type: string;
+                language: string;
+                /** @description Path relative to the revision directory, e.g. `variants/b/pages/home.de.html`. */
+                file: string;
+            }[];
             /** @description Plain rendering for clients that do not know this part. */
             text?: string;
         };
         /**
          * DesignTarget
-         * @description Where a Design Studio session works until its design is approved (since `1.0.0-rc.7`,
-         *     `10-design-studio.md` §3). The client obtains it from the CMS side and sets it when it
-         *     creates the session; it cannot change afterwards (`409 design_target_immutable`). GenAIx
-         *     refuses every CMS write of the session's runs outside it, except that an accepted
-         *     `design_promote` plan may write the live objects its items name. An object the target shares
-         *     with the live site is copied into the target before it changes. A client never needs to know
-         *     whether a preview node or a CMS branch backs it.
+         * @description The CMS branch a Design Studio session saves its work in, and the node the design is for
+         *     (since `1.0.0-rc.7`, `10-design-studio.md` §3). The client sets up the branch on the CMS side
+         *     and sets the target when it creates the session. GenAIx pins it, with the session's CMS
+         *     connection, and it cannot change afterwards (`409 design_target_immutable`). GenAIx sets the
+         *     branch on every call of the session's runs on a branched object and refuses another branch,
+         *     a write the CMS cannot make in a branch and a write naming another node. GenAIx makes no
+         *     change to the default branch: since `1.0.0-rc.9` the Design Studio merges the branch.
          * @example {
-         *       "target_id": "umdasch-2026-11",
-         *       "node_id": 41,
-         *       "package": "design-umdasch-2026-11",
-         *       "source_node_id": 3,
-         *       "promotion_mode": "replay"
+         *       "branch_id": 7,
+         *       "node_id": 3
          *     }
          */
         DesignTarget: {
-            target_id: string;
-            /** @description The CMS node GenAIx writes to while designing. */
+            /** @description The CMS branch's local ID. */
+            branch_id: number;
+            /** @description The CMS node whose templates the design is for. */
             node_id: number;
-            /** @description The target's devtools package, holding its design files and its constructs and templates. */
-            package: string;
-            /** @description The live node an approved design is promoted to. */
-            source_node_id: number;
-            /**
-             * @description `replay`: GenAIx merges and replays the approved design onto the live node (`14-design-studio-promotion.md`); `merge`: the CMS merges its branch.
-             * @enum {string}
-             */
-            promotion_mode: "replay" | "merge";
         };
         /**
-         * DesignMapping
-         * @description **Not a wire type.** The format of a revision's `mapping.json` in the CMS (since `1.0.0-rc.7`,
-         *     `12-design-studio-files.md` §3): what each region of each page becomes. Also published as
-         *     `schemas/design-mapping.schema.json`.
+         * DesignDecomposition
+         * @description **Not a wire type.** The format of a revision's `decomposition.json` in the CMS (since
+         *     `1.0.0-rc.7`, `12-design-studio-files.md` §3): the tag types of a frozen set, the areas they
+         *     cover and what each becomes in the CMS. Written by the Design Studio's editor and by GenAIx's
+         *     proposals; only the designer confirms. Also published as
+         *     `schemas/design-decomposition.schema.json`.
          */
-        DesignMapping: {
+        DesignDecomposition: {
             revision_id: string;
+            /** @description One template per page type, and where it goes. */
+            page_types: {
+                /** @description As in the set's pages, e.g. `home`. */
+                page_type: string;
+                template: {
+                    /** @enum {string} */
+                    type: "existing" | "new";
+                    /** @description For `existing`, the master template the save changes in the branch; its folder links stay as they are. */
+                    template_id?: number;
+                    /** @description For `new`. */
+                    name?: string;
+                    /** @description For `new`, the folders the template is linked to; the links take effect with the merge. */
+                    folder_ids?: number[];
+                };
+            }[];
             /** @description Hashes of imported files that must stay byte-identical, keyed by path. */
             locked_files?: {
                 [key: string]: string;
             };
-            regions: ({
-                /** @description Stable across revisions while the region exists. */
-                region_id: string;
-                /** @description The page, or `*` for a region shared by every page. */
-                page_key: string;
-                /** @description CSS selector of the region in the page. */
-                selector: string;
+            tag_types: {
+                id: string;
+                /** @description The name editors see. */
+                name: string;
+                /**
+                 * @description `layout_only`: plain markup nobody edits; `content`: parts editors fill; `integration`: data from another system; `list`: repeats `item`.
+                 * @enum {string}
+                 */
+                kind: "layout_only" | "content" | "integration" | "list";
+                /**
+                 * @description In the editors' toolkit, or built into its spot only.
+                 * @default false
+                 */
+                reusable: boolean;
+                /** @description For a `list`, the tag type it repeats. */
+                item?: string;
+                /** @description Only the designer confirms; an unconfirmed tag type blocks the checks. */
+                confirmed: boolean;
                 /** @enum {string} */
-                kind: "static" | "construct" | "template" | "navigation" | "integration";
-                cms_ref?: components["schemas"]["ContextReference"];
-                /** @description Keyword of a new object this revision creates. */
-                proposed_key?: string;
-                /** @description Construct part keyword to where its value appears in the region. */
-                field_bindings?: {
-                    [key: string]: string;
+                source: "hand" | "ai";
+                /** @description For a proposal by GenAIx. */
+                confidence?: number;
+                /** @description For a proposal by GenAIx. */
+                reason?: string;
+                /** @description Every area the tag type covers; spots with the same structure are linked by being spots of one tag type. */
+                spots: {
+                    /** @description Stable across revisions while the area exists. */
+                    region_id: string;
+                    /** @description The page type, or `*` for an area every page shares. */
+                    page_type: string;
+                    /** @description CSS selector of the area in the page. */
+                    selector: string;
+                    /** @description Parts of the tag type this spot lacks. */
+                    missing_parts?: string[];
+                }[];
+                parts?: {
+                    id: string;
+                    name: string;
+                    /** @description Where the part's value is in the area, e.g. `h1` or `img@src`. */
+                    element: string;
+                    /** @description What the part may hold. */
+                    field_types?: string[];
+                    /** @enum {string} */
+                    editors: "editable" | "required" | "fixed";
+                    /** @description The content of a `fixed` part. On an `editable` or `required` part a preview sample only, never content. */
+                    value?: string;
+                }[];
+                /** @description What GenAIx's last save built for this tag type, written by GenAIx after each save and checked against the branch. The Design Studio never writes it and copies it unchanged into its own revisions; the next save replaces it. Absent while the tag type is not built. */
+                built?: {
+                    construct_id: number;
+                    /** @description The construct's keyword. */
+                    keyword: string;
+                    /** @description Part id to the construct part keywords that hold it, in the part's `element` order; a link has two (URL, then text). */
+                    parts: {
+                        [key: string]: string[];
+                    };
+                    spots: {
+                        region_id: string;
+                        page_type: string;
+                        template_id: number;
+                        /** @description The tag's name in the template. */
+                        tag: string;
+                    }[];
                 };
-                integration?: string;
-                operation?: string;
-                /** @default false */
-                placeholder: boolean;
-            } & {
-                [key: string]: unknown;
-            })[];
+                /** @description What the tag type becomes; GenAIx proposes, the designer decides. */
+                target?: {
+                    /** @enum {string} */
+                    type: "existing" | "new" | "integration" | "missing_integration";
+                    /** @description For `existing`. */
+                    construct_id?: number;
+                    /** @description For `existing`, part id to construct part keyword; for `integration`, integration field to element. */
+                    binding?: {
+                        [key: string]: string;
+                    };
+                    integration?: string;
+                    version?: number;
+                    /** @enum {string} */
+                    operation?: "list" | "get" | "search";
+                    /** @description For `integration`, the operation's parameters the template configures, as the integration declares them (e.g. `pageSize`, `sort`). */
+                    parameters?: Record<string, never>;
+                    /** @description For `integration`, each state of the operation and the block of the portal template that designs it. */
+                    states?: {
+                        /** @enum {string} */
+                        state: "success" | "empty" | "no_results" | "error";
+                        /** @description The design of the state, a path relative to the revision directory, e.g. `variants/imported/states/termine.empty.html`. */
+                        block: string;
+                    }[];
+                    /** @description For `missing_integration`, the fields the System Integrator is asked for. */
+                    wanted_fields?: string[];
+                };
+            }[];
         };
         /**
          * UnknownPart
@@ -3854,7 +3937,7 @@ export interface components {
          *     the user said.
          * @enum {string}
          */
-        UserPartType: "text" | "verbatim" | "reference" | "file_ref" | "setting" | "filter" | "plan";
+        UserPartType: "text" | "verbatim" | "reference" | "file_ref" | "setting" | "filter" | "plan" | "design_action";
         /**
          * UserMessagePart
          * @description One element of a user message, in the order the user composed it. `parts` is the
@@ -3870,7 +3953,7 @@ export interface components {
          *     Each schema below states how the part renders into `content` and what GenAIx does
          *     with it; the full rendering table is on the `postMessage` operation.
          */
-        UserMessagePart: components["schemas"]["UserTextPart"] | components["schemas"]["UserVerbatimPart"] | components["schemas"]["UserReferencePart"] | components["schemas"]["UserFileRefPart"] | components["schemas"]["UserSettingPart"] | components["schemas"]["UserFilterPart"] | components["schemas"]["UserPlanPart"];
+        UserMessagePart: components["schemas"]["UserTextPart"] | components["schemas"]["UserVerbatimPart"] | components["schemas"]["UserReferencePart"] | components["schemas"]["UserFileRefPart"] | components["schemas"]["UserSettingPart"] | components["schemas"]["UserFilterPart"] | components["schemas"]["UserPlanPart"] | components["schemas"]["UserDesignActionPart"];
         /**
          * UserTextPart
          * @description Plain text the user typed. It is the glue between the other parts and carries the spacing around them, because parts are concatenated with nothing inserted between them. Renders as the text itself, with `[` and `]` escaped.
@@ -4084,6 +4167,42 @@ export interface components {
             criteria: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * UserDesignActionPart
+         * @description A Design Studio task started by a fixed trigger (since `1.0.0-rc.8`,
+         *     `10-design-studio.md` §2.1): GenAIx decides what runs from `action` and `revision_id`, never
+         *     from free text. Valid only in a Design Studio session (`context.design_target` set) and at
+         *     most once per message; otherwise `422` with `genaix_code: design_action_invalid` and pointer
+         *     `/parts/<i>`, and nothing is stored. The message is a direct revision of the session's
+         *     design plan, and its execute run starts at once:
+         *
+         *     - `decompose`: propose a decomposition of the whole set, starting from `revision_id`, as
+         *       the next design revision; nothing is built in the branch;
+         *     - `propose_rest`: propose tag types only for the areas no tag type of `revision_id` covers;
+         *       the designer's tag types stay as they are;
+         *     - `save`: build `revision_id` in the branch. The action is the designer's acceptance, so
+         *       the run asks no `confirm`; it reports what it built and removed.
+         *
+         *     A `revision_id` the branch's design files do not hold is checked by the run, not before
+         *     storage: the run writes nothing and fails with `design_action_invalid`. Renders into
+         *     `content` as `[design: <action> <revision_id>]`.
+         * @example {
+         *       "type": "design_action",
+         *       "action": "save",
+         *       "revision_id": "r0004-7f3a"
+         *     }
+         */
+        UserDesignActionPart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "design_action";
+            /** @enum {string} */
+            action: "decompose" | "propose_rest" | "save";
+            /** @description The design revision the action starts from (`design/revisions/<id>/`). */
+            revision_id: string;
         };
         /**
          * UserPlanPart
@@ -4669,6 +4788,15 @@ export interface components {
             reason?: string;
             /** @description The history of the plan's versions, oldest first, one entry per version from `1` to `version` (since `1.0.0-rc.5`); empty while the plan is `drafting` at version `0`. */
             versions?: components["schemas"]["PlanVersion"][];
+            /** @description The last passed checks of a released design plan (since `1.0.0-rc.9`): the branch's fingerprint from `get_branch`, the decomposition revision and when they passed. Present only on design plans that were released; a Design Studio compares the fingerprint before it merges (`14-design-studio-publishing.md` §2). */
+            design_release?: {
+                /** @description The branch's content fingerprint, as `get_branch` reported it. */
+                fingerprint: string;
+                /** @description The decomposition revision the checks read. */
+                revision_id: string;
+                /** Format: date-time */
+                at: string;
+            };
         };
         /**
          * PlanVersion

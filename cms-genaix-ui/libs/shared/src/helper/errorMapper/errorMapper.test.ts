@@ -65,6 +65,16 @@ describe('errorMessageKey', () => {
         expect(translation('errors.genaix.design_target_immutable')).toEqual(expect.any(String));
     });
 
+    it.each([[409, 'design_merge_conflict'], [409, 'design_branch_changed'], [422, 'design_action_invalid']] as const)('maps the Design Studio problem %i %s (rc.8)', (status, code) => {
+        expect(errorMessageKey(genaixError(status, code))).toBe(`errors.genaix.${code}`);
+        expect(translation(`errors.genaix.${code}`)).toEqual(expect.any(String));
+    });
+
+    it('maps the Design Studio problem of a branch not merged yet (rc.9)', () => {
+        expect(errorMessageKey(genaixError(409, 'design_branch_not_merged'))).toBe('errors.genaix.design_branch_not_merged');
+        expect(translation('errors.genaix.design_branch_not_merged')).toEqual(expect.any(String));
+    });
+
     it('names a revise message without a plan to revise (rc.5)', () => {
         const problem = {
             type: 'x',

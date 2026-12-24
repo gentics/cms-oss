@@ -355,14 +355,45 @@ context is assembled by GenAIx from the session's record, in this order:
 ### 3.2 Design Studio sessions (since `1.0.0-rc.7`)
 
 A session whose `context.design_target` is set is a Design Studio session. The client sets the
-target when it creates the session: `target_id`, `node_id` (the node GenAIx writes to while
-designing), `package` (the target's devtools package), `source_node_id` (the live node) and
-`promotion_mode` (`replay` or `merge`). A design module without a target is
-`422 design_target_required`, and a `PATCH` that would change a set target is
-`409 design_target_immutable`. GenAIx's tool gate refuses every CMS write of the session's runs
-outside the target. A run reports a revision as a `design_revision` part; a comment on a region is a
-`reference` part of type `design_region`; `preview.updated` carries the `revision_id`. Everything
-else is as for any session. The Design Studio section, documents 10 to 15, describes the rest.
+target when it creates the session: `branch_id`, the CMS branch the design is saved in, and
+`node_id`, the node the design is for. GenAIx pins it with the session's CMS connection. A design
+module without a target is `422 design_target_required`, and a `PATCH` that would change a set
+target is `409 design_target_immutable`. GenAIx sets the branch on every CMS call of the session's
+runs on a branched object and refuses another branch, a write the CMS cannot make in a branch and a
+write naming another node. A run reports a revision as a `design_revision` part, with the set's
+status; a comment on an area is a `reference` part of type `design_region`; `preview.updated`
+carries the `revision_id`. The plan's `release` runs the checks; since `1.0.0-rc.9` the Design
+Studio merges the branch itself and `publish` records the merge, failing with
+`409 design_branch_not_merged` while the branch still holds changes. Everything else is as for any
+session. The Design Studio section, documents 10 to 15, describes the rest.
+
+Since `1.0.0-rc.8`:
+
+- **The design plan exists from creation.** Creating a Design Studio session creates its design
+  plan in status `done`, with no items and nothing built, in the same request. `release` and
+  `publish` work on it at once; every later message is a direct revision of it, whose execute run
+  starts at once.
+- **Fixed triggers.** A `design_action` part (`decompose`, `propose_rest`, `save`, with a
+  `revision_id`) starts a task without free text the model interprets. A `save` action is the
+  designer's acceptance and asks no `confirm`. A write a free-text message leads to still asks the
+  module's one `confirm`. A `design_action` outside a Design Studio session, or more than one in a
+  message, is `422 design_action_invalid` with pointer `/parts/<i>`; a `revision_id` the branch
+  does not hold fails the run with the same code, and nothing is written.
+- **A set shared by several users.** Several sessions, also of different subjects, may name the
+  same `design_target`. The session is still owned by one subject (`403 session_forbidden` for
+  everyone else); the branch and its design files are the shared state. Each session works with
+  its own user's CMS rights, and its plan, conversation and credentials stay its own. Concurrent
+  work is caught where it meets: a revision write expecting another current revision is a
+  conflict, and a save after the checks changes the fingerprint the released plan shows.
+
+Since `1.0.0-rc.9`:
+
+- **The Design Studio imports and merges.** It builds an import in the branch itself (static files,
+  one view per page type, templates naming it in `object.templateName`), merges the branch and runs
+  the structure repair. GenAIx's save keeps a template's `object.templateName` and static
+  references; `publish` only records the merge (`14-design-studio-publishing.md`).
+- **What was checked.** A released design plan carries `design_release`: the fingerprint, revision
+  and time of the last passed checks.
 
 ## 4. Session lifecycle
 
@@ -890,7 +921,7 @@ composer can send `content` alone, and a client with one never has to build the 
 - `parts` absent: `content` is required, and `references`/`files` carry what the user pointed at
   and attached directly.
 
-`UserMessagePart`'s seven types (`UserPartType`):
+`UserMessagePart`'s eight types (`UserPartType`):
 
 | `type` | Key fields | Renders as | What GenAIx does with it |
 |---|---|---|---|
@@ -901,6 +932,7 @@ composer can send `content` alone, and a client with one never has to build the 
 | `setting` | `key`, `value`, `label?` | `#[key: value]` | Becomes a constraint for this run, reflected in `derived_settings` (and in its `corrected_by_user`), so the agent stops re-deriving what the user already decided |
 | `filter` | `label`, `criteria` | `#[label]` | Passed into the search tool inputs of the run, so a research question searches what the user selected instead of what the model re-infers from prose |
 | `plan` | `plan` (`plan_id`, `based_on_version`, `summary?`, `items`: `id?`, `label`, `kind?`, `target?`, `workflow?`, `depends_on?`, `creates?`, `parent?`) | a numbered list of the item labels | Accepts the named proposed plan in the version the user adjusted, and the run executes it (`1.0.0-rc.3`, `plan_id` since `1.0.0-rc.4`, `workflow` and `depends_on` since `1.0.0-rc.5`; rules below, approval in §5.3) |
+| `design_action` | `action` (`decompose`, `propose_rest`, `save`), `revision_id` | `[design: <action> <revision_id>]` | Starts a Design Studio task by a fixed trigger (since `1.0.0-rc.8`, §3.2); only in a Design Studio session, else `422 design_action_invalid` |
 
 **The `plan` part** is how a user accepts and edits the agent's plan instead of describing the
 edit in prose. `plan_id` names the plan (required since `1.0.0-rc.4`), `based_on_version` the
@@ -1905,10 +1937,10 @@ since it keeps its exact string across contract versions. Every response also ca
 | 401 | Installation token missing, unknown or revoked, or the identity is not acceptable: a CMS assertion that fails verification, a proxied request to an installation with no CMS key, a direct user-route request to one with a key | `invalid_installation_token`, `identity_invalid` |
 | 403 | Exists, but owned by a different subject under this installation | `session_forbidden` |
 | 404 | Unknown id, or an id belonging to another installation | `session_not_found`, `plan_not_found`, `run_not_found`, `file_not_found`, `interaction_not_found`, `mcp_connection_not_found` |
-| 409 | State conflict | `run_already_active`, `session_archived`, `workflow_transition_invalid`, `plan_outdated`, `plan_closed`, `plan_not_proposed`, `plan_not_revisable`, `interaction_already_answered`, `quality_gate_failed`, `mcp_connection_limit` |
+| 409 | State conflict | `run_already_active`, `session_archived`, `workflow_transition_invalid`, `plan_outdated`, `plan_closed`, `plan_not_proposed`, `plan_not_revisable`, `interaction_already_answered`, `quality_gate_failed`, `mcp_connection_limit`; Design Studio: `design_target_immutable`, `design_revision_conflict`, `design_branch_not_merged` (since `1.0.0-rc.9`, on `run.failed`) |
 | 410 | Resource existed, no longer available | `interaction_expired`, `events_pruned` |
 | 413 | Upload over the configured limit | `file_too_large` |
-| 422 | Body parsed but failed validation, or a connection's credential was refused, or a write outside the executing plan was refused | `validation_failed` (also a `plan` part out of place or out of dependency order, a `revise` message with no plan to revise, a `continued_from` that names no session of the caller, a `cms_sub` erasure without a CMS key, a `workflow` in a session `PATCH`), `unsupported_media_type`, `unknown_workflow`, `mcp_authorization_rejected`, `plan_scope_violation` (on `tool.failed` only, §9.1) |
+| 422 | Body parsed but failed validation, or a connection's credential was refused, or a write outside the executing plan was refused | `design_action_invalid` (since `1.0.0-rc.8`), `validation_failed` (also a `plan` part out of place or out of dependency order, a `revise` message with no plan to revise, a `continued_from` that names no session of the caller, a `cms_sub` erasure without a CMS key, a `workflow` in a session `PATCH`), `unsupported_media_type`, `unknown_workflow`, `mcp_authorization_rejected`, `plan_scope_violation` (on `tool.failed` only, §9.1) |
 | 423 | CMS object locked by another user | `cms_object_locked` (carries `locked_by`, `locked_since`, `cms_object`) |
 | 424 | A dependency failed (an MCP connection, CMS REST, the model provider) | `mcp_authorization_required`, `mcp_unreachable`, `cms_request_failed`, `model_error`, `model_rate_limited` (the provider throttled the run; retry later) |
 | 429 | Rate limited | `rate_limited` (with `Retry-After` and `retry_after_seconds`) |

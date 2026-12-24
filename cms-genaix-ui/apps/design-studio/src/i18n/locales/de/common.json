@@ -1,11 +1,348 @@
 {
     "topbar": {
-        "brand": "Gentics Design Studio"
+        "brand": "Gentics Design Studio",
+        "home": "Zurück zur Übersicht"
     },
     "studio": {
-        "start": {
-            "title": "Design Studio",
-            "intro": "Hier entsteht das Design Studio."
+        "templateSets": {
+            "title": "Template-Sets",
+            "new": "Neues Template-Set",
+            "newHint": "Aus einem Briefing oder per Import",
+            "delete": "Set „{{name}}“ löschen",
+            "find": "Set suchen",
+            "node": "Node",
+            "nodeButton": "Node: {{name}}",
+            "noMatch": "Keine Sets zu „{{query}}“",
+            "empty": "Noch keine Template-Sets.",
+            "pages_one": "{{count}} Seite",
+            "pages_other": "{{count}} Seiten",
+            "loadFailed": "Die Template-Sets konnten nicht geladen werden.",
+            "deleteFailed": "Das Template-Set konnte nicht gelöscht werden.",
+            "importFailed": "Das Template-Set konnte nicht angelegt werden.",
+            "deleteDialog": {
+                "title": "Template-Set löschen",
+                "body_zero": "„{{name}}“ löschen?",
+                "body_one": "„{{name}}“ mit seiner Version löschen?",
+                "body_other": "„{{name}}“ mit allen {{count}} Versionen löschen?",
+                "irreversible": "Dabei werden alle seine Dateien gelöscht; das lässt sich nicht rückgängig machen.",
+                "cancel": "Abbrechen",
+                "confirm": "Löschen"
+            },
+            "deleted": "Set „{{name}}“ gelöscht"
+        },
+        "status": {
+            "draft": "Entwurf",
+            "in_review": "In Review",
+            "reviewed": "Geprüft",
+            "decomposed": "Zerlegt",
+            "published": "Live"
+        },
+        "newSet": {
+            "title": "Neues Template-Set",
+            "cancel": "Abbrechen",
+            "back": "Zurück",
+            "intent": "Aus einem Briefing",
+            "intentHint": "Look & Feel beschreiben – Varianten des ganzen Sets erhalten",
+            "import": "Templates importieren",
+            "importHint": "HTML-Dateien oder ein Repository-ZIP, beim Import gesperrt",
+            "name": "Name",
+            "namePlaceholder": "z. B. Agentur-Relaunch",
+            "nameTaken": "Ein Template-Set mit diesem Namen gibt es schon.",
+            "drop": "HTML-Dateien oder ein ZIP ablegen",
+            "dropHint": "oder klicken zum Auswählen",
+            "file": "Template-Datei",
+            "local": "Die Datei wird als erste Version des Sets gespeichert.",
+            "analysing": "{{file}} · wird analysiert",
+            "overview": "Import-Übersicht · {{file}}",
+            "templates": "Gefundene Templates",
+            "template": "Template",
+            "notShown": "Gespeichert, nicht als Template gezeigt",
+            "shared": "Geteilte Ressourcen",
+            "unassignable": "Nicht zuordenbar",
+            "unsupported_one": "{{count}} Datei im ZIP ist passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlt",
+            "unsupported_other": "{{count}} Dateien im ZIP sind passwortgeschützt oder mit einem nicht unterstützten Verfahren gepackt und fehlen",
+            "notAdded": "{{name}} wurde nicht angehängt",
+            "type": "Nur .zip, .html oder .htm",
+            "tooLarge": "Die Datei ist {{size}} MB groß; erlaubt sind bis zu {{max}} MB.",
+            "unreadable": "Die Datei lässt sich nicht lesen",
+            "noHtml": "Keine HTML-Datei gefunden – ein Template-Set braucht mindestens eine",
+            "names_one": "{{count}} Dateiname ist nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "names_other": "{{count}} Dateinamen sind nicht erlaubt. Möglich sind nur A–Z, a–z, 0–9, Punkt, Bindestrich und Unterstrich, auch in Ordnernamen. Bitte umbenennen, Verweise darauf anpassen und erneut importieren.",
+            "moreNames": "und {{count}} weitere",
+            "submit": "Importieren & sperren",
+            "imported": "Importiert · Design-Lock aktiv"
+        },
+        "access": {
+            "title": "Sie können das Design Studio nicht nutzen",
+            "body": "Das Design Studio ist nur für Benutzer mit Template-Rechten. Wenden Sie sich an Ihre Administration, wenn Sie Zugriff brauchen.",
+            "checkFailed": "Ihr Zugriff auf das Design Studio konnte nicht geprüft werden."
+        },
+        "nodes": {
+            "loadFailed": "Die CMS-Nodes konnten nicht geladen werden."
+        },
+        "set": {
+            "back": "Zurück zu allen Template-Sets",
+            "loadFailed": "Das Template-Set konnte nicht geladen werden.",
+            "notFound": "Dieses Template-Set gibt es nicht.",
+            "showPanel": "Bereich einblenden",
+            "hidePanel": "Bereich ausblenden"
+        },
+        "save": {
+            "overlay": {
+                "saving": "Deine Änderungen werden gespeichert",
+                "building": "GenAIx speichert gerade und nimmt Änderungen vor",
+                "hint": "Bitte warte einen Moment."
+            },
+            "action": "Speichern",
+            "actionTitle": "Im CMS speichern (Strg+S)",
+            "done_one": "{{count}} Template im CMS gespeichert",
+            "done_other": "{{count}} Templates im CMS gespeichert",
+            "savedTitle": "Template-Set gespeichert",
+            "failed": "Das Template-Set konnte nicht gespeichert werden.",
+            "conflict": "Jemand anderes hat das Set inzwischen gespeichert. Lade die Seite neu und speichere erneut.",
+            "conflictWritten": "Jemand anderes hat das Set inzwischen gespeichert, deshalb wurde deine Speicherung nicht zur aktuellen Version. Lade die Seite neu.",
+            "loadFailed": "Ob das Template-Set gespeichert ist, konnte nicht geladen werden.",
+            "repaired": "Das Portal ist aktualisiert.",
+            "repairFailed": "Gespeichert, aber das Portal konnte nicht aktualisiert werden.",
+            "repairNoResult": "Das CMS hat keinen Grund genannt.",
+            "built": "GenAIx hat die Tagtypen im CMS angelegt.",
+            "notInTemplates": "GenAIx hat diese Tagtypen nicht vollständig in die Templates eingefügt:",
+            "buildFailed": "Gespeichert, aber GenAIx konnte die Tagtypen nicht im CMS anlegen. Speichere erneut, um es noch einmal zu versuchen.",
+            "buildEnded": {
+                "failed": "GenAIx hat keinen Grund genannt.",
+                "cancelled": "Das Anlegen wurde abgebrochen.",
+                "waiting_for_input": "GenAIx wartet auf eine Antwort, die das Design Studio nicht geben kann."
+            },
+            "problems": {
+                "alreadySaved": "Das Template-Set ist schon gespeichert.",
+                "noNode": "Das Template-Set hat keinen CMS-Node.",
+                "noTemplates": "Das Template-Set hat keine Templates.",
+                "noPortalImplementation": "Dem Node ist keine Portal-Implementierung zugewiesen.",
+                "severalPortalImplementations": "Dem Node sind mehrere Portal-Implementierungen zugewiesen.",
+                "noTemplateNameProperty": "Im CMS fehlt die Objekteigenschaft „object.templateName“ für Templates.",
+                "noHtmlMarkupLanguage": "Im CMS fehlt die Markup-Sprache HTML.",
+                "unknownPortalType": "Die Portal-Implementierung ist weder für Portal Java noch für Portal PHP.",
+                "noContentRepository": "Der Node publiziert in kein Content Repository."
+            }
+        },
+        "check": {
+            "action": "Prüfen (Mock)",
+            "actionTitle": "Das gespeicherte Set vor dem Veröffentlichen prüfen. Vorerst ein Mock: nach 2 Sekunden bestanden, ohne GenAIx",
+            "checking": "Prüfen …",
+            "done": "Prüfung bestanden (Mock)",
+            "doneHint": "Ein Mock: es wurde nichts geprüft. Du kannst jetzt veröffentlichen.",
+            "failed": "Das Template-Set konnte nicht geprüft werden.",
+            "problems": {
+                "noNode": "Das Template-Set hat keinen CMS-Node.",
+                "noDesignPlan": "Die Design-Session hat keinen Design-Plan."
+            },
+            "refused": {
+                "title": "Prüfung nicht bestanden",
+                "blocking": "Blockierende Befunde müssen behoben werden, bevor das Set veröffentlicht werden kann; sie lassen sich nicht bestätigen.",
+                "onlyWarnings": "Es sind nur Warnungen übrig. Bestätige sie, um die Prüfung zu bestehen.",
+                "blockingBadge": "Blockierend",
+                "warning": "Warnung",
+                "acknowledge": "Warnungen bestätigen",
+                "cancel": "Abbrechen"
+            }
+        },
+        "publish": {
+            "action": "Veröffentlichen",
+            "actionTitle": "Das Set veröffentlichen: seine Templates werden ins CMS und ins Portal übernommen",
+            "publishing": "Veröffentlichen …",
+            "done": "Template-Set veröffentlicht",
+            "failed": "Das Template-Set konnte nicht veröffentlicht werden.",
+            "conflicts": "Es gibt Konflikte mit dem CMS, nichts wurde veröffentlicht: {{conflicts}}",
+            "repairFailed": "Veröffentlicht, aber das Portal konnte nicht aktualisiert werden."
+        },
+        "leave": {
+            "title": "Ungespeicherte Änderungen",
+            "description": "Deine Änderungen an den Tag-Typen sind noch nicht gespeichert.",
+            "busyDescription": "Deine Änderungen an den Tag-Typen sind noch nicht gespeichert. Speichern kannst du sie, sobald GenAIx das letzte Speichern umgesetzt hat.",
+            "sendingTitle": "Wird noch gesendet",
+            "sendingDescription": "Das Studio sendet deine Änderungen noch. Sobald alles gesendet ist, geht es weiter; was GenAIx danach umsetzt, läuft ohne das Studio weiter.",
+            "discard": "Änderungen verwerfen",
+            "cancel": "Abbrechen",
+            "save": "Speichern",
+            "sending": "Wird gesendet …"
+        },
+        "canvas": {
+            "templates": "Templates",
+            "allTemplates": "Alle Templates",
+            "allTemplatesTitle": "Alle Templates (Esc)",
+            "backToTemplate": "Zurück zum Template {{name}}",
+            "backToTemplateTitle": "Zurück zum Template (Esc)",
+            "previous": "Vorheriges Template (←)",
+            "next": "Nächstes Template (→)",
+            "open": "{{name}} öffnen",
+            "openShort": "Öffnen",
+            "desktop": "Desktop",
+            "mobile": "Mobil",
+            "frameTitle": "Template {{name}}",
+            "empty": "Diese Version hat noch keine Templates.",
+            "loadFailed": "Die Templates konnten nicht geladen werden.",
+            "editOn": "Bearbeiten",
+            "editOff": "Bearbeiten beenden",
+            "tagTypeCount_one": "1 Tagtyp",
+            "tagTypeCount_other": "{{count}} Tagtypen",
+            "review": "Prüfen"
+        },
+        "panel": {
+            "label": "Bereich",
+            "templates": "Templates",
+            "empty": {
+                "tagTypes": "Noch keine Tagtypen."
+            },
+            "toggle": "Bereich auf- / zuklappen",
+            "resize": "Größe des Bereichs ändern (ziehen oder Pfeiltasten)"
+        },
+        "selection": {
+            "count": "{{count}} ausgewählt",
+            "parent": "Übergeordnetes Element auswählen",
+            "clear": "Auswahl aufheben"
+        },
+        "layers": {
+            "views": "Tagtypen oder Elemente",
+            "tagTypes": "Tagtypen",
+            "elements": "Elemente",
+            "tree": "Elemente des Templates",
+            "shiftPick": "Klick klappt auf oder zu, Umschalt+Klick wählt aus",
+            "empty": "Keine Elemente."
+        },
+        "element": {
+            "heading": "Überschrift",
+            "image": "Bild",
+            "link": "Link",
+            "text": "Text",
+            "section": "Abschnitt",
+            "navigation": "Navigation",
+            "header": "Kopfleiste",
+            "footer": "Fußleiste",
+            "box": "Box",
+            "background": "Hintergrund",
+            "quoteOpen": "„",
+            "quoteClose": "“"
+        },
+        "tagTypes": {
+            "part": {
+                "heading": "Überschrift",
+                "text": "Text",
+                "image": "Bild",
+                "link": "Link",
+                "background": "Hintergrund"
+            },
+            "newName": "Tagtyp {{n}}",
+            "listName": "{{name}}-Liste",
+            "group": "Tagtyp anlegen (G)",
+            "splitOff": "Aus „{{name}}“ als eigenen Tagtyp herauslösen (G)",
+            "combine": "Zusammenfassen",
+            "combineTitle_one": "{{count}} Tagtyp zu einem zusammenfassen",
+            "combineTitle_other": "{{count}} Tagtypen zu einem zusammenfassen",
+            "addTo": "Zu „{{name}}“ hinzufügen",
+            "sameAs": "Wie {{name}} (L)",
+            "sameAsLink": "Wie {{name}} · klicken zum Verknüpfen",
+            "takeOut": "Aus dem Tagtyp nehmen (Entf)",
+            "dissolve": "Tagtyp auflösen (Umschalt+G)",
+            "blocked": {
+                "integration": "Integrationsblock: Sein Datenmodell kann nicht geändert werden",
+                "static": "Statisches Markup – zuerst als Tagtyp markieren",
+                "outside": "Liegt außerhalb von „{{name}}“, das auch an anderen Stellen verwendet wird"
+            },
+            "repeatTitle": "Wiederholung erkannt",
+            "repeatPlain": "Statisch gruppieren",
+            "repeatList": "Als Wiederholung speichern",
+            "repeatListDescription": "Ein Tagtyp für alle {{count}} Einträge – als Liste erweiterbar.",
+            "alsoAloneOn": "{{name}} kommt auf {{pages}} auch allein vor – dort bleibt es ein eigener Tagtyp",
+            "cancel": "Abbrechen",
+            "undo": "Rückgängig",
+            "toast": {
+                "created": "„{{name}}“ angelegt",
+                "splitOff": "„{{name}}“ aus „{{from}}“ herausgelöst",
+                "combined_one": "{{count}} Tagtyp zu „{{name}}“ zusammengefasst",
+                "combined_other": "{{count}} Tagtypen zu „{{name}}“ zusammengefasst",
+                "added": "Zu „{{name}}“ hinzugefügt",
+                "linked": "Mit „{{name}}“ verknüpft",
+                "takenOut_one": "{{count}} Element herausgenommen",
+                "takenOut_other": "{{count}} Elemente herausgenommen",
+                "dissolved": "„{{name}}“ aufgelöst",
+                "discarded": "„{{name}}“ verworfen – nicht bestätigt"
+            },
+            "kind": {
+                "content": "Inhalt",
+                "layout_only": "Nur Layout",
+                "integration": "Externe Daten",
+                "list": "Wiederholt sich"
+            },
+            "list": "Tagtypen des Sets",
+            "confirmed": "Bestätigt",
+            "review": "Prüfen",
+            "placeName": "{{name}} {{n}}",
+            "spots_one": "{{count}} Stelle",
+            "spots_other": "{{count}} Stellen",
+            "loadFailed": "Die Tagtypen konnten nicht geladen werden.",
+            "edit": "Einstellungen des Tagtyps öffnen",
+            "settings": {
+                "label": "Einstellungen von „{{name}}“",
+                "back": "Alle Tagtypen",
+                "name": "Name des Tagtyps",
+                "reusable": "Wiederverwendbar",
+                "reusableDescription": "Kommt in den Baukasten. Redakteure können ihn auf jeder Seite einfügen, andere Templates nutzen ihn auch.",
+                "only": "Nur in diesem Template",
+                "onlyDescription": "Fest an dieser Stelle eingebaut. Immer hier, kann nicht verschoben oder anderswo genutzt werden.",
+                "type": "Typ",
+                "contentHint": "Redakteure füllen ihn aus.",
+                "layoutHint": "Reines Markup. Niemand bearbeitet es.",
+                "integrationHint": "Wird aus einem anderen System befüllt.",
+                "linkAll": "Alle verknüpfen",
+                "linkAllTitle": "+{{count}} gleich · {{template}}",
+                "info": "Erklärungen",
+                "change": "Was können Redakteure ändern?",
+                "changeHint": "Die Nummern entsprechen den Stellen in der Vorschau. Klicken Sie eine an, um Details zu sehen.",
+                "externalHead": "Was braucht der externe Dienst?",
+                "externalInfo": "Die Anbindung an den Dienst steckt schon im HTML. Hier stehen nur die Felder, die er auf der Seite braucht – z. B. ein E-Mail-Feld und ein Absende-Button für eine Newsletter-Anmeldung. Redakteure können sie nicht ändern.",
+                "role": "Rolle",
+                "roleInput": "Eingabefeld",
+                "roleButton": "Button · Absenden",
+                "roleOutput": "Anzeige",
+                "inputTypes": {
+                    "text": "Text",
+                    "email": "E-Mail",
+                    "password": "Passwort",
+                    "number": "Zahl",
+                    "tel": "Telefon",
+                    "url": "Webadresse",
+                    "date": "Datum",
+                    "time": "Uhrzeit",
+                    "checkbox": "Ankreuzfeld",
+                    "radio": "Auswahlknopf",
+                    "file": "Datei-Upload"
+                },
+                "contentNeedsParts": "Zuerst Teile mit „Hinzufügen zu“ ergänzen.",
+                "staticBody": "Bleibt genau so, wie es im Template ist. Redakteure können hier nichts ändern.",
+                "parts": "Teile",
+                "partName": "Name",
+                "editable": "Bearbeitbar",
+                "required": "Pflicht",
+                "fixed": "Fest",
+                "sample": "Beispielwert",
+                "samplePlaceholder": "Beispielwert für die Vorschau",
+                "sampleTitle": "Wird in der Vorschau gezeigt, bis Redakteure es befüllen. Anfangs der Text aus dem importierten Template.",
+                "removePart": "Teil entfernen",
+                "lastPart": "Der letzte Teil kann nicht entfernt werden. Stattdessen auf „Nur Layout“ umstellen.",
+                "confirm": "Bestätigen",
+                "updated": "Tagtyp aktualisiert",
+                "dissolve": "„{{name}}“ auflösen"
+            },
+            "fieldType": {
+                "string": "Kurzer Text",
+                "text": "Text",
+                "html": "Formatierter Text",
+                "image": "Bild",
+                "link": "Link",
+                "select": "Auswahlliste",
+                "reference": "Verweis auf Inhalte",
+                "input": "Eingabefeld"
+            }
         }
     }
 }

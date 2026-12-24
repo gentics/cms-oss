@@ -1,21 +1,4 @@
 {
-    "topbar": {
-        "home": "Zurück zum Dashboard",
-        "switchLanguage": "Zu {{language}} wechseln",
-        "languages": {
-            "en": "English",
-            "de": "Deutsch"
-        },
-        "darkMode": "Dunkler Modus",
-        "lightMode": "Heller Modus",
-        "logout": "Abmelden",
-        "profile": {
-            "label": "Profil",
-            "labelWithName": "Profil von {{name}}",
-            "groups_one": "Gruppe",
-            "groups_other": "Gruppen"
-        }
-    },
     "preview": {
         "title": "Vorschau",
         "draft": "Vorschau",
@@ -143,12 +126,7 @@
     },
     "workspace": {
         "resizeLeft": "Breite der linken Spalte",
-        "resizeRight": "Breite der rechten Spalte",
-        "resizeHint": "Ziehen · Doppelklick setzt zurück",
-        "hideLeftColumn": "Linke Spalte ausblenden",
-        "showLeftColumn": "Linke Spalte einblenden",
-        "hideRightColumn": "Rechte Spalte ausblenden",
-        "showRightColumn": "Rechte Spalte einblenden"
+        "resizeRight": "Breite der rechten Spalte"
     },
     "dashboard": {
         "greeting": {
@@ -812,7 +790,17 @@
             "quiet": "Leiser Text-Button",
             "sources": "Quellen",
             "disclosure": "Aufklapp-Überschrift",
-            "section": "Wartet auf Ihre Freigabe"
+            "section": "Wartet auf Ihre Freigabe",
+            "row": "Listenzeile",
+            "rowText": "Tagtyp 1",
+            "tile": "Neu-Kachel",
+            "tileText": "Neues Template-Set",
+            "outline": "Umrandet, neben einer Einstellung",
+            "outlineText": "Alle verknüpfen",
+            "segment": "Segment-Umschalter",
+            "segmentContent": "Inhalt",
+            "segmentLayout": "Nur Layout",
+            "fullWidth": "Volle Breite"
         },
         "checkbox": {
             "title": "Checkbox",
@@ -826,7 +814,9 @@
         "input": {
             "title": "Eingabefeld",
             "label": "Benutzername",
-            "placeholder": "Benutzernamen eingeben"
+            "placeholder": "Benutzernamen eingeben",
+            "inline": "Inline, dort bearbeitet, wo es steht",
+            "inlineValue": "Tagtyp 1"
         },
         "textarea": {
             "title": "Mehrzeiliges Feld",
@@ -842,7 +832,9 @@
             "home": "Startseite",
             "news": "Aktuelles",
             "contact": "Kontakt",
-            "fullWidth": "Volle Breite"
+            "fullWidth": "Volle Breite",
+            "compact": "Kompakt, in einer Textzeile",
+            "compactText": "Angezeigt auf"
         },
         "tabs": {
             "title": "Tabs",

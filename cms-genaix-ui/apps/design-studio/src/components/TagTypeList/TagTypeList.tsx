@@ -1,0 +1,149 @@
+import { ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, ComponentIcon, DatabaseIcon, type LucideIcon, SquareDashedIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { Button } from '@shared/components/ui/button';
+
+import { shortText } from '@/helper/frameEditing/frameEditing';
+import { absolute, isOnPage, type PageView, type TagType, type TagTypeSpot } from '@/helper/tagTypeStructure/tagTypeStructure';
+import { useTagTypeActions } from '@/hooks/useTagTypeActions';
+import { useEditingStore } from '@/store/useEditingStore';
+import { useTagTypeStore } from '@/store/useTagTypeStore';
+
+import styles from './TagTypeList.module.css';
+
+/** A tag type's icon by its kind (mockup `hIc`); a list is content. */
+const ICONS: Record<TagType['kind'], LucideIcon> = { content: ComponentIcon, layout_only: SquareDashedIcon, integration: DatabaseIcon, list: ComponentIcon };
+
+/**
+ * The tag types of the open template (mockup `hRenderTree`, "Tagtypen", `gRow`), in the layers tree's Tag types list:
+ * those with a place on it, a list followed by its item's tag type, unconfirmed ones first. A tag type's row: chevron,
+ * its kind's icon in its kind's colour, its name, how many places it has on the template, its kind and whether it is
+ * confirmed; a click opens or closes it (open at first). Below it each place on the template, named after its content
+ * (its heading, else its first text or link, else "<tag type> <n>"); a click opens the tag type's settings at that
+ * place ("exactly that tag, with its settings").
+ * Hovering a tag type's row lets all its places glow in the page, hovering a place only that one (mockup `.grp.hov`,
+ * `useEditingStore.hoveredRegionIds`); so does the focus. Changed tag types are saved with the set's "Save" above the
+ * canvas (`TemplateCanvas`).
+ */
+export function TagTypeList() {
+    const { t } = useTranslation();
+    const templateKey = useEditingStore((state) => state.templateKey);
+    const elements = useEditingStore((state) => state.elements);
+    const setHoveredRegions = useEditingStore((state) => state.setHoveredRegions);
+    const { openTagType } = useTagTypeActions();
+    const tagTypes = useTagTypeStore((state) => state.tagTypes);
+    const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
+    const view: PageView = { pageType: templateKey ?? '', elements };
+    const listed = listedTagTypes(tagTypes, view);
+
+    function toggle(id: string) {
+        setClosedIds((ids) => {
+            const next = new Set(ids);
+
+            if (!next.delete(id)) {
+                next.add(id);
+            }
+
+            return next;
+        });
+    }
+
+    // A place's name (mockup `tagLabel`): its heading, else its first text or link, else "<tag type> <n>".
+    function placeName(tagType: TagType, spot: TagTypeSpot, index: number) {
+        const selectors = partSelectors(tagType, spot);
+        const own = elements.filter((element) => selectors.includes(element.selector) && element.text !== '');
+        const named = (['heading', 'text', 'link'] as const).map((kind) => own.find((element) => element.kind === kind)).find(Boolean);
+
+        return named ? shortText(named.text) : t('studio.tagTypes.placeName', { name: tagType.name, n: index + 1 });
+    }
+
+    function hoverProps(regionIds: string[]) {
+        return {
+            onMouseEnter: () => setHoveredRegions(regionIds),
+            onMouseLeave: () => setHoveredRegions([]),
+            onFocus: () => setHoveredRegions(regionIds),
+            onBlur: () => setHoveredRegions([]),
+        };
+    }
+
+    function row(tagType: TagType) {
+        const Icon = ICONS[tagType.kind];
+        const isOpen = !closedIds.has(tagType.id);
+        const ChevronIcon = isOpen ? ChevronDownIcon : ChevronRightIcon;
+        const spots = tagType.spots.filter((spot) => isOnPage(spot, view));
+        const kind = tagType.kind === 'list'
+            ? `${t('studio.tagTypes.kind.content')} · ${t('studio.tagTypes.kind.list')}`
+            : t(`studio.tagTypes.kind.${tagType.kind}`);
+        const status = tagType.confirmed ? t('studio.tagTypes.confirmed') : t('studio.tagTypes.review');
+        const StatusIcon = tagType.confirmed ? CircleCheckIcon : CircleAlertIcon;
+
+        return (
+            <li key={tagType.id} className={styles.item} data-kind={tagType.kind}>
+                <Button
+                    variant="row"
+                    size="row"
+                    aria-expanded={isOpen}
+                    aria-label={[tagType.name, t('studio.tagTypes.spots', { count: spots.length }), kind, status].join(' · ')}
+                    title={kind}
+                    onClick={() => toggle(tagType.id)}
+                    {...hoverProps(spots.map((spot) => spot.region_id))}
+                >
+                    <ChevronIcon size={16} className={styles.chevron} aria-hidden="true" />
+                    <Icon size={16} className={styles.icon} aria-hidden="true" />
+                    <span className={styles.name}>{tagType.name}</span>
+                    <span className={styles.count}>{spots.length}</span>
+                    <span className={styles.kind}>{kind}</span>
+                    <span className={tagType.confirmed ? styles.confirmed : styles.review} title={status} role="img" aria-label={status}>
+                        <StatusIcon size={14} aria-hidden="true" />
+                    </span>
+                </Button>
+                {isOpen && (
+                    <ul className={styles.places} aria-label={tagType.name}>
+                        {spots.map((spot, index) => (
+                            <li key={spot.region_id}>
+                                <Button
+                                    variant="row"
+                                    size="row"
+                                    onClick={() => openTagType(tagType.id, spot.region_id)}
+                                    {...hoverProps([spot.region_id])}
+                                >
+                                    <span className={styles.dot} aria-hidden="true" />
+                                    <span className={styles.placeName}>{placeName(tagType, spot, index)}</span>
+                                </Button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </li>
+        );
+    }
+
+    return (
+        <div className={styles.list}>
+            {listed.length === 0
+                ? <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>
+                : <ul className={styles.items} aria-label={t('studio.tagTypes.list')}>{listed.map(row)}</ul>}
+        </div>
+    );
+}
+
+/** The selectors of a place's part elements, but those it lacks (`missing_parts`). */
+function partSelectors(tagType: TagType, spot: TagTypeSpot) {
+    return (tagType.parts ?? []).filter((part) => !spot.missing_parts?.includes(part.id)).map((part) => absolute(spot.selector, part.element));
+}
+
+/**
+ * The tag types with a place on the template, in the mockup's order (`add`, then the `isOk` sort): each list followed by
+ * its item's tag type, the others as they are; then the unconfirmed ones before the confirmed ones.
+ */
+function listedTagTypes(tagTypes: TagType[], view: PageView) {
+    const here = tagTypes.filter((tagType) => tagType.spots.some((spot) => isOnPage(spot, view)));
+    const itemIds = new Set(here.filter((tagType) => tagType.kind === 'list').map((tagType) => tagType.item));
+    const ordered = here.filter((tagType) => !itemIds.has(tagType.id)).flatMap((tagType) => [
+        tagType,
+        ...here.filter((item) => item.id === tagType.item),
+    ]);
+
+    return [...ordered.filter((tagType) => !tagType.confirmed), ...ordered.filter((tagType) => tagType.confirmed)];
+}

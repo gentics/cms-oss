@@ -1,0 +1,334 @@
+/* The canvas of a set: the template tabs, below them the stage over the rest of the height. */
+.canvas {
+  /* `SavingOverlay` covers it. */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* The tabs of the templates (mockup `.pv-bar`), scrolling sideways when they do not fit. 52 px high, so that the flow's
+   button in its default size has room around it (decided 2026-12-22). */
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 12px;
+  overflow-x: auto;
+  /* The same colour as the panel's right edge, which it meets (decided 2026-12-22). */
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  white-space: nowrap;
+}
+
+/* Save, right in the bar (mockup `.pv-acts`): stays in view while the tabs scroll. */
+.actions {
+  position: sticky;
+  right: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 6px;
+  background: var(--bg-surface);
+}
+
+/* Checking and publishing: the icon turns until it is done. */
+.spinner {
+  animation: spin var(--duration-attention) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The preview stage (mockup `.stage`, design.md §11), with room on top for what floats on it. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 60px 24px 24px;
+  overflow: auto;
+  background: var(--bg-preview-stage);
+  color: var(--fg-primary);
+
+  /* One template: the sheet fills the stage, with room for the arrows at its sides (mockup `.focusnav`). */
+  &[data-view='template'] {
+    display: flex;
+    justify-content: center;
+    padding: 60px 52px 24px;
+    overflow: hidden;
+  }
+}
+
+.empty {
+  margin: 0;
+  padding: 26px 12px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* The overview of all templates (mockup `.vgrid`, `.vcol`). */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cardName {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.file {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* How many tag types are on the template (mockup `.vcol .lab .badge.flat`): a badge without its background. */
+.tagTypeCount {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--font-size-overline);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A tag type on the template is not confirmed yet (mockup `.ov-todo`). */
+.review {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+/* The thumbnail glows with the pointer on its card (mockup `.vframe:hover`). */
+.thumb {
+  border-radius: var(--corner-xl);
+  transition: box-shadow var(--duration-state) var(--easing);
+}
+
+.card:hover .thumb {
+  box-shadow: 0 0 0 2px rgba(var(--interactive-rgb), 0.55);
+}
+
+/* Floating on the stage (mockup `.cv-nav`, `.pv-float`): "All templates" top left, the template in the middle (on a
+   desktop with editing and the widths), the arrows at the sides, the widths top right in the overview. */
+.back,
+.current,
+.arrow,
+.widths {
+  position: absolute;
+  z-index: 1;
+  border-radius: var(--corner-xl);
+  box-shadow: var(--elevation-float);
+}
+
+.back {
+  top: 12px;
+  left: 12px;
+  display: flex;
+}
+
+.current {
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* With editing and the widths at its end: the buttons sit 3 px inside its edge, as in `.widths`. */
+.currentWithViews {
+  gap: 6px;
+  padding: 3px 3px 3px 12px;
+}
+
+/* Between the template's name and the buttons. */
+.divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 2px;
+  background: var(--border-subtle);
+}
+
+.currentIcon {
+  color: var(--interactive);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--success);
+}
+
+.swatch[data-kind='static'] {
+  background: var(--fg-muted);
+}
+
+.position {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrow {
+  top: 50%;
+  display: flex;
+  margin-top: -16px;
+}
+
+.previous {
+  left: 12px;
+}
+
+.next {
+  right: 12px;
+}
+
+.widths {
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+}
+
+/* Phones (mockup ≤ 640 px): one column; the arrows go top right, the widths bottom right. */
+@media (max-width: 640px) {
+  /* The template bar (mockup `.pv-bar`): no scrollbar. */
+  .bar {
+    padding: 0 8px;
+    scrollbar-width: none;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The overview: Desktop/Mobile floats at the bottom, so no room on top. */
+  .stage {
+    padding: 12px;
+
+    &[data-view='template'] {
+      padding: 56px 8px 8px;
+    }
+  }
+
+  .arrow {
+    top: 8px;
+    margin-top: 0;
+  }
+
+  .previous {
+    right: 48px;
+    left: auto;
+  }
+
+  .next {
+    right: 8px;
+  }
+
+  .back {
+    top: 8px;
+    left: 8px;
+  }
+
+  /* "All templates" is only its icon. */
+  .backLabel {
+    display: none;
+  }
+
+  .current {
+    top: 8px;
+  }
+
+  .widths {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+  }
+}
+
+/* A drag frame begun on the stage beside the page (mockup `#hmarq`), as the frame draws its own. */
+.marquee {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  border: 1px solid var(--interactive);
+  background: rgba(var(--interactive-rgb), .1);
+  pointer-events: none;
+}
+
+/* The bar over the selection while editing (mockup `.fbox.tbar`), placed by `selectionBarPlace`. */
+.selection {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--corner-xl);
+  background: var(--bg-surface);
+  box-shadow: var(--elevation-float);
+}
+
+.selectionCount {
+  min-width: 28px;
+  padding: 0 8px;
+  color: var(--interactive);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

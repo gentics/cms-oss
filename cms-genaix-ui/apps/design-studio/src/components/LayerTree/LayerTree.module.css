@@ -1,0 +1,106 @@
+/* The layers list (mockup `.tree .lrow`): one-line rows like a file tree, design.md §12 "Listenzeile", §8 hover and
+   selected. Depth is a 20 px indent per level, with 1 px guide lines (--border-subtle) left of the row, under the
+   parent's chevron; the leading 16 px slot holds the chevron, so the guides line up. */
+
+.count {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 6px;
+  min-height: 36px;
+  margin-left: calc(var(--depth, 0) * 20px);
+  padding: 8px 8px 8px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--corner-md);
+  color: var(--fg-primary);
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--duration-state) var(--easing), border-color var(--duration-state) var(--easing);
+
+  &::before {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    left: calc(4px - var(--depth, 0) * 20px);
+    width: calc(var(--depth, 0) * 20px);
+    background: repeating-linear-gradient(to right, transparent 0 10px, var(--border-subtle) 10px 11px, transparent 11px 20px);
+    content: '';
+    pointer-events: none;
+  }
+
+  &:hover,
+  &[data-hovered='true'] {
+    background-color: var(--bg-subtle);
+  }
+
+  &[aria-selected='true'] {
+    border-color: rgba(var(--interactive-rgb), .26);
+    background-color: rgba(var(--interactive-rgb), .09);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--interactive);
+  }
+}
+
+.chevron {
+  display: grid;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  color: var(--fg-muted);
+}
+
+.icon {
+  flex: none;
+  color: var(--fg-muted);
+
+  .row[aria-selected='true'] & {
+    color: var(--interactive);
+  }
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .row[aria-expanded] & {
+    font-weight: 500;
+  }
+}
+
+.kind {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,21 +1,4 @@
 {
-    "topbar": {
-        "home": "Back to the dashboard",
-        "switchLanguage": "Switch to {{language}}",
-        "languages": {
-            "en": "English",
-            "de": "Deutsch"
-        },
-        "darkMode": "Dark mode",
-        "lightMode": "Light mode",
-        "logout": "Log out",
-        "profile": {
-            "label": "Profile",
-            "labelWithName": "Profile of {{name}}",
-            "groups_one": "Group",
-            "groups_other": "Groups"
-        }
-    },
     "preview": {
         "title": "Preview",
         "draft": "Preview",
@@ -143,12 +126,7 @@
     },
     "workspace": {
         "resizeLeft": "Width of the left column",
-        "resizeRight": "Width of the right column",
-        "resizeHint": "Drag · double-click resets",
-        "hideLeftColumn": "Hide the left column",
-        "showLeftColumn": "Show the left column",
-        "hideRightColumn": "Hide the right column",
-        "showRightColumn": "Show the right column"
+        "resizeRight": "Width of the right column"
     },
     "dashboard": {
         "greeting": {
@@ -812,7 +790,17 @@
             "quiet": "Quiet text button",
             "sources": "Sources",
             "disclosure": "Disclosure heading",
-            "section": "Waiting for your approval"
+            "section": "Waiting for your approval",
+            "row": "List row",
+            "rowText": "Tag type 1",
+            "tile": "New tile",
+            "tileText": "New template set",
+            "outline": "Outline, beside a setting",
+            "outlineText": "Link all",
+            "segment": "Segmented switch",
+            "segmentContent": "Content",
+            "segmentLayout": "Layout only",
+            "fullWidth": "Full width"
         },
         "checkbox": {
             "title": "Checkbox",
@@ -826,7 +814,9 @@
         "input": {
             "title": "Input",
             "label": "User name",
-            "placeholder": "Enter a user name"
+            "placeholder": "Enter a user name",
+            "inline": "Inline, edited where it is shown",
+            "inlineValue": "Tag type 1"
         },
         "textarea": {
             "title": "Textarea",
@@ -842,7 +832,9 @@
             "home": "Home",
             "news": "News",
             "contact": "Contact",
-            "fullWidth": "Full width"
+            "fullWidth": "Full width",
+            "compact": "Compact, in a line of text",
+            "compactText": "Shown on"
         },
         "tabs": {
             "title": "Tabs",

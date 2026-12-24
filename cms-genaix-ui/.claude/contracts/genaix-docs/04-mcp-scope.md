@@ -236,11 +236,17 @@ in the CMS OpenAPI document). `cms-mcp` maps both onto one MCP tool result with 
 | `NOTLICENSED` | 403 | `feature-not-licensed` | 403 | no | e.g. a non-OSS module is absent |
 | `FAILURE` | 500 | `cms-failure` | 500 | yes, once | unexpected server-side error |
 | *(search only)* | 405 | `search-unavailable` | 503 | no | feature `elasticsearch` not activated; the search resource answers 405 by contract (`cms-search-api/.../SearchResource.java`, `@StatusCodes`). The 401 condition text on that same annotation, "No valid sid and session secret cookie were provided", is **pre-the CMS branch wording** and no longer describes the mechanism: there is no sid, and `cms-mcp` clients authenticate with a bearer token (§2.2) |
+| *(design files only)* | - | `conflict` | 409 | no | `write_design_files`: `design.json` names another current revision than `expectCurrentRevision` (since `1.0.0-rc.7`) |
 | *(forms only)* | - | `external-form-read-only` | 422 | no | a write to an external form, or a create with an external form type (since `1.0.0-rc.6`) |
 | *(transport)* | 429 | `rate-limited` | 429 | yes | reserved; no CMS rate limiter today |
 
 Tool results never carry a stack trace. The text summary for an error is one sentence, in the user's
 language where the CMS supplies an i18n message, because a client will usually surface it verbatim.
+
+Since `1.0.0-rc.7` an error result has two text blocks: first that sentence, then the problem as one line
+of JSON, `{"problem": {...}}`, equal to `structuredContent`. Some clients keep only the text of a failed
+call (the Claude CLI drops `structuredContent` when `isError` is true); they read the problem from the last
+line. A client that shows the error to a user shows the first block.
 
 ### 2.6 State of the CMS MCP servlet draft
 
@@ -381,6 +387,11 @@ boolean map above from `privilegeMap.privileges` (a `{name: boolean}` map) plus 
 per-language publish rights. `type` accepts the CMS type names (`page`, `folder`, `template`, `construct`,
 `node`, `group`, `user`, `admin`).
 
+Creating a tag type needs two rights: the global right to change tag types and `updateconstructs` on the
+node. The node object answers only the second, so `updateconstructs` there does not mean a tag type may be
+created. Since `1.0.0-rc.7`, `{ type: construct, nodeId, permissions: [create] }` answers `granted.create`
+with the check `create_construct` runs in that node; an unknown or invisible node is `permission-denied`.
+
 ### 4.2 Group `search`
 
 The Content RAG surface; full contract in `05-content-rag-contract.md`. The `search_content` input
@@ -481,7 +492,7 @@ the agent avoids asserting something it only saw in a snippet.
 | `get_file` | Inspect a file: metadata, size, mime type, online state, URL | `{ id, nodeId? }` | `{ file: {ref, fileName, description, size, mimeType, online, niceUrl, url} }` | `GET /file/load/{id}` | R | any |
 | `get_image` | Inspect an image, including dimensions, for picking a hero image (S1) | `{ id, nodeId? }` | `{ image: {ref, fileName, description, size, mimeType, width, height, online, url} }` | `GET /image/load/{id}` | R | any |
 | `get_page_versions` | Version history with editor and timestamp, for "what changed", "who changed it", and to pick a version to restore (S2); the base version of a page `content_edit` changes | `{ id, nodeId?, size? }` | `{ ref, currentVersion?, publishedVersion?, versions: [{ number, timestamp, editor: {id, login}, published? }] }` | `GET /page/load/{id}?versioninfo=true` | R | any |
-| `render_preview` | Render the page the way the CMS will publish it, or produce a URL a client can iframe (S1 preview, S3 construct preview) | `{ pageId, nodeId?, mode?: view\|edit, version?, maxChars? }` | `{ previewUrl, html?, truncated, tags?: [{name, constructKeyword}], renderedAt }` | `GET /page/render/{id}` (`edit`, `version`, `nodeId`, `links`), `GET /devtools/preview/page/{id}` for raw HTML | R | any |
+| `render_preview` | Render the page the way the CMS will publish it, or produce a URL a client can iframe (S1 preview, S3 construct preview) | `{ pageId \| page: {templateId, folderId, language?, name?, tags?}, nodeId?, mode?: view\|edit, version?, maxChars?, branch? }` | `{ previewUrl?, html?, truncated, tags?: [{name, constructKeyword}], renderedAt }` | `GET /page/render/{id}` (`edit`, `version`, `nodeId`, `links`), `GET /devtools/preview/page/{id}` for raw HTML | R | any |
 
 Notes.
 
@@ -494,6 +505,11 @@ Notes.
   CMS `Property` object under `propertiesRaw` only on request. A `Property` carries one populated field out
   of twenty depending on type, which models handle badly.
 - `render_preview` in `mode: edit` renders with Aloha edit markers. Preview covers **pages only**.
+  Instead of `pageId` it takes an unsaved `page` (since `1.0.0-rc.7`): a template, the folder the page would
+  be in and sample values for the template's editable tags, rendered by `POST /page/preview` without saving
+  anything. The answer then has `html` and no `ref` or `previewUrl`. With `branch` the template renders as
+  changed in the branch. A template created in the branch is refused: the CMS lets pages, unsaved ones
+  too, use only templates of the default branch, so it renders only after the merge.
 - `get_publish_state` wraps `GET /publish/state[/{type}/{objId}]` returning
   `PublishLogDto {objId, type, state, user, date}`
   (`cms-oss/cms-restapi/.../rest/resource/PublishProtocolResource.java`). It carries `"phase": "future"`,
@@ -749,7 +765,7 @@ Since `1.0.0-rc.6`. Guidelines are Markdown files at
 
 | Tool | Purpose | Input | Output | CMS | Access | Role |
 |---|---|---|---|---|---|---|
-| `list_guidelines` | A node's guidelines, from its assigned packages | `{ nodeId }` | `{ items[] }` | `GET /devtools/nodes/{nodeId}/packages`, then the package files | R | any |
+| `list_guidelines` | A node's guidelines, from its assigned packages, and those packages | `{ nodeId }` | `{ items[], packages[] }` | `GET /devtools/nodes/{nodeId}/packages`, then the package files | R | any |
 | `get_guideline` | One guideline's text | `{ id }` | `{ id, package, name, default, priority, content }` | package file read | R | any |
 | `create_guideline` | A new guideline file | `{ package, name, default?, priority?, content }` | `{ id }` | package file write | **W** | CCC |
 | `update_guideline` | Replace text or priority | `{ id, content?, priority? }` | `{ id }` | package file write | **W** | CCC |

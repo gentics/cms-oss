@@ -1,23 +1,213 @@
-/* The start page: one column on the canvas. */
+/* The start view: the overview of the template sets (Design Studio mockup, the "gallery" start view), below the
+   topbar (StudioLayout). */
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 100svh;
-  padding: min(12vh, 120px) 28px 60px;
+  min-height: 100%;
   background: var(--bg-canvas);
   color: var(--fg-primary);
   font-size: var(--font-size-base);
   line-height: 1.45;
 }
 
+.inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 28px 24px 40px;
+}
+
+/* The heading with the number of sets, and below it the node on the left and "Find a set" on the right (mockup
+   `.gal-head`). */
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .title {
   margin: 0;
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-xl);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+/* The number of sets as a pill beside the heading (design.md §12 "Badge", in the number's size). */
+.count {
+  min-width: 22px;
+  padding: 1px 8px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), .1);
+  color: var(--fg-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The node on the left, the search on the right. */
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+/* The node's button (a ghost button, so it gets the hover fill): its box in a tinted square, its name, a chevron that
+   turns while the menu is open. */
+.nodeIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--corner-sm);
+  background: rgba(var(--interactive-rgb), .12);
+  /* The dark blue of the name beside it. */
+  color: var(--fg-primary);
+}
+
+.nodeName {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nodeChevron {
+  flex: none;
+  color: var(--fg-muted);
+  transition: transform var(--duration-popover) var(--easing);
+
+  [data-popup-open] > & {
+    transform: rotate(180deg);
+  }
+}
+
+/* design.md §12 "Eingabefelder" with a search icon, like the Workspace's session search (SessionSearch). */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 260px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border-field);
+  border-radius: var(--corner-md);
+  background: var(--bg-surface);
+  color: var(--fg-muted);
+  transition: border-color var(--duration-state) var(--easing), box-shadow var(--duration-state) var(--easing);
+
+  &:focus-within {
+    border-color: var(--interactive);
+    box-shadow: 0 0 0 3px rgba(var(--interactive-rgb), .16);
+  }
+
+  & input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--fg-primary);
+    font: inherit;
+    font-size: var(--font-size-base);
+
+    &::placeholder {
+      color: var(--fg-muted);
+    }
+  }
+}
+
+/* Cards of at least 260 px, as many per row as fit; the new tile is the first cell. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+/* The new tile on its own has the height of a card (preview 150 px + text). */
+.grid > :first-child {
+  min-height: 228px;
+}
+
+/* No sets, or none matches "Find a set": one line across the grid, below the new tile. */
+.noMatch {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 26px 12px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* "No template sets yet": only the outline of a card (TemplateCard's border and radius), as high as the row, the
+   text in its middle. */
+.emptyCard {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  padding: 20px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--corner-2xl);
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+/* design.md §9 "Icon-Chip": 28 px, round, `rgba(interactive, .11)`, for a highlighted main action. */
+.newIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--corner-full);
+  background: rgba(var(--interactive-rgb), 0.11);
+  color: var(--interactive);
+}
+
+.newLabel {
   font-weight: 500;
 }
 
-.intro {
-  margin: 0;
-  color: var(--fg-secondary);
+.newHint {
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding: 16px 12px 28px;
+  }
+
+  .head {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .grid > :first-child {
+    min-height: 150px;
+  }
 }

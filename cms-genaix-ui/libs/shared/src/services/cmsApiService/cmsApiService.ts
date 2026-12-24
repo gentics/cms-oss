@@ -233,6 +233,8 @@ export interface CmsNode {
     inheritedFromName?: string;
     /** The node's website, with its protocol, e.g. `https://www.example.com` (the CMS adds `http(s)://` to the host name). */
     host?: string;
+    /** The content repository the node publishes into; `0` or absent for none. */
+    contentRepositoryId?: number;
 }
 
 /** The CMS object types `searchCmsItems` finds. */
@@ -621,7 +623,7 @@ export function cmsImageUrl(nodeId: number, imageId: number): string {
     return `/rest/file/content/load/${imageId}?${new URLSearchParams({ nodeId: String(nodeId) })}`;
 }
 
-/** A devtools package (`rest/model/devtools/Package.java`), as far as the guidelines need it. */
+/** A devtools package (`rest/model/devtools/Package.java`), as far as the guidelines and the Design Studio need it. */
 export interface CmsPackage {
     name: string;
 }
@@ -646,7 +648,348 @@ export async function listCmsNodePackages(nodeId: number, signal?: AbortSignal):
     return items ?? [];
 }
 
-/** A file or directory in a package's `files-internal` storage (`rest/model/devtools/PackageFile.java`). */
+/** A CMS branch (`rest/model/BranchModel.java`), as far as the Design Studio needs it. */
+export interface CmsBranch {
+    /** The internal id. */
+    id: number;
+    /** Unique among the branches. */
+    name: string;
+}
+
+/**
+ * The CMS branches the user may see, all of them: `GET /rest/branch` (`rest/resource/BranchResource.java`, unpaged
+ * by default).
+ */
+export async function listCmsBranches(signal?: AbortSignal): Promise<CmsBranch[]> {
+    const { items } = await httpRequest<{ items?: CmsBranch[] }>('/rest/branch', { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/**
+ * Creates a CMS branch named `name`, based on the default branch: `POST /rest/branch` (`rest/resource/BranchResource.java`).
+ * A name another branch has is `409`, thrown like every other error.
+ */
+export async function createCmsBranch(name: string): Promise<CmsBranch> {
+    const { branch } = await httpRequest<{ branch: CmsBranch }>('/rest/branch', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+    });
+
+    return branch;
+}
+
+/**
+ * Deletes the CMS branch `id` (its internal or external id) with every change made in it: `DELETE /rest/branch/{id}`,
+ * `204` (`rest/resource/BranchResource.java`). A branch that does not exist is `404`, thrown like every other error.
+ */
+export async function deleteCmsBranch(id: string): Promise<void> {
+    const url = `/rest/branch/${encodeURIComponent(id)}`;
+    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
+/** Why a branch could not be merged, for one object (`rest/model/response/BranchMergeResponse.java`, `Conflict`). */
+export interface CmsBranchMergeConflict {
+    /** The object's type, e.g. `template`, `construct`, `portalimplementation`. */
+    type?: string;
+    id?: number;
+    keyword?: string;
+    reason?: 'modified' | 'deleted' | 'duplicate' | 'inuse';
+}
+
+/** A merge the CMS rejected (`409`): nothing was changed; `conflicts` says why. */
+export class CmsBranchMergeConflictError extends Error {
+    readonly conflicts: CmsBranchMergeConflict[];
+
+    constructor(conflicts: CmsBranchMergeConflict[]) {
+        super('The CMS branch could not be merged because of conflicts.');
+        this.name = 'CmsBranchMergeConflictError';
+        this.conflicts = conflicts;
+    }
+}
+
+/**
+ * Merges the CMS branch `id` into the default branch: `POST /rest/branch/{id}/merge` (`rest/resource/BranchResource.java`).
+ * Every change made in the branch is applied, then the branch is empty but still exists. A merge with conflicts
+ * changes nothing and is thrown as `CmsBranchMergeConflictError`; every other error as an `HttpError`.
+ */
+export async function mergeCmsBranch(id: string): Promise<void> {
+    const url = `/rest/branch/${encodeURIComponent(id)}/merge`;
+    const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+
+    if (!response.ok) {
+        const error = await toHttpError(url, response);
+        const conflicts = (error.body as { conflicts?: unknown } | undefined)?.conflicts;
+
+        throw response.status === 409 && Array.isArray(conflicts) ? new CmsBranchMergeConflictError(conflicts as CmsBranchMergeConflict[]) : error;
+    }
+}
+
+// The query of a request in the CMS branch `branch` (its internal id, global id or name), `''` for the default branch.
+function branchQuery(branch?: string): string {
+    return branch === undefined ? '' : `?${new URLSearchParams({ branch })}`;
+}
+
+/** The node or channel `id`: `GET /rest/node/{id}` (`rest/model/Node.java`); `folderId` is its root folder. */
+export async function loadCmsNode(id: number, signal?: AbortSignal): Promise<CmsNode> {
+    const { node } = await httpRequest<{ node: CmsNode }>(`/rest/node/${id}`, { ...CMS_GET, signal });
+
+    return node;
+}
+
+/** A portal implementation (`rest/model/PortalImplementationModel.java`), as far as the Design Studio needs it. */
+export interface CmsPortalImplementation {
+    id: number;
+    keyword: string;
+    name: string;
+    /** The portal it is for: Portal PHP (Laravel, Blade templates) or Portal Java (Handlebars templates). */
+    type?: 'PHP' | 'Java';
+}
+
+/**
+ * The portal implementations assigned to the node `nodeId` (for a channel, to its master): `GET /rest/node/{id}/portalimplementations`
+ * (`rest/resource/NodeResource.java`, since GPU-2770).
+ */
+export async function listCmsNodePortalImplementations(nodeId: number, signal?: AbortSignal): Promise<CmsPortalImplementation[]> {
+    const { items } = await httpRequest<{ items?: CmsPortalImplementation[] }>(`/rest/node/${nodeId}/portalimplementations`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/**
+ * Creates or replaces the file `path` (e.g. `templates/home.hbs`) of the portal implementation `id` with `content`,
+ * in the branch `branch` if given: `PUT /rest/portalimplementations/{id}/content/{path}` (`rest/resource/PortalImplementationResource.java`).
+ * The CMS takes the request's content type as the file's mimetype, else guesses it from the name, and creates missing
+ * folders itself.
+ */
+export async function putCmsPortalImplementationFile(id: number, path: string, content: Blob, branch?: string): Promise<void> {
+    const url = cmsPortalImplementationFileUrl(id, path, branch);
+    const headers: Record<string, string> = { Accept: 'application/json' };
+
+    if (content.type) {
+        headers['Content-Type'] = content.type;
+    }
+
+    const response = await fetch(url, { method: 'PUT', credentials: 'same-origin', headers, body: content });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
+/**
+ * The file `path` of the portal implementation `id` as it is, in the branch `branch` if given:
+ * `GET /rest/portalimplementations/{id}/content/{path}` (`cmsPortalImplementationFileUrl`). The Blob has the type the
+ * CMS answers with.
+ */
+export async function loadCmsPortalImplementationFile(id: number, path: string, branch?: string, signal?: AbortSignal): Promise<Blob> {
+    const url = cmsPortalImplementationFileUrl(id, path, branch);
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: '*/*' }, signal });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+
+    return response.blob();
+}
+
+/** A content repository's last structure check (`rest/model/ContentRepositoryModel.java`): `ok`, `error`, … and its log. */
+export interface CmsContentRepositoryCheck {
+    checkStatus?: 'unchecked' | 'error' | 'ok' | 'running' | 'queued';
+    checkResult?: string;
+}
+
+/**
+ * Checks and repairs the structure of the content repository `id` and resolves the check's outcome once the repair is
+ * done: `PUT /rest/contentrepositories/{id}/structure/repair` (`rest/resource/ContentRepositoryResource.java`, `wait`
+ * `0`: the CMS answers when it has finished). For a Mesh content repository this also publishes the portal
+ * implementations. Needs the permission to edit the content repository. A refusal the CMS answers with `200` and a
+ * response code other than `OK` is thrown as an `HttpError`.
+ */
+export async function repairCmsContentRepository(id: number): Promise<CmsContentRepositoryCheck> {
+    const url = `/rest/contentrepositories/${id}/structure/repair?wait=0`;
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; contentRepository?: CmsContentRepositoryCheck }>(url, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+    });
+
+    if (response.responseInfo?.responseCode !== 'OK' || !response.contentRepository) {
+        throw new HttpError(url, 200, response);
+    }
+
+    return { checkStatus: response.contentRepository.checkStatus, checkResult: response.contentRepository.checkResult };
+}
+
+/** An object property definition (`rest/model/ObjectProperty.java`), as far as the Design Studio needs it. */
+export interface CmsObjectProperty {
+    id: number;
+    /** The object tag's name, e.g. `object.templateName`. */
+    keyword: string;
+    constructId: number;
+}
+
+/** The object property definitions for templates: `GET /rest/objectproperty?type=template` (`rest/resource/ObjectPropertyResource.java`). */
+export async function listCmsTemplateObjectProperties(signal?: AbortSignal): Promise<CmsObjectProperty[]> {
+    const { items } = await httpRequest<{ items?: CmsObjectProperty[] }>('/rest/objectproperty?type=template', { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/** A markup language of templates (`rest/model/MarkupLanguage.java`), e.g. HTML with the extension `html`. */
+export interface CmsMarkupLanguage {
+    id: number;
+    name: string;
+    extension: string;
+}
+
+/** The markup languages: `GET /rest/markupLanguage` (`rest/resource/MarkupLanguageResource.java`). */
+export async function listCmsMarkupLanguages(signal?: AbortSignal): Promise<CmsMarkupLanguage[]> {
+    const { items } = await httpRequest<{ items?: CmsMarkupLanguage[] }>('/rest/markupLanguage', { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/** A template to create (`createCmsTemplate`). */
+export interface CmsTemplateDraft {
+    name: string;
+    /** The folder it is linked to. */
+    folderId: number;
+    markupLanguageId: number;
+    source: string;
+    /** Object tags with one text part, by the tag's name (e.g. `object.templateName`). */
+    textObjectTags?: Record<string, { constructId: number; part: string; text: string }>;
+}
+
+/**
+ * Creates the template `draft` in the branch `branch` if given, where it and its folder link exist until the merge:
+ * `POST /rest/template` (`rest/resource/TemplateResource.java`, `TemplateCreateRequest`). The CMS makes the name unique
+ * among the folder's templates; it resolves the template it created.
+ */
+export async function createCmsTemplate(draft: CmsTemplateDraft, branch?: string): Promise<CmsTemplate> {
+    const objectTags = Object.fromEntries(Object.entries(draft.textObjectTags ?? {}).map(([name, { constructId, part, text }]) => [name, {
+        name,
+        constructId,
+        active: true,
+        properties: { [part]: { type: 'STRING', stringValue: text } },
+    }]));
+    const { template } = await httpRequest<{ template: CmsTemplate }>(`/rest/template${branchQuery(branch)}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            template: { name: draft.name, folderId: draft.folderId, source: draft.source, markupLanguage: { id: draft.markupLanguageId }, objectTags },
+        }),
+    });
+
+    return template;
+}
+
+/** A part of a construct (`rest/model/Part.java`), as far as a preview reads it: `type` is a property type, e.g. `STRING`. */
+export interface CmsConstructPart {
+    keyword: string;
+    name?: string;
+    nameI18n?: Record<string, string>;
+    type: string;
+    editable?: boolean;
+}
+
+/** A construct (`rest/model/Construct.java`), as far as a preview reads it. */
+export interface CmsConstruct {
+    id: number;
+    keyword?: string;
+    name?: string;
+    nameI18n?: Record<string, string>;
+    parts?: CmsConstructPart[];
+}
+
+/** A tag of a template (`rest/model/TemplateTag.java`) with its construct. */
+export interface CmsTemplateTag {
+    name: string;
+    constructId: number;
+    construct?: CmsConstruct;
+}
+
+/**
+ * The tags of the template `id` with their constructs, in the branch `branch` if given:
+ * `GET /rest/template/{id}/tag?embed=construct` (`rest/resource/TemplateResource.java`, `listTags`).
+ */
+export async function listCmsTemplateTags(id: number, branch?: string, signal?: AbortSignal): Promise<CmsTemplateTag[]> {
+    const params = new URLSearchParams({ embed: 'construct', ...(branch === undefined ? {} : { branch }) });
+    const { items } = await httpRequest<{ items?: CmsTemplateTag[] }>(`/rest/template/${id}/tag?${params}`, { ...CMS_GET, signal });
+
+    return items ?? [];
+}
+
+/** A tag of an unsaved page (`rest/model/Tag.java`): its properties by part keyword, each with a text value. */
+export interface CmsPagePreviewTag {
+    name: string;
+    constructId: number;
+    active: boolean;
+    properties: Record<string, { type: string; stringValue: string }>;
+}
+
+/**
+ * An unsaved page to render (`previewCmsPage`): its name, its folder, the template it is rendered with and, if given,
+ * tags by name, which the CMS creates on the page for the preview (`ModelBuilder.getPage`).
+ */
+export interface CmsPagePreviewDraft {
+    name: string;
+    folderId: number;
+    templateId: number;
+    tags?: Record<string, CmsPagePreviewTag>;
+}
+
+/** The route `previewCmsPage` posts to, in the branch `branch` if given. */
+export function cmsPagePreviewUrl(branch?: string): string {
+    return `/rest/page/preview${branchQuery(branch)}`;
+}
+
+/**
+ * The route of the file `path` of the portal implementation `id`, in the branch `branch` if given:
+ * `GET /rest/portalimplementations/{id}/content/{path}` (`rest/resource/PortalImplementationResource.java`).
+ */
+export function cmsPortalImplementationFileUrl(id: number, path: string, branch?: string): string {
+    return `/rest/portalimplementations/${id}/content/${path.split('/').map(encodeURIComponent).join('/')}${branchQuery(branch)}`;
+}
+
+/**
+ * The HTML of the unsaved page `page` of the node `nodeId`, rendered by the CMS in the branch `branch` if given, where
+ * a template created in the branch can be used: `POST /rest/page/preview` (`rest/resource/PageResource.java`,
+ * `PagePreviewRequest`). The CMS renders the template's source with the page's tags; it does not ask a portal. A
+ * refusal the CMS answers with `200` and a response code other than `OK` is thrown as an `HttpError`.
+ */
+export async function previewCmsPage(page: CmsPagePreviewDraft, nodeId: number, branch?: string): Promise<string> {
+    const url = cmsPagePreviewUrl(branch);
+    const response = await httpRequest<{ responseInfo?: { responseCode?: string }; preview?: string }>(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ page, nodeId }),
+    });
+
+    if (response.responseInfo?.responseCode !== 'OK' || typeof response.preview !== 'string') {
+        throw new HttpError(url, 200, response);
+    }
+
+    return response.preview;
+}
+
+/**
+ * A file storage of a devtools package that is not served statically under a login-free URL like `files`:
+ * `files-internal`, or `files-private` (Gentics TODO G1, `10-design-studio.md` §5), which is served by no URL at all
+ * and needs the permission `readprivatefiles` to read and `updateprivatefiles` to write (`403` without). A CMS
+ * without `files-private` answers it with `404`.
+ */
+export type CmsPackageStorage = 'files-internal' | 'files-private';
+
+/** A file or directory in a package's file storage (`rest/model/devtools/PackageFile.java`). */
 export interface CmsPackageFile {
     /** Relative to the storage's root, e.g. `guidelines/10_tone-of-voice.default.md`. */
     path: string;
@@ -659,25 +1002,25 @@ export interface CmsPackageFile {
     lastModified: number;
 }
 
-// The `files-internal` storage of the package `packageName` (`rest/resource/devtools/PackageResource.java`).
-function packageFilesRoot(packageName: string): string {
-    return `/rest/devtools/packages/${encodeURIComponent(packageName)}/files-internal`;
+// The storage `storage` of the package `packageName` (`rest/resource/devtools/PackageResource.java`).
+function packageFilesRoot(packageName: string, storage: CmsPackageStorage): string {
+    return `/rest/devtools/packages/${encodeURIComponent(packageName)}/${storage}`;
 }
 
 // The route of the file or directory `path` of that storage, each segment encoded: the path is part of
 // the URL, `/` between its segments.
-function packageFileUrl(packageName: string, path: string): string {
-    return `${packageFilesRoot(packageName)}/${path.split('/').map(encodeURIComponent).join('/')}`;
+function packageFileUrl(packageName: string, storage: CmsPackageStorage, path: string): string {
+    return `${packageFilesRoot(packageName, storage)}/${path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /**
- * The files and directories in the directory `path` of the package's `files-internal` storage, directories
- * first: `GET /rest/devtools/packages/{name}/files-internal?path=`. A directory that does not exist yet
- * answers `404`, here an empty list: a package without guidelines has no `guidelines` folder.
+ * The files and directories in the directory `path` of the package's storage `storage`, directories first:
+ * `GET /rest/devtools/packages/{name}/{storage}?path=`. A directory that does not exist yet answers `404`,
+ * here an empty list: a package without guidelines has no `guidelines` folder.
  */
-export async function listCmsPackageInternalFiles(packageName: string, path: string, signal?: AbortSignal): Promise<CmsPackageFile[]> {
+export async function listCmsPackageFiles(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<CmsPackageFile[]> {
     try {
-        const url = `${packageFilesRoot(packageName)}?${new URLSearchParams({ path })}`;
+        const url = `${packageFilesRoot(packageName, storage)}?${new URLSearchParams({ path })}`;
         const { items } = await httpRequest<{ items?: CmsPackageFile[] }>(url, { ...CMS_GET, signal });
 
         return items ?? [];
@@ -690,9 +1033,9 @@ export async function listCmsPackageInternalFiles(packageName: string, path: str
     }
 }
 
-/** The text of the file `path` in the package's `files-internal` storage: `GET …/files-internal/{path}`. */
-export async function loadCmsPackageInternalFile(packageName: string, path: string, signal?: AbortSignal): Promise<string> {
-    const url = packageFileUrl(packageName, path);
+/** The text of the file `path` in the package's storage `storage`: `GET …/{storage}/{path}`. */
+export async function loadCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<string> {
+    const url = packageFileUrl(packageName, storage, path);
     // The CMS answers the file as it is, with the type it guesses from the name; errors are JSON.
     const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/markdown, text/plain, */*' }, signal });
 
@@ -704,21 +1047,60 @@ export async function loadCmsPackageInternalFile(packageName: string, path: stri
 }
 
 /**
- * Creates or replaces the file `path` in the package's `files-internal` storage with `text`: a multipart
- * `POST` to the file's directory, `…/files-internal/{directory}/` (the storage's root with the trailing
- * slash alone), the file named by its part's file name; the CMS creates the directory if need be. `201`
- * without a body.
+ * The file `path` in the package's storage `storage` as it is, for files that are no text (images, fonts):
+ * `GET …/{storage}/{path}`. The Blob has the type the CMS answers with.
  */
-export async function saveCmsPackageInternalFile(packageName: string, path: string, text: string): Promise<void> {
-    const segments = path.split('/');
-    const fileName = segments.pop() ?? path;
-    const url = `${packageFileUrl(packageName, segments.join('/'))}${segments.length > 0 ? '/' : ''}`;
+export async function loadCmsPackageFileBlob(packageName: string, storage: CmsPackageStorage, path: string, signal?: AbortSignal): Promise<Blob> {
+    const url = packageFileUrl(packageName, storage, path);
+    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: '*/*' }, signal });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+
+    return response.blob();
+}
+
+/**
+ * Creates or replaces the files `files` in the directory `directory` of the package's storage `storage`, each
+ * under its own name (`File.name`, no path): one multipart `POST` to `…/{storage}/{directory}/` (`''` is the
+ * storage's root, the trailing slash alone), one part per file. The CMS creates the directory if need be, and
+ * answers `201` without a body; a name used twice, or one that is an existing directory, is `400`.
+ */
+export async function uploadCmsPackageFiles(packageName: string, storage: CmsPackageStorage, directory: string, files: readonly File[]): Promise<void> {
+    const url = directory === '' ? `${packageFilesRoot(packageName, storage)}/` : `${packageFileUrl(packageName, storage, directory)}/`;
     const body = new FormData();
 
-    // No `Content-Type` header: the browser adds the multipart boundary. The CMS ignores the part's name.
-    body.append('file', new Blob([text], { type: 'text/markdown' }), fileName);
+    // No `Content-Type` header: the browser adds the multipart boundary. The CMS ignores the parts' names.
+    for (const file of files) {
+        body.append('file', file, file.name);
+    }
 
     const response = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body });
+
+    if (!response.ok) {
+        throw await toHttpError(url, response);
+    }
+}
+
+/**
+ * Creates or replaces the file `path` in the package's storage `storage` with `text`, a Markdown file: an
+ * upload of that one file into its directory (`uploadCmsPackageFiles`).
+ */
+export async function saveCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string, text: string): Promise<void> {
+    const segments = path.split('/');
+    const fileName = segments.pop() ?? path;
+
+    await uploadCmsPackageFiles(packageName, storage, segments.join('/'), [new File([text], fileName, { type: 'text/markdown' })]);
+}
+
+/**
+ * Deletes the file `path` in the package's storage `storage`: `DELETE …/{storage}/{path}`, `204`. A file that does
+ * not exist, or a directory, is `404`, thrown like every other error.
+ */
+export async function deleteCmsPackageFile(packageName: string, storage: CmsPackageStorage, path: string): Promise<void> {
+    const url = packageFileUrl(packageName, storage, path);
+    const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json' } });
 
     if (!response.ok) {
         throw await toHttpError(url, response);

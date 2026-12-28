@@ -1,31 +1,46 @@
-/* Popup and options of the frontend prompt capture: Gentics blue on ink, one pink accent */
+/* Popup and options of the frontend prompt capture, in the look of the Gentics Workspace (design.md) */
 :root {
   color-scheme: light dark;
-  --blue: #029ddd;
-  --blue-deep: #0a5cff;
-  --pink: #ff2e7e;
-  --ink: #06222e;
-  --fg: #12313d;
-  --fg-muted: #5c7480;
-  --bg: #f4f9fb;
+  /* Gentics Workspace tokens (cms-genaix-ui/.claude/rules/design.md §3) */
+  --fg-primary: #004c77;
+  --fg: #3e4850;
+  --fg-muted: #697278;
+  --interactive: #029ddd;
+  --interactive-fill: #1aa4de;
+  --interactive-rgb: 2, 157, 221;
+  --bg: #f3f6f8;
   --card: #ffffff;
-  --line: #d6e6ec;
-  --error: #c8203f;
-  --ring: rgba(2, 157, 221, .28);
-  --shadow: 0 1px 2px rgba(6, 34, 46, .06), 0 8px 24px rgba(6, 34, 46, .08);
-  font: 13px / 1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --solid: #004c77;
+  --line: rgba(0, 76, 119, .12);
+  --line-strong: rgba(0, 76, 119, .20);
+  --field: #b2b6b9;
+  --error: #b3261e;
+  --error-bg: #fdecea;
+  --success: #1b6b4a;
+  --success-bg: #eaf6f0;
+  --shadow: 0 1px 2px rgba(0, 76, 119, .06), 0 8px 24px rgba(0, 76, 119, .10);
+  font: 13px / 1.45 "TWK Everett", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fg: #e3f2f7;
-    --fg-muted: #8fb0bd;
-    --bg: #06222e;
-    --card: #0d2f3d;
-    --line: #1f4a5b;
-    --error: #ff7a93;
-    --ring: rgba(69, 180, 232, .4);
-    --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    --fg-primary: #ecedee;
+    --fg: #c7cacd;
+    --fg-muted: #979a9c;
+    --interactive: #45b4e8;
+    --interactive-fill: #45b4e8;
+    --interactive-rgb: 69, 180, 232;
+    --bg: #0f1112;
+    --card: #1b1d1f;
+    --solid: #2b2e31;
+    --line: rgba(152, 157, 162, .12);
+    --line-strong: rgba(152, 157, 162, .20);
+    --field: #4c4f52;
+    --error: #f2b5b1;
+    --error-bg: #331a18;
+    --success: #8ad6b2;
+    --success-bg: #15291f;
+    --shadow: 0 8px 24px rgba(0, 0, 0, .4);
   }
 }
 
@@ -45,9 +60,11 @@ body.popup { width: 380px; }
 
 body.options { max-width: 640px; margin: 0 auto; padding: 0 0 32px; }
 
-h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+h1 { margin: 0; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
 
-h2 { margin: 24px 16px 8px; font-size: 13px; font-weight: 600; }
+.page-text strong, .done strong, h2, .file-text strong { color: var(--fg-primary); }
+
+h2 { margin: 24px 16px 8px; font-size: 13px; font-weight: 500; }
 
 /* ---------- header ---------- */
 .hero {
@@ -56,23 +73,17 @@ h2 { margin: 24px 16px 8px; font-size: 13px; font-weight: 600; }
   align-items: center;
   gap: 10px;
   padding: 14px 14px 30px;
+  /* the Gentics hexagon, large and faint, behind the header */
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(255, 46, 126, .55), transparent 55%),
-    linear-gradient(135deg, var(--blue) 0%, var(--blue-deep) 100%);
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 116'%3E%3Cpath d='M50 4 96 30v56L50 112 4 86V30Z' fill='none' stroke='white' stroke-opacity='.14' stroke-width='7' stroke-linejoin='round'/%3E%3C/svg%3E") right -18px top -22px / 96px no-repeat,
+    radial-gradient(90% 160% at 100% 0%, rgba(var(--interactive-rgb), .5), transparent 60%),
+    var(--solid);
   color: #fff;
 }
 
 .hero h1 { flex: 1; }
 
-.logo {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, .2);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35);
-}
+.logo { width: 26px; height: 26px; }
 
 .hero .icon-button { color: #fff; }
 
@@ -101,16 +112,16 @@ form, .empty-state, .done {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--blue), var(--blue-deep));
+  background: var(--interactive-fill);
   color: #fff;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .page-text { display: flex; flex-direction: column; min-width: 0; }
 
 .page-text strong, .page-text span, .file-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.page-text strong { font-weight: 600; }
+.page-text strong { font-weight: 500; }
 
 .page-text span { color: var(--fg-muted); font-size: 12px; }
 
@@ -118,8 +129,8 @@ blockquote {
   margin: 0 0 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 46, 126, .07);
-  border-left: 3px solid var(--pink);
+  background: rgba(var(--interactive-rgb), .07);
+  border-left: 3px solid var(--interactive);
   color: var(--fg);
   font-size: 12px;
   white-space: pre-wrap;
@@ -144,18 +155,18 @@ blockquote {
 
 select.chip { flex: 1; padding-right: 6px; cursor: pointer; }
 
-.warning { margin: -4px 0 10px; color: var(--error); font-size: 12px; }
+.warning { margin: -4px 0 10px; padding: 6px 8px; border-radius: 8px; background: var(--error-bg); color: var(--error); font-size: 12px; }
 
 /* ---------- composer ---------- */
 .composer {
   position: relative;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
   background: var(--card);
   transition: border-color .15s, box-shadow .15s;
 }
 
-.composer:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px var(--ring); }
+.composer:focus-within { border-color: var(--interactive); box-shadow: 0 0 0 3px rgba(var(--interactive-rgb), .16); }
 
 textarea {
   display: block;
@@ -194,7 +205,7 @@ textarea {
   overflow: hidden;
   border-radius: 7px;
   background: var(--card);
-  color: var(--blue);
+  color: var(--interactive);
 }
 
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -221,7 +232,7 @@ textarea {
   cursor: pointer;
 }
 
-.tool:hover:not(:disabled) { background: rgba(2, 157, 221, .1); color: var(--blue); }
+.tool:hover:not(:disabled) { background: rgba(var(--interactive-rgb), .1); color: var(--interactive); }
 
 .kbd { margin-left: auto; padding-right: 6px; color: var(--fg-muted); font-size: 11px; }
 
@@ -232,16 +243,16 @@ textarea {
   padding: 8px 14px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--blue), var(--blue-deep));
+  background: var(--interactive-fill);
   color: #fff;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(10, 92, 255, .35);
+  box-shadow: 0 2px 8px rgba(var(--interactive-rgb), .35);
   transition: transform .12s, box-shadow .12s;
 }
 
-.send:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(10, 92, 255, .45); }
+.send:hover:not(:disabled) { background: var(--interactive); box-shadow: 0 4px 12px rgba(var(--interactive-rgb), .45); }
 
 .drop {
   position: absolute;
@@ -251,11 +262,11 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  border: 2px dashed var(--blue);
+  border: 2px dashed var(--interactive);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--card) 88%, var(--blue));
-  color: var(--blue);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--card) 88%, var(--interactive));
+  color: var(--interactive);
+  font-weight: 500;
   pointer-events: none;
 }
 
@@ -276,14 +287,14 @@ textarea {
   width: 56px;
   height: 56px;
   border-radius: 18px;
-  background: rgba(2, 157, 221, .12);
-  color: var(--blue);
+  background: rgba(var(--interactive-rgb), .1);
+  color: var(--interactive);
 }
 
 .done-mark {
-  background: linear-gradient(135deg, var(--blue), var(--pink));
-  color: #fff;
-  box-shadow: 0 0 0 8px rgba(255, 46, 126, .1);
+  background: var(--success-bg);
+  color: var(--success);
+  box-shadow: 0 0 0 8px rgba(27, 107, 74, .08);
   animation: pop .35s cubic-bezier(.2, 1.4, .4, 1);
 }
 
@@ -296,7 +307,7 @@ textarea {
 /* ---------- controls ---------- */
 button { font: inherit; }
 
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--interactive); outline-offset: 2px; }
 
 button:disabled { opacity: .45; cursor: default; }
 
@@ -304,9 +315,9 @@ button:disabled { opacity: .45; cursor: default; }
   padding: 8px 14px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--blue), var(--blue-deep));
+  background: var(--interactive-fill);
   color: #fff;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -335,9 +346,9 @@ button:disabled { opacity: .45; cursor: default; }
 
 .icon-button.small { width: 22px; height: 22px; }
 
-.icon-button:hover { background: rgba(2, 157, 221, .1); color: var(--fg); }
+.icon-button:hover { background: rgba(var(--interactive-rgb), .1); color: var(--fg); }
 
-.link { padding: 0 4px; border: 0; background: none; color: var(--blue); font-weight: 500; cursor: pointer; }
+.link { padding: 0 4px; border: 0; background: none; color: var(--interactive); font-weight: 500; cursor: pointer; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -355,7 +366,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 .queue li:last-child { border-bottom: 0; }
 
-.queue .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); animation: pulse 1.6s ease-in-out infinite; }
+.queue .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--interactive); animation: pulse 1.6s ease-in-out infinite; }
 
 .queue li.failed .dot { background: var(--error); animation: none; }
 
@@ -385,20 +396,20 @@ button:disabled { opacity: .45; cursor: default; }
 .instance input {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 10px;
   background: var(--bg);
   color: var(--fg);
   font: inherit;
 }
 
-.instance input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--ring); outline: none; }
+.instance input:focus { border-color: var(--interactive); box-shadow: 0 0 0 3px rgba(var(--interactive-rgb), .16); outline: none; }
 
 .instance .connection { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--fg-muted); font-size: 12px; }
 
 .instance .connection::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-muted); }
 
-.instance.connected .connection::before { background: #1db97b; box-shadow: 0 0 0 3px rgba(29, 185, 123, .2); }
+.instance.connected .connection::before { background: var(--success); box-shadow: 0 0 0 3px var(--success-bg); }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 

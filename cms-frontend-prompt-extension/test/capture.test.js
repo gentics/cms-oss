@@ -71,7 +71,7 @@ describe('capturePrompt', () => {
 	it('trims and keeps prompt, page and selection', () => {
 		const item = capturePrompt({ prompt: '  Fix the hours ', url: 'https://www.example.com/a', pageTitle: ' Contact ', selection: ' Mo-Fr ' }, meta);
 
-		assert.deepEqual(item, { id: 'id-1', prompt: 'Fix the hours', url: 'https://www.example.com/a', pageTitle: 'Contact', selection: 'Mo-Fr', capturedAt: 1 });
+		assert.deepEqual(item, { id: 'id-1', prompt: 'Fix the hours', url: 'https://www.example.com/a', pageTitle: 'Contact', selection: 'Mo-Fr', capturedAt: 1, attachments: [] });
 	});
 
 	it('drops query and fragment of the page URL', () => {

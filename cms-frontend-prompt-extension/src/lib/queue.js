@@ -10,11 +10,12 @@ import { isConnected, retryDelayMinutes } from './capture.js';
  * Work through the queue once: deliver every prompt that is due, oldest first, each to its CMS. Delivered prompts
  * leave the queue. A CMS that is not connected (or refuses the token) holds back only its own prompts.
  * @param {QueuedPrompt[]} queue
- * @param {{connections: Record<string, {token: string, expires: number}>, usable: (cmsUrl: string) => boolean, now: number, fetchFn?: typeof fetch}} env
- *        `usable`: whether the CMS is still configured and the extension may access it
+ * @param {{connections: Record<string, {token: string, expires: number}>, usable: (cmsUrl: string) => boolean, now: number, fetchFn?: typeof fetch, loadFile?: Function, onDelivered?: (item: QueuedPrompt) => Promise<void>}} env
+ *        `usable`: whether the CMS is still configured and the extension may access it; `loadFile`: the content of an
+ *        attached file; `onDelivered`: after a delivery, e.g. to forget the files
  * @returns {Promise<{queue: QueuedPrompt[], delivered: number, needsConnect: string[], nextAttemptAt: number|null}>}
  */
-export async function processQueue(queue, { connections, usable, now, fetchFn }) {
+export async function processQueue(queue, { connections, usable, now, fetchFn, loadFile, onDelivered }) {
 	const remaining = [];
 	const needsConnect = new Set();
 	let delivered = 0;
@@ -35,19 +36,22 @@ export async function processQueue(queue, { connections, usable, now, fetchFn })
 			remaining.push(item);
 			continue;
 		}
+		// deliver records its progress (session, uploaded files) in this copy, which is kept on a failure
+		const working = structuredClone(item);
 		try {
-			await deliver(item, { cmsUrl: item.cmsUrl, token: connection.token, fetchFn, now });
+			await deliver(working, { cmsUrl: item.cmsUrl, token: connection.token, fetchFn, now, loadFile });
 			delivered++;
+			await onDelivered?.(working);
 		} catch (error) {
 			const kind = error instanceof DeliveryError ? error.kind : 'retry';
 			const attempts = item.attempts + 1;
 			if (kind === 'unauthorized') {
 				needsConnect.add(item.cmsUrl);
-				remaining.push({ ...item, error: error.message });
+				remaining.push({ ...working, error: error.message });
 			} else if (kind === 'retry') {
-				remaining.push({ ...item, attempts, error: error.message, nextAttemptAt: now + retryDelayMinutes(attempts) * 60 * 1000 });
+				remaining.push({ ...working, attempts, error: error.message, nextAttemptAt: now + retryDelayMinutes(attempts) * 60 * 1000 });
 			} else {
-				remaining.push({ ...item, attempts, state: 'failed', error: error.message });
+				remaining.push({ ...working, attempts, state: 'failed', error: error.message });
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 import { capturePrompt, connectUrl, isConnected, parseRedirect } from './lib/capture.js';
 import { normalizeInstances, resolveInstance } from './lib/instances.js';
+import { deleteFiles, getFile } from './lib/files.js';
 import { processQueue } from './lib/queue.js';
 import {
 	clearConnection, getConnections, getHostChoices, getInstances, getQueue, hasCmsPermission, setConnection,
@@ -46,6 +47,8 @@ async function processOnce() {
 		connections: await getConnections(),
 		usable: (cmsUrl) => permitted.has(cmsUrl),
 		now: Date.now(),
+		loadFile: getFile,
+		onDelivered: (item) => deleteFiles(item.id).catch(() => {}),
 	});
 	await setQueue(result.queue);
 
@@ -100,8 +103,8 @@ async function status() {
 			permission: await hasCmsPermission(instance.cmsUrl),
 			connection: isConnected(connections[instance.cmsUrl], now) ? { expires: connections[instance.cmsUrl].expires } : null,
 		}))),
-		queue: (await getQueue()).map(({ id, prompt, pageTitle, url, cmsUrl, state, error, attempts }) => ({
-			id, prompt, pageTitle, url, cmsUrl, cmsName: names[cmsUrl] ?? cmsUrl, state, error, attempts,
+		queue: (await getQueue()).map(({ id, prompt, pageTitle, url, cmsUrl, state, error, attempts, attachments }) => ({
+			id, prompt, pageTitle, url, cmsUrl, cmsName: names[cmsUrl] ?? cmsUrl, state, error, attempts, files: attachments?.length ?? 0,
 		})),
 	};
 }
@@ -114,7 +117,12 @@ async function handle(message) {
 	}
 	case 'capture': {
 		const instance = await findInstance(message.cmsUrl);
-		const item = capturePrompt(message.input, { id: crypto.randomUUID(), now: Date.now() });
+		// the popup stored the files' content under this id before
+		const id = typeof message.id === 'string' && /^[0-9a-f-]{36}$/.test(message.id) ? message.id : crypto.randomUUID();
+		if ((await getQueue()).some((entry) => entry.id === id)) {
+			throw new Error('already captured');
+		}
+		const item = capturePrompt(message.input, { id, now: Date.now() });
 		if (message.rememberForHost) {
 			await setHostChoice(message.rememberForHost, instance.cmsUrl);
 		}
@@ -147,6 +155,7 @@ async function handle(message) {
 		return status();
 	case 'remove':
 		await serial(async () => setQueue((await getQueue()).filter((item) => item.id !== message.id)));
+		await deleteFiles(message.id).catch(() => {});
 		await runQueue();
 		return status();
 	default:

@@ -20,11 +20,17 @@ Admin documentation: `cms-oss-doc/src/main/source/admin_frontend_prompt.textile`
    only this extension receives. The token is kept in `chrome.storage.local`.
 2. **Capture.** The popup (toolbar button, `Alt+Shift+P`) takes the prompt, the page URL and title, and the selected
    text, and queues it. Query and fragment of the URL are dropped right away: portals can carry sensitive values
-   there, and the CMS page is found by host and path alone. `Ctrl+Enter` sends; the popup closes.
+   there, and the CMS page is found by host and path alone. Up to 5 files (25 MB each, the types GenAIx accepts) can
+   be attached: picked, dropped onto the prompt, pasted as images, or a screenshot of the visible page
+   (`chrome.tabs.captureVisibleTab`, allowed by `activeTab`). Their content waits in IndexedDB (`src/lib/files.js`)
+   until the prompt is delivered or removed. `Ctrl+Enter` sends; the popup closes.
 3. **Deliver (service worker).** For every queued prompt, with the extension's token:
    `GET /rest/proxy/genaix/mcp/connections?connector=cms` → `POST /rest/admin/token` (a token for this session,
    2 hours, pruned on expiry) → `POST /rest/proxy/genaix/sessions` with the label `frontend-prompt`, the page URL as
-   `url` context reference, the message and the session token. The custom proxy replaces the extension's token by the
+   `url` context reference, the message and the session token. With files, the session starts without a message,
+   each file is uploaded (`POST /sessions/{id}/files`, mode `source`), then the message refers to them
+   (`POST /sessions/{id}/messages`, `files`). The queue keeps the session id and the uploaded file ids, so a retry
+   goes on where it stopped; it registers a fresh session token (`PUT /sessions/{id}/authorizations/{connection}`). The custom proxy replaces the extension's token by the
    CMS identity assertion, so GenAIx never sees it. Network errors, 429 and 5xx are retried with backoff
    (`chrome.alarms`); a 401 asks to connect again and keeps the prompts; other refusals keep the prompt as failed
    with its reason (retry or remove it in the popup or the options).
@@ -59,5 +65,5 @@ list of `{name, cmsUrl, portalHosts}`, or `cmsUrl` for a single CMS. The adminis
 ## Tests
 
 No dependencies, no build: `npm test` (Node.js `node --test`) covers the pure logic in `src/lib/capture.js`,
-`src/lib/instances.js`, `src/lib/deliver.js` and `src/lib/queue.js`. Popup, options and service worker use the `chrome.*` APIs and are
+`src/lib/instances.js`, `src/lib/deliver.js` and `src/lib/queue.js`, including the delivery with files. Popup, options and service worker use the `chrome.*` APIs and are
 tested manually.

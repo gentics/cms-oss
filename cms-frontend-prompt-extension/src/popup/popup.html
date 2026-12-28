@@ -5,33 +5,60 @@
 	<link rel="stylesheet" href="../styles.css">
 </head>
 <body class="popup">
-	<header>
+	<header class="hero">
+		<span class="logo" data-icon="sparkles" data-icon-size="18"></span>
 		<h1 data-i18n="popupTitle"></h1>
+		<button type="button" class="icon-button open-options" data-icon="settings" data-i18n-title="openOptions"></button>
 	</header>
-	<section id="noInstances" hidden>
+
+	<section id="noInstances" class="empty-state" hidden>
+		<span class="empty-mark" data-icon="server" data-icon-size="26"></span>
 		<p data-i18n="noInstances"></p>
 		<button type="button" class="primary open-options" data-i18n="openOptions"></button>
 	</section>
+
 	<form id="captureForm" hidden>
-		<p id="page" class="page"></p>
+		<div class="page-card">
+			<span class="favicon" id="favicon"></span>
+			<div class="page-text">
+				<strong id="pageTitle"></strong>
+				<span id="pageUrl"></span>
+			</div>
+		</div>
 		<blockquote id="selection" hidden></blockquote>
+
 		<div class="target">
-			<label for="targetSelect" data-i18n="targetLabel"></label>
-			<span id="targetName"></span>
-			<select id="targetSelect" hidden></select>
+			<label for="targetSelect" data-icon="server" data-icon-size="14"><span data-i18n="targetLabel"></span></label>
+			<span id="targetName" class="chip"></span>
+			<select id="targetSelect" class="chip" hidden></select>
 		</div>
 		<p id="targetWarning" class="warning" hidden>
 			<span data-i18n="targetNotConnected"></span>
 			<button type="button" class="link open-options" data-i18n="connect"></button>
 		</p>
-		<label for="prompt" class="visually-hidden" data-i18n="promptLabel"></label>
-		<textarea id="prompt" rows="5" maxlength="16000" required data-i18n-placeholder="promptPlaceholder"></textarea>
-		<div class="actions">
-			<span class="hint" data-i18n="sendHint"></span>
-			<button id="send" type="submit" class="primary" data-i18n="send"></button>
+
+		<div class="composer" id="composer">
+			<label for="prompt" class="visually-hidden" data-i18n="promptLabel"></label>
+			<textarea id="prompt" rows="4" maxlength="16000" required data-i18n-placeholder="promptPlaceholder"></textarea>
+			<ul id="attachments" class="attachments" hidden></ul>
+			<div class="toolbar">
+				<button type="button" id="attach" class="tool" data-icon="paperclip" data-i18n-title="attachFile"><span data-i18n="attach"></span></button>
+				<button type="button" id="screenshot" class="tool" data-icon="camera" data-i18n-title="screenshotTitle"><span data-i18n="screenshot"></span></button>
+				<input id="fileInput" type="file" multiple hidden>
+				<span class="kbd" data-i18n="sendHint"></span>
+				<button id="send" type="submit" class="send" data-icon="send" data-icon-size="16"><span data-i18n="send"></span></button>
+			</div>
+			<div class="drop" aria-hidden="true"><span data-icon="upload" data-icon-size="22"></span><span data-i18n="dropHere"></span></div>
 		</div>
-		<p id="message" role="status"></p>
+		<p id="message" class="message" role="status"></p>
 	</form>
+
+	<section id="done" class="done" hidden>
+		<span class="done-mark" data-icon="check" data-icon-size="30"></span>
+		<strong data-i18n="capturedTitle"></strong>
+		<span data-i18n="capturedText"></span>
+	</section>
+
 	<ul id="queue" class="queue" hidden></ul>
 	<script type="module" src="popup.js"></script>
 </body>

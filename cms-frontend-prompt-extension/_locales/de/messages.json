@@ -23,9 +23,6 @@
   "sendHint": {
     "message": "Strg+Enter"
   },
-  "captured": {
-    "message": "✓ Erfasst. Der Plan wartet im Workspace auf dich."
-  },
   "notAWebPage": {
     "message": "Prompts lassen sich nur auf Webseiten erfassen."
   },
@@ -128,5 +125,82 @@
   },
   "portalHostsHint": {
     "message": "*.example.com umfasst auch example.com und alle Subdomains. Ohne Treffer fragt das Popup und merkt sich die Wahl pro Host."
+  },
+  "attach": {
+    "message": "Datei"
+  },
+  "attachFile": {
+    "message": "Datei oder Bild anhängen"
+  },
+  "screenshot": {
+    "message": "Screenshot"
+  },
+  "screenshotTitle": {
+    "message": "Screenshot der sichtbaren Seite anhängen"
+  },
+  "screenshotFailed": {
+    "message": "Der Screenshot ist fehlgeschlagen: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "dropHere": {
+    "message": "Dateien hier ablegen"
+  },
+  "removeFile": {
+    "message": "$NAME$ entfernen",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "tooManyFiles": {
+    "message": "Höchstens $COUNT$ Dateien pro Prompt.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_tooLarge": {
+    "message": "$NAME$ ist größer als 25 MB.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_typeNotAccepted": {
+    "message": "$NAME$: Dieser Dateityp kann nicht gesendet werden.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_empty": {
+    "message": "$NAME$ ist leer.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "capturedTitle": {
+    "message": "Erfasst"
+  },
+  "capturedText": {
+    "message": "Der Plan wartet im Workspace auf dich."
+  },
+  "filesCount": {
+    "message": "$COUNT$ Dateien",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

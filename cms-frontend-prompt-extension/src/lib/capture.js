@@ -108,6 +108,55 @@ export function pageUrl(url) {
 	return `${parsed.origin}${parsed.pathname}`;
 }
 
+/** Most files attached to one prompt */
+export const MAX_ATTACHMENTS = 5;
+
+/** Largest attached file: 25 MB, GenAIx's default (`Capabilities.upload_max_bytes`) */
+export const MAX_ATTACHMENT_BYTES = 26_214_400;
+
+/** Media types GenAIx accepts for session uploads, as the Workspace offers them */
+export const ATTACHMENT_TYPES = [
+	'application/pdf',
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	'text/markdown',
+	'text/plain',
+	'text/html',
+	'application/json',
+	'text/csv',
+	'image/png',
+	'image/jpeg',
+	'image/webp',
+	'application/zip',
+];
+
+/** The file input's `accept`: the types, and extensions for systems that do not know a type */
+export const ATTACHMENT_ACCEPT = [...ATTACHMENT_TYPES, '.pdf', '.docx', '.md', '.txt', '.html', '.htm', '.json', '.csv', '.png', '.jpg', '.jpeg', '.webp', '.zip'].join(',');
+
+/**
+ * Why a file cannot be attached, or null when it can. A file of unknown type (`''`) passes: GenAIx tells the type
+ * from the content.
+ * @param {{type: string, size: number}} file
+ * @returns {null|'tooLarge'|'typeNotAccepted'|'empty'}
+ */
+export function attachmentProblem({ type, size }) {
+	if (!size) {
+		return 'empty';
+	}
+	if (size > MAX_ATTACHMENT_BYTES) {
+		return 'tooLarge';
+	}
+	if (type && !ATTACHMENT_TYPES.includes(type)) {
+		return 'typeNotAccepted';
+	}
+	return null;
+}
+
+/**
+ * An attached file as the queue keeps it; the content is in IndexedDB (`files.js`) under `<prompt id>/<id>`.
+ * `fileId` is set once it is uploaded into the session.
+ * @typedef {{id: string, name: string, type: string, size: number, fileId?: string}} Attachment
+ */
+
 /**
  * A captured prompt, as it is queued
  * @typedef {object} CapturedPrompt
@@ -117,16 +166,18 @@ export function pageUrl(url) {
  * @property {string} pageTitle title of the portal page
  * @property {string} selection text the user had selected on the page (may be empty)
  * @property {number} capturedAt milliseconds since the epoch
+ * @property {Attachment[]} attachments attached files and screenshots (may be empty)
+ * @property {string} [sessionId] the session, once created, so that a retry does not create a second one
  */
 
 /**
- * Create a captured prompt from what the popup collected. Throws if the prompt is empty or the page has no
- * http(s) URL.
- * @param {{prompt: string, url: string, pageTitle?: string, selection?: string}} input
+ * Create a captured prompt from what the popup collected. Throws if the prompt is empty, the page has no http(s)
+ * URL, or an attachment cannot be sent.
+ * @param {{prompt: string, url: string, pageTitle?: string, selection?: string, attachments?: Attachment[]}} input
  * @param {{id: string, now: number}} meta
  * @returns {CapturedPrompt}
  */
-export function capturePrompt({ prompt, url, pageTitle = '', selection = '' }, { id, now }) {
+export function capturePrompt({ prompt, url, pageTitle = '', selection = '', attachments = [] }, { id, now }) {
 	const text = (prompt ?? '').trim();
 	if (!text) {
 		throw new Error('empty prompt');
@@ -135,6 +186,15 @@ export function capturePrompt({ prompt, url, pageTitle = '', selection = '' }, {
 	if (!cleanUrl) {
 		throw new Error('not a web page');
 	}
+	if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS) {
+		throw new Error('too many attachments');
+	}
+	const files = attachments.map(({ id: fileKey, name, type, size }) => {
+		if (typeof fileKey !== 'string' || !fileKey || attachmentProblem({ type, size })) {
+			throw new Error(`attachment not accepted: ${name}`);
+		}
+		return { id: fileKey, name: String(name || 'file').slice(0, 200), type: type || '', size };
+	});
 	return {
 		id,
 		prompt: text.slice(0, MAX_PROMPT_LENGTH),
@@ -142,6 +202,7 @@ export function capturePrompt({ prompt, url, pageTitle = '', selection = '' }, {
 		pageTitle: (pageTitle ?? '').trim().slice(0, 512),
 		selection: (selection ?? '').trim().slice(0, MAX_SELECTION_LENGTH),
 		capturedAt: now,
+		attachments: files,
 	};
 }
 
@@ -155,30 +216,53 @@ export function messageContent(item) {
 	if (item.selection) {
 		lines.push('', 'Selected text on the page:', ...item.selection.split('\n').map((line) => `> ${line}`));
 	}
+	if (item.attachments?.length) {
+		lines.push('', `Attached: ${item.attachments.map((file) => file.name).join(', ')}`);
+	}
 	return lines.join('\n');
 }
 
 /**
  * The body of `POST /sessions` (GenAIx `SessionCreate`): label, the page URL as context reference, the message
- * and the CMS credential of the session
+ * (only without attachments) and the CMS credential of the session
  * @param {CapturedPrompt} item
  * @param {{connectionId: string, token: string, tokenName: string, expires: number}} authorization
  * @returns {object}
  */
 export function sessionBody(item, { connectionId, token, tokenName, expires }) {
-	const reference = { type: 'url', id: item.url.slice(0, 512), ...(item.pageTitle && { label: item.pageTitle }) };
+	const hasFiles = (item.attachments ?? []).length > 0;
 	return {
 		title: sessionTitle(item.prompt),
 		labels: [FRONTEND_PROMPT_LABEL],
-		context: { references: [reference], guidelines: [], connection_ids: [] },
-		message: { content: messageContent(item), references: [reference] },
-		authorizations: [{
-			connection_id: connectionId,
-			auth_type: 'bearer',
-			token,
-			token_name: tokenName,
-			expires_at: new Date(expires * 1000).toISOString(),
-		}],
+		context: { references: [pageReference(item)], guidelines: [], connection_ids: [] },
+		// with files, the session starts empty: the files are uploaded first, then the message refers to them
+		...(!hasFiles && { message: messageBody(item, []) }),
+		authorizations: [authorization({ connectionId, token, tokenName, expires })],
+	};
+}
+
+/** The page as GenAIx context reference */
+function pageReference(item) {
+	return { type: 'url', id: item.url.slice(0, 512), ...(item.pageTitle && { label: item.pageTitle }) };
+}
+
+/**
+ * The message (GenAIx `MessageCreate`): the prompt, the page and the uploaded files
+ * @param {CapturedPrompt} item
+ * @param {string[]} fileIds ids of the files uploaded into the session
+ */
+export function messageBody(item, fileIds) {
+	return { content: messageContent(item), references: [pageReference(item)], ...(fileIds.length > 0 && { files: fileIds }) };
+}
+
+/** A session's CMS credential (GenAIx `SessionAuthorizationRequest`, plus the connection when creating) */
+export function authorization({ connectionId, token, tokenName, expires }) {
+	return {
+		connection_id: connectionId,
+		auth_type: 'bearer',
+		token,
+		token_name: tokenName,
+		expires_at: new Date(expires * 1000).toISOString(),
 	};
 }
 

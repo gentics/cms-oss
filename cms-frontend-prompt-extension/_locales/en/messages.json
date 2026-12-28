@@ -23,9 +23,6 @@
   "sendHint": {
     "message": "Ctrl+Enter"
   },
-  "captured": {
-    "message": "✓ Captured. The plan waits for you in the Workspace."
-  },
   "notAWebPage": {
     "message": "Prompts can only be captured on web pages."
   },
@@ -128,5 +125,82 @@
   },
   "portalHostsHint": {
     "message": "*.example.com also covers example.com and every subdomain. Without a match the popup asks and remembers the choice per host."
+  },
+  "attach": {
+    "message": "File"
+  },
+  "attachFile": {
+    "message": "Attach a file or image"
+  },
+  "screenshot": {
+    "message": "Screenshot"
+  },
+  "screenshotTitle": {
+    "message": "Attach a screenshot of the visible page"
+  },
+  "screenshotFailed": {
+    "message": "The screenshot failed: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "dropHere": {
+    "message": "Drop files here"
+  },
+  "removeFile": {
+    "message": "Remove $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "tooManyFiles": {
+    "message": "At most $COUNT$ files per prompt.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_tooLarge": {
+    "message": "$NAME$ is larger than 25 MB.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_typeNotAccepted": {
+    "message": "$NAME$: this file type cannot be sent.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "file_empty": {
+    "message": "$NAME$ is empty.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "capturedTitle": {
+    "message": "Captured"
+  },
+  "capturedText": {
+    "message": "The plan waits for you in the Workspace."
+  },
+  "filesCount": {
+    "message": "$COUNT$ files",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

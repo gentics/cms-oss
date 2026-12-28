@@ -1,14 +1,20 @@
-import { pageUrl } from '../lib/capture.js';
+import { ATTACHMENT_ACCEPT, attachmentProblem, MAX_ATTACHMENTS, pageUrl } from '../lib/capture.js';
+import { deleteFiles, putFile } from '../lib/files.js';
+import { icon, placeIcons } from '../lib/icons.js';
 import { ask, localize, renderQueue } from '../lib/ui.js';
 
 const form = document.getElementById('captureForm');
 const promptField = document.getElementById('prompt');
 const select = document.getElementById('targetSelect');
 const message = document.getElementById('message');
+const composer = document.getElementById('composer');
+const fileInput = document.getElementById('fileInput');
 let page = { url: '', pageTitle: '', selection: '' };
 let instances = [];
 // The host to remember the chosen CMS for: set when the portal hosts did not decide it
 let rememberForHost = '';
+/** @type {{id: string, blob: Blob, name: string, type: string, size: number, preview?: string}[]} */
+const attached = [];
 
 /** URL, title and the selected text of the active tab (activeTab is granted while the popup is open) */
 async function readPage() {
@@ -37,6 +43,7 @@ function showTarget(resolution) {
 		name.textContent = instances[0].name;
 		select.replaceChildren(new Option(instances[0].name, instances[0].cmsUrl, true, true));
 	} else {
+		name.hidden = true;
 		const placeholder = new Option(chrome.i18n.getMessage('targetChoose'), '', !resolution.instance, !resolution.instance);
 		placeholder.disabled = true;
 		// the matching ones first, then the others
@@ -57,6 +64,127 @@ function updateWarning() {
 
 select.addEventListener('change', updateWarning);
 
+// ---------- attachments ----------
+
+function formatSize(bytes) {
+	return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+}
+
+function renderAttachments() {
+	const list = document.getElementById('attachments');
+	list.replaceChildren(...attached.map((file) => {
+		const li = document.createElement('li');
+		const thumb = document.createElement('span');
+		thumb.className = 'thumb';
+		if (file.preview) {
+			const img = document.createElement('img');
+			img.src = file.preview;
+			img.alt = '';
+			thumb.append(img);
+		} else {
+			thumb.append(icon('file', 16));
+		}
+		const text = document.createElement('span');
+		text.className = 'file-text';
+		const name = document.createElement('strong');
+		name.textContent = file.name;
+		const size = document.createElement('span');
+		size.textContent = formatSize(file.size);
+		text.append(name, size);
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'icon-button small';
+		remove.title = chrome.i18n.getMessage('removeFile', [file.name]);
+		remove.setAttribute('aria-label', remove.title);
+		remove.append(icon('x', 14));
+		remove.addEventListener('click', () => {
+			attached.splice(attached.indexOf(file), 1);
+			if (file.preview) {
+				URL.revokeObjectURL(file.preview);
+			}
+			renderAttachments();
+		});
+		li.append(thumb, text, remove);
+		return li;
+	}));
+	list.hidden = attached.length === 0;
+	const full = attached.length >= MAX_ATTACHMENTS;
+	document.getElementById('attach').disabled = full;
+	document.getElementById('screenshot').disabled = full || !/^https?:/i.test(page.url);
+}
+
+/** Add files (picked, dropped or pasted); says why one is refused */
+function addFiles(files) {
+	for (const file of files) {
+		if (attached.length >= MAX_ATTACHMENTS) {
+			message.textContent = chrome.i18n.getMessage('tooManyFiles', [String(MAX_ATTACHMENTS)]);
+			break;
+		}
+		const problem = attachmentProblem(file);
+		if (problem) {
+			message.textContent = chrome.i18n.getMessage(`file_${problem}`, [file.name || 'file']);
+			continue;
+		}
+		attached.push({
+			id: crypto.randomUUID(),
+			blob: file,
+			name: file.name || `image-${attached.length + 1}.png`,
+			type: file.type,
+			size: file.size,
+			...(file.type.startsWith('image/') && { preview: URL.createObjectURL(file) }),
+		});
+	}
+	renderAttachments();
+}
+
+document.getElementById('attach').addEventListener('click', () => fileInput.click());
+fileInput.accept = ATTACHMENT_ACCEPT;
+fileInput.addEventListener('change', () => {
+	addFiles([...fileInput.files]);
+	fileInput.value = '';
+});
+
+// a screenshot of the visible part of the page (activeTab allows it while the popup is open)
+document.getElementById('screenshot').addEventListener('click', async () => {
+	try {
+		const dataUrl = await chrome.tabs.captureVisibleTab(undefined, { format: 'png' });
+		const blob = await (await fetch(dataUrl)).blob();
+		const stamp = new Date().toTimeString().slice(0, 8).replaceAll(':', '-');
+		addFiles([new File([blob], `screenshot-${stamp}.png`, { type: 'image/png' })]);
+	} catch (error) {
+		message.textContent = chrome.i18n.getMessage('screenshotFailed', [error.message]);
+	}
+});
+
+// drop files onto the composer, or paste images into it
+for (const type of ['dragenter', 'dragover']) {
+	composer.addEventListener(type, (event) => {
+		if (event.dataTransfer?.types.includes('Files')) {
+			event.preventDefault();
+			composer.classList.add('dragging');
+		}
+	});
+}
+composer.addEventListener('dragleave', (event) => {
+	if (!composer.contains(event.relatedTarget)) {
+		composer.classList.remove('dragging');
+	}
+});
+composer.addEventListener('drop', (event) => {
+	event.preventDefault();
+	composer.classList.remove('dragging');
+	addFiles([...(event.dataTransfer?.files ?? [])]);
+});
+promptField.addEventListener('paste', (event) => {
+	const files = [...(event.clipboardData?.files ?? [])];
+	if (files.length > 0) {
+		event.preventDefault();
+		addFiles(files);
+	}
+});
+
+// ---------- send ----------
+
 form.addEventListener('submit', async (event) => {
 	event.preventDefault();
 	if (!select.value) {
@@ -66,12 +194,24 @@ form.addEventListener('submit', async (event) => {
 	}
 	const send = document.getElementById('send');
 	send.disabled = true;
+	const id = crypto.randomUUID();
 	try {
-		await ask({ type: 'capture', cmsUrl: select.value, rememberForHost, input: { prompt: promptField.value, ...page } });
-		message.textContent = chrome.i18n.getMessage('captured');
-		promptField.value = '';
-		setTimeout(() => window.close(), 900);
+		// the files' content first: the service worker reads it from IndexedDB when it delivers
+		for (const file of attached) {
+			await putFile(id, file.id, file.blob);
+		}
+		await ask({
+			type: 'capture',
+			id,
+			cmsUrl: select.value,
+			rememberForHost,
+			input: { prompt: promptField.value, ...page, attachments: attached.map(({ id: fileId, name, type, size }) => ({ id: fileId, name, type, size })) },
+		});
+		form.hidden = true;
+		document.getElementById('done').hidden = false;
+		setTimeout(() => window.close(), 1300);
 	} catch (error) {
+		await deleteFiles(id).catch(() => {});
 		message.textContent = error.message;
 		send.disabled = false;
 	}
@@ -88,23 +228,31 @@ for (const button of document.querySelectorAll('.open-options')) {
 	button.addEventListener('click', () => chrome.runtime.openOptionsPage());
 }
 
+// ---------- start ----------
+
 localize();
+placeIcons();
 await refreshQueue();
 if (instances.length === 0) {
 	document.getElementById('noInstances').hidden = false;
 } else {
 	form.hidden = false;
 	page = await readPage();
-	if (!/^https?:\/\//i.test(page.url)) {
+	const shown = pageUrl(page.url);
+	if (!shown) {
 		promptField.disabled = true;
 		document.getElementById('send').disabled = true;
 		message.textContent = chrome.i18n.getMessage('notAWebPage');
 	}
 	showTarget(await ask({ type: 'resolve', url: page.url }));
 	// shown without query and fragment, as it is sent
-	document.getElementById('page').textContent = page.pageTitle || pageUrl(page.url) || page.url;
+	const host = shown ? new URL(shown).host : '';
+	document.getElementById('favicon').textContent = (host.replace(/^www\./, '')[0] ?? '?').toUpperCase();
+	document.getElementById('pageTitle').textContent = page.pageTitle || host;
+	document.getElementById('pageUrl').textContent = shown ? shown.replace(/^https?:\/\//, '') : page.url;
 	const selection = document.getElementById('selection');
-	selection.textContent = page.selection.length > 300 ? `${page.selection.slice(0, 300)}…` : page.selection;
+	selection.textContent = page.selection.length > 280 ? `${page.selection.slice(0, 280)}…` : page.selection;
 	selection.hidden = !page.selection;
+	renderAttachments();
 	promptField.focus();
 }

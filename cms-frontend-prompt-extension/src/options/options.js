@@ -1,5 +1,6 @@
 import { normalizeCmsUrl } from '../lib/capture.js';
 import { parsePortalHosts } from '../lib/instances.js';
+import { placeIcons } from '../lib/icons.js';
 import { ask, localize, renderQueue } from '../lib/ui.js';
 
 const container = document.getElementById('instances');
@@ -21,6 +22,7 @@ function addRow(instance = { name: '', cmsUrl: '', portalHosts: [] }) {
 		? chrome.i18n.getMessage('connectedUntil', [new Date(instance.connection.expires * 1000).toLocaleDateString()])
 		: chrome.i18n.getMessage('notConnected');
 	row.querySelector('.disconnect').hidden = !instance.connection;
+	row.classList.toggle('connected', Boolean(instance.connection));
 	row.querySelector('.remove').hidden = managed;
 	row.querySelector('.connect').addEventListener('click', () => connectRow(row));
 	row.querySelector('.disconnect').addEventListener('click', async () => {
@@ -108,4 +110,5 @@ document.getElementById('save').addEventListener('click', async () => {
 });
 
 localize();
+placeIcons();
 await refresh();

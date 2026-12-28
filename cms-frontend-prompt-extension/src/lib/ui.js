@@ -6,6 +6,10 @@ export function localize(root = document) {
 	for (const element of root.querySelectorAll('[data-i18n-placeholder]')) {
 		element.placeholder = chrome.i18n.getMessage(element.dataset.i18nPlaceholder);
 	}
+	for (const element of root.querySelectorAll('[data-i18n-title]')) {
+		element.title = chrome.i18n.getMessage(element.dataset.i18nTitle);
+		element.setAttribute('aria-label', element.title);
+	}
 	document.documentElement.lang = chrome.i18n.getUILanguage();
 }
 
@@ -27,12 +31,14 @@ export function renderQueue(list, queue, onChange) {
 		text.className = 'prompt';
 		text.textContent = item.prompt;
 		text.title = [item.cmsName, item.pageTitle || item.url].filter(Boolean).join(' · ');
+		const dot = document.createElement('span');
+		dot.className = 'dot';
 		const state = document.createElement('span');
 		state.className = 'state';
-		state.textContent = item.state === 'failed'
+		state.textContent = (item.files ? `${chrome.i18n.getMessage('filesCount', [String(item.files)])} · ` : '') + (item.state === 'failed'
 			? chrome.i18n.getMessage('stateFailed', [item.error ?? ''])
-			: chrome.i18n.getMessage('stateQueued');
-		li.append(text, state);
+			: chrome.i18n.getMessage('stateQueued'));
+		li.append(dot, text, state);
 		if (item.state === 'failed') {
 			li.append(button(chrome.i18n.getMessage('retry'), () => ask({ type: 'retry', id: item.id }).then(onChange)));
 		}

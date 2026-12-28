@@ -1,0 +1,11 @@
+{
+  "name": "cms-frontend-prompt-extension",
+  "version": "9.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Chrome extension of the Gentics CMP frontend prompt capture (GPU-2792)",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,179 @@
+/* Popup and options of the frontend prompt capture; colours and sizes as in the Workspace (design.md) */
+:root {
+  color-scheme: light dark;
+  --interactive: #029ddd;
+  --error: #b3261e;
+  --fg: #1c2329;
+  --fg-muted: #697278;
+  --border: #d5dbe0;
+  --bg: #ffffff;
+  font: 13px / 1.45 system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --interactive: #45b4e8;
+    --error: #f2b8b5;
+    --fg: #e6e8ea;
+    --fg-muted: #9aa2a8;
+    --border: #3a4248;
+    --bg: #1b1f22;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 14px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body.popup {
+  width: 360px;
+}
+
+body.options {
+  max-width: 560px;
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+h2 {
+  margin: 20px 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.page {
+  margin: 0 0 6px;
+  overflow: hidden;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+blockquote {
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--interactive);
+  color: var(--fg-muted);
+  white-space: pre-wrap;
+}
+
+textarea,
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+textarea:focus,
+input:focus {
+  outline: 2px solid var(--interactive);
+  outline-offset: -1px;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.actions .hint {
+  margin: 0 auto 0 0;
+}
+
+button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--interactive);
+  background: var(--interactive);
+  color: #ffffff;
+}
+
+button.link {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--interactive);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+#message,
+#status {
+  min-height: 1em;
+  margin: 8px 0 0;
+}
+
+.queue {
+  margin: 12px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.queue li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.queue .prompt {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue .state {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.queue li.failed .state {
+  color: var(--error);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

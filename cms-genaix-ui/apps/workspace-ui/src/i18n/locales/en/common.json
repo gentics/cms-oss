@@ -1060,5 +1060,22 @@
         "loadFailed": "The guideline could not be loaded",
         "save": "Save",
         "revert": "Undo changes"
+    },
+    "capturedPrompts": {
+        "title_one": "Captured on the portal ({{count}})",
+        "title_other": "Captured on the portal ({{count}})",
+        "hint": "Prompts sent with the browser extension. Open one to approve, adjust or discard its plan."
+    },
+    "connectExtension": {
+        "title": "Connect the browser extension",
+        "loading": "Loading…",
+        "explanation_one": "The extension then sends the prompts you capture on the portal in your name. The connection is valid for {{count}} day; your plans wait here for your approval.",
+        "explanation_other": "The extension then sends the prompts you capture on the portal in your name. The connection is valid for {{count}} days; your plans wait here for your approval.",
+        "connect": "Connect",
+        "cancel": "Cancel",
+        "disabled": "Capturing prompts on the portal is not set up in this CMS.",
+        "notAllowed": "You may not use the browser extension. Ask your CMS administrator for access.",
+        "unknownExtension": "This browser extension may not be connected to this CMS.",
+        "failed": "The extension could not be connected. Please try again."
     }
 }

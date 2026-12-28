@@ -1,0 +1,93 @@
+{
+  "extensionName": {
+    "message": "Gentics CMP Prompt Capture"
+  },
+  "extensionDescription": {
+    "message": "Capture change requests while browsing your portal; the plans wait for your approval in the Gentics Workspace."
+  },
+  "actionTitle": {
+    "message": "Capture a prompt for this page"
+  },
+  "popupTitle": {
+    "message": "Capture a prompt"
+  },
+  "promptLabel": {
+    "message": "Prompt"
+  },
+  "promptPlaceholder": {
+    "message": "What should change on this page?"
+  },
+  "send": {
+    "message": "Send"
+  },
+  "sendHint": {
+    "message": "Ctrl+Enter"
+  },
+  "captured": {
+    "message": "✓ Captured. The plan waits for you in the Workspace."
+  },
+  "notAWebPage": {
+    "message": "Prompts can only be captured on web pages."
+  },
+  "notConnected": {
+    "message": "Not connected to the CMS."
+  },
+  "connect": {
+    "message": "Connect"
+  },
+  "disconnect": {
+    "message": "Disconnect"
+  },
+  "connecting": {
+    "message": "Connecting…"
+  },
+  "connectedUntil": {
+    "message": "Connected until $DATE$.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "Prompt capture: settings"
+  },
+  "cmsUrlLabel": {
+    "message": "CMS URL"
+  },
+  "cmsUrlManaged": {
+    "message": "Set by your administrator."
+  },
+  "queueTitle": {
+    "message": "Not yet sent"
+  },
+  "queueEmpty": {
+    "message": "All prompts have been sent."
+  },
+  "stateQueued": {
+    "message": "waiting"
+  },
+  "stateFailed": {
+    "message": "failed: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "remove": {
+    "message": "Remove"
+  },
+  "errorNoCmsUrl": {
+    "message": "Enter the https URL of the CMS."
+  },
+  "errorNoPermission": {
+    "message": "The extension needs access to the CMS to send prompts."
+  },
+  "errorConnectFailed": {
+    "message": "The CMS did not connect the extension."
+  }
+}

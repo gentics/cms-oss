@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<link rel="stylesheet" href="../styles.css">
+</head>
+<body class="popup">
+	<header>
+		<h1 data-i18n="popupTitle"></h1>
+	</header>
+	<section id="notConnected" hidden>
+		<p data-i18n="notConnected"></p>
+		<button id="openOptions" type="button" class="primary" data-i18n="connect"></button>
+	</section>
+	<form id="captureForm" hidden>
+		<p id="page" class="page"></p>
+		<blockquote id="selection" hidden></blockquote>
+		<label for="prompt" class="visually-hidden" data-i18n="promptLabel"></label>
+		<textarea id="prompt" rows="5" maxlength="16000" required data-i18n-placeholder="promptPlaceholder"></textarea>
+		<div class="actions">
+			<span class="hint" data-i18n="sendHint"></span>
+			<button id="send" type="submit" class="primary" data-i18n="send"></button>
+		</div>
+		<p id="message" role="status"></p>
+	</form>
+	<ul id="queue" class="queue" hidden></ul>
+	<script type="module" src="popup.js"></script>
+</body>
+</html>

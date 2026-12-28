@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<link rel="stylesheet" href="../styles.css">
+</head>
+<body class="options">
+	<h1 data-i18n="optionsTitle"></h1>
+	<form id="settings">
+		<label for="cmsUrl" data-i18n="cmsUrlLabel"></label>
+		<input id="cmsUrl" type="url" placeholder="https://cms.example.com" required>
+		<p id="managedHint" class="hint" data-i18n="cmsUrlManaged" hidden></p>
+		<div class="actions">
+			<button id="connect" type="submit" class="primary" data-i18n="connect"></button>
+			<button id="disconnect" type="button" data-i18n="disconnect" hidden></button>
+		</div>
+	</form>
+	<p id="status" role="status"></p>
+	<h2 data-i18n="queueTitle"></h2>
+	<p id="queueEmpty" class="hint" data-i18n="queueEmpty"></p>
+	<ul id="queue" class="queue"></ul>
+	<script type="module" src="options.js"></script>
+</body>
+</html>

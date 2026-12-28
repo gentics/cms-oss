@@ -1060,5 +1060,22 @@
         "loadFailed": "Die Richtlinie konnte nicht geladen werden",
         "save": "Speichern",
         "revert": "Änderungen verwerfen"
+    },
+    "capturedPrompts": {
+        "title_one": "Erfasst im Portal ({{count}})",
+        "title_other": "Erfasst im Portal ({{count}})",
+        "hint": "Mit der Browser-Erweiterung gesendete Prompts. Öffne einen, um seinen Plan freizugeben, anzupassen oder zu verwerfen."
+    },
+    "connectExtension": {
+        "title": "Browser-Erweiterung verbinden",
+        "loading": "Wird geladen…",
+        "explanation_one": "Die Erweiterung sendet dann die Prompts, die du im Portal erfasst, in deinem Namen. Die Verbindung gilt {{count}} Tag; deine Pläne warten hier auf deine Freigabe.",
+        "explanation_other": "Die Erweiterung sendet dann die Prompts, die du im Portal erfasst, in deinem Namen. Die Verbindung gilt {{count}} Tage; deine Pläne warten hier auf deine Freigabe.",
+        "connect": "Verbinden",
+        "cancel": "Abbrechen",
+        "disabled": "Das Erfassen von Prompts im Portal ist in diesem CMS nicht eingerichtet.",
+        "notAllowed": "Du darfst die Browser-Erweiterung nicht verwenden. Wende dich an deine CMS-Administration.",
+        "unknownExtension": "Diese Browser-Erweiterung darf nicht mit diesem CMS verbunden werden.",
+        "failed": "Die Erweiterung konnte nicht verbunden werden. Bitte versuche es noch einmal."
     }
 }

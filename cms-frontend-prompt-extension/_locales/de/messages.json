@@ -1,0 +1,93 @@
+{
+  "extensionName": {
+    "message": "Gentics CMP Prompt Capture"
+  },
+  "extensionDescription": {
+    "message": "Änderungswünsche beim Surfen im Portal erfassen; die Pläne warten im Gentics Workspace auf deine Freigabe."
+  },
+  "actionTitle": {
+    "message": "Prompt zu dieser Seite erfassen"
+  },
+  "popupTitle": {
+    "message": "Prompt erfassen"
+  },
+  "promptLabel": {
+    "message": "Prompt"
+  },
+  "promptPlaceholder": {
+    "message": "Was soll sich auf dieser Seite ändern?"
+  },
+  "send": {
+    "message": "Senden"
+  },
+  "sendHint": {
+    "message": "Strg+Enter"
+  },
+  "captured": {
+    "message": "✓ Erfasst. Der Plan wartet im Workspace auf dich."
+  },
+  "notAWebPage": {
+    "message": "Prompts lassen sich nur auf Webseiten erfassen."
+  },
+  "notConnected": {
+    "message": "Nicht mit dem CMS verbunden."
+  },
+  "connect": {
+    "message": "Verbinden"
+  },
+  "disconnect": {
+    "message": "Trennen"
+  },
+  "connecting": {
+    "message": "Wird verbunden…"
+  },
+  "connectedUntil": {
+    "message": "Verbunden bis $DATE$.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsTitle": {
+    "message": "Prompt Capture: Einstellungen"
+  },
+  "cmsUrlLabel": {
+    "message": "CMS-URL"
+  },
+  "cmsUrlManaged": {
+    "message": "Von deiner Administration festgelegt."
+  },
+  "queueTitle": {
+    "message": "Noch nicht gesendet"
+  },
+  "queueEmpty": {
+    "message": "Alle Prompts sind gesendet."
+  },
+  "stateQueued": {
+    "message": "wartet"
+  },
+  "stateFailed": {
+    "message": "fehlgeschlagen: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "Erneut senden"
+  },
+  "remove": {
+    "message": "Entfernen"
+  },
+  "errorNoCmsUrl": {
+    "message": "Gib die https-URL des CMS ein."
+  },
+  "errorNoPermission": {
+    "message": "Die Erweiterung braucht Zugriff auf das CMS, um Prompts zu senden."
+  },
+  "errorConnectFailed": {
+    "message": "Das CMS hat die Erweiterung nicht verbunden."
+  }
+}

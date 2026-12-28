@@ -1,1 +1,0 @@
-MCP Server: The new tool @resolve_url@ finds the published page behind a live URL, e.g. as copied from the address bar of the browser. In addition to the publish path, it also matches the nice URL and the alternate URLs of a page, ignores the protocol, query string and fragment of the URL, and tries variants with and without @www.@ and @index.html@.

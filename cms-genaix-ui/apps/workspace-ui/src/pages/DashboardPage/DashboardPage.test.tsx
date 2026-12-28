@@ -99,7 +99,10 @@ describe('DashboardPage', () => {
         const recent = sessionFixture({ id: 's-2', title: 'Careers page' });
         const task = taskFixture({ id: '7', source: 'genaix', type: 'genaixReadyToPublish', title: 'Prices 2026', genaix: { sessionId: 's-1' }, actions: ['open'] });
 
-        vi.stubGlobal('fetch', withTasks(stubSessionRoutes(() => ({ items: [recent], next_cursor: null })), [task]));
+        // The recent sessions; no captured prompts (`?label=frontend-prompt`) wait.
+        const listSessions = (url: URL) => ({ items: url.searchParams.has('label') ? [] : [recent], next_cursor: null });
+
+        vi.stubGlobal('fetch', withTasks(stubSessionRoutes(listSessions), [task]));
         renderDashboard();
 
         await user.click(await screen.findByRole('button', { name: '1 open task' }));
@@ -114,6 +117,17 @@ describe('DashboardPage', () => {
         await user.click(screen.getByRole('button', { name: 'Recent sessions' }));
 
         expect(await screen.findByRole('link', { name: /Careers page/ })).toBeInTheDocument();
+    });
+
+    it('lists the prompts captured on the portal whose plan waits', async () => {
+        const captured = sessionFixture({ id: 's-3', title: 'Fix the opening hours', labels: ['frontend-prompt'] });
+        const listSessions = (url: URL) => ({ items: url.searchParams.has('label') ? [captured] : [], next_cursor: null });
+
+        vi.stubGlobal('fetch', withTasks(stubSessionRoutes(listSessions), []));
+        renderDashboard();
+
+        expect(await screen.findByRole('heading', { name: 'Captured on the portal (1)' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Fix the opening hours/ })).toHaveAttribute('href', '/sessions/s-3');
     });
 
     it('puts the page of a publish queue task into the field, and sending starts the session with it', async () => {

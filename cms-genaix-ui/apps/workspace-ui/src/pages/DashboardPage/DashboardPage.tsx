@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useCmsUser } from '@shared/hooks/useCmsAuth';
 
+import { CapturedPrompts } from '@/components/CapturedPrompts/CapturedPrompts';
 import { Composer, type ComposerHandle } from '@/components/Composer/Composer';
 import { RecentSessions } from '@/components/RecentSessions/RecentSessions';
 import { TaskDrawer } from '@/components/TaskDrawer/TaskDrawer';
@@ -25,7 +26,8 @@ function greetingKey(hour: number): string {
 }
 
 /**
- * The page at `/`: the prompt that starts a session, the open tasks (`TaskDrawer`) and the recent sessions. Once
+ * The page at `/`: the prompt that starts a session, the open tasks (`TaskDrawer`), the sessions of prompts captured
+ * on the portal whose plan waits (`CapturedPrompts`) and the recent sessions. Once
  * the session exists, and its files are uploaded, the session's page opens.
  */
 export function DashboardPage() {
@@ -49,6 +51,8 @@ export function DashboardPage() {
                         <div className={styles.todos}>
                             <TaskDrawer onEditWithGenaix={(references) => composerRef.current?.addReferences(references)} />
                         </div>
+
+                        <CapturedPrompts />
 
                         <RecentSessions />
                     </div>

@@ -502,6 +502,7 @@ node_settings_global: ""
 node_settings: ""
 custom_tools: ""
 custom_proxy: ""
+frontend_prompt: ""
 gis_requests: ""
 portletapp_prefix_internal: "/"
 cn_versionage: 12

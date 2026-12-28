@@ -1,5 +1,6 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
 
+import { ConnectExtensionPage } from '@/pages/ConnectExtensionPage/ConnectExtensionPage';
 import { DashboardPage } from '@/pages/DashboardPage/DashboardPage';
 import { PublishedPage } from '@/pages/PublishedPage/PublishedPage';
 import { ReviewPage } from '@/pages/ReviewPage/ReviewPage';
@@ -51,7 +52,22 @@ const sessionPublishedRoute = createRoute({
     component: PublishedPage,
 });
 
-export const routeTree = rootRoute.addChildren([homeRoute, sessionRoute, sessionReviewRoute, sessionPublishedRoute]);
+// Connects the browser extension of the frontend prompt capture (GPU-2792): opened by the extension through
+// `chrome.identity.launchWebAuthFlow`. `?extension=<extension id>` names the extension.
+const connectExtensionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/connect-extension',
+    validateSearch: (search: Record<string, unknown>): { extension?: string } => (
+        typeof search.extension === 'string' && search.extension ? { extension: search.extension } : {}
+    ),
+    component: function ConnectExtensionRoute() {
+        const { extension } = connectExtensionRoute.useSearch();
+
+        return <ConnectExtensionPage extensionId={extension} />;
+    },
+});
+
+export const routeTree = rootRoute.addChildren([homeRoute, sessionRoute, sessionReviewRoute, sessionPublishedRoute, connectExtensionRoute]);
 
 // Hash history, like the CMS's own UIs: the route lives after `#`, so the app works under whatever
 // path the CMS serves it from, and a reload never asks the CMS for a path it has no file for.

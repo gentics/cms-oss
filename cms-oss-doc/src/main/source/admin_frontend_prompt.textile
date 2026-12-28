@@ -1,0 +1,39 @@
+h2. Frontend Prompt Capture
+
+Selected users can capture change requests with a browser extension while they browse a portal. Every prompt starts a GenAIx session in the background; GenAIx proposes a plan and waits. The user then approves, adjusts or discards the plans in the Workspace.
+
+endprologue.
+
+h3. How it works
+
+# The user connects the extension once: it opens the Workspace page @/workspace/#/connect-extension@, where the user logs in (also by single sign-on) and confirms. The Workspace then creates an API token of the user (valid for @tokenLifetimeDays@, deleted by the CMS once it has expired) and hands it to the extension.
+# On a portal page, the user writes a prompt (optionally about a text selection) and sends it. The extension creates a short-lived API token for the session and starts the session through the GenAIx custom proxy (@/rest/proxy/genaix@), with the label @frontend-prompt@ and the page URL as context. The agent finds the CMS page behind the URL with the MCP tool @resolve_url@.
+# GenAIx only proposes a plan. The Workspace lists these sessions under "Captured on the portal"; the user approves, adjusts or discards each plan there. Before a plan runs, the Workspace registers a fresh API token for the session.
+
+h3. Configuration
+
+<shell filename="conf/*.yml">
+
+frontend_prompt:
+  extensionIds:
+    - "abcdefghijklmnopabcdefghijklmnop"
+  tokenLifetimeDays: 30
+  permission:
+    type: 90001
+    id: 1
+</shell>
+
+|_. Property            |_. Description                                                                                                                  |_. Mandatory |
+| *extensionIds*        | IDs of the browser extensions that may be connected (Chrome extension IDs, 32 characters a-p). Without any, the feature is off. | yes         |
+| *tokenLifetimeDays*   | Lifetime of the API token issued to the extension, in days (1 to 365, default 30).                                            | no          |
+| *permission*          | Permission required for connecting the extension (view permission on the object of the given type and ID), as for the custom proxy. Without it, every user may connect the extension. | no |
+
+The extension also needs the GenAIx custom proxy (key @genaix@, see "Custom Proxy":admin_custom_proxy.html and the GenAIx integration guide), which the Workspace uses as well.
+
+h3. REST Endpoint
+
+@GET /rest/frontendprompt/config@ returns whether the feature is configured (@enabled@), whether the current user may connect the extension (@allowed@) and, only if so, the allowed @extensionIds@ and the @tokenLifetime@ in seconds.
+
+h3. Distribution of the extension
+
+The extension is not published in the Chrome Web Store. Distribute it to the selected users with the Chrome Enterprise policy @ExtensionInstallForcelist@, and set the URL of the CMS with the managed storage of the extension (policy @3rdparty.extensions.<extension id>.cmsUrl@), or let the user enter it in the extension's options.

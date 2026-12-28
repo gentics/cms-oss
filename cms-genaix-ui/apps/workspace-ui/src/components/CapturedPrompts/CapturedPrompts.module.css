@@ -1,0 +1,22 @@
+/* "Captured on the portal" on the dashboard: a heading, a hint and the session rows. */
+.captured {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: var(--font-size-md);
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0 0 4px;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+}

@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "cmsUrl": {
+      "title": "CMS URL",
+      "description": "URL of the Gentics CMS, e.g. https://cms.example.com. Users cannot change it.",
+      "type": "string"
+    }
+  }
+}

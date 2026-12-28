@@ -47,6 +47,13 @@ GenAIx acts on the CMS through MCP, the session agent with read tools and a plan
 
 In development (`npm run dev`, `import.meta.env.DEV`) the token is a fake and no request goes to the CMS (`createSessionCmsToken` in `libs/shared/src/services/cmsApiService/cmsApiService.ts`). The GenAIx mock contacts no CMS and accepts it; a real GenAIx refuses it with `422` `mcp_authorization_rejected`. The production build always creates a real token.
 
+### Frontend prompt capture (browser extension)
+
+The Chrome extension in `cms-frontend-prompt-extension/` (GPU-2792) starts sessions from prompts captured on the portal, in the background and without the Workspace. The Workspace has two parts of it:
+
+- `#/connect-extension?extension=<extension id>` (`src/pages/ConnectExtensionPage/`): the extension opens it with `chrome.identity.launchWebAuthFlow`. Behind `LoginGate`, it reads `GET /rest/frontendprompt/config`; if the CMS allows the user and lists the extension ID, "Connect" creates a CMS API token of the user with the configured lifetime and leaves for `https://<extension id>.chromiumapp.org/#token=…&expires=…`. Without the click no token is created.
+- "Captured on the portal" on the dashboard (`src/components/CapturedPrompts/`): the sessions labelled `frontend-prompt` whose plan is `proposed`. Each opens the session, where the plan is approved, adjusted or discarded. The extension gives a session a token for 2 hours only; the renewal above registers a fresh one before the plan's transition.
+
 ### API types
 
 `libs/shared/src/services/apiService/genaix/schema.d.ts` is generated from the contract `cms-genaix-ui/.claude/contracts/openapi.yaml`. Regenerate it with `npm run generate:api` in `libs/shared` whenever the contract changes. Import types through the aliases in `@shared/services/apiService/genaix/types`.

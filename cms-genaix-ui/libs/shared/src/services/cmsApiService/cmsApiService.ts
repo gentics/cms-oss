@@ -35,17 +35,18 @@ const CMS_TOKEN_LIFETIME_S = 24 * 60 * 60;
 
 /**
  * Requests a CMS API token for the current CMS user, authenticated by the browser's own CMS session
- * cookie: `POST /rest/admin/token` with `{ name, expires, pruneOnExpiry: true }`, valid for 24 hours;
- * with `pruneOnExpiry` the CMS deletes the token itself once it has expired (09-integration-guide.md,
- * "Creating the CMS API token for a session"). Returns the token and its metadata, `expires` being
- * the value sent (a Unix timestamp in seconds), so a caller can register the token until exactly then.
+ * cookie: `POST /rest/admin/token` with `{ name, expires, pruneOnExpiry: true }`, valid for 24 hours
+ * unless `lifetimeSeconds` says otherwise; with `pruneOnExpiry` the CMS deletes the token itself once it
+ * has expired (09-integration-guide.md, "Creating the CMS API token for a session"). Returns the token and
+ * its metadata, `expires` being the value sent (a Unix timestamp in seconds), so a caller can register the
+ * token until exactly then.
  */
-export async function createCmsToken(name: string): Promise<CmsTokenInfo> {
+export async function createCmsToken(name: string, lifetimeSeconds: number = CMS_TOKEN_LIFETIME_S): Promise<CmsTokenInfo> {
     // Relative, so it is same-origin on whichever CMS host serves the UI. In development the Vite dev
     // server forwards it (see `vite.config.ts`).
     const CMS_TOKEN_URL = '/rest/admin/token';
     // The CMS takes `expires` as a Unix timestamp in seconds, the clock gives milliseconds.
-    const expires = Math.floor(Date.now() / 1000) + CMS_TOKEN_LIFETIME_S;
+    const expires = Math.floor(Date.now() / 1000) + lifetimeSeconds;
     const created = await httpRequest<CmsTokenInfo>(CMS_TOKEN_URL, {
         method: 'POST',
         credentials: 'same-origin',
@@ -58,6 +59,37 @@ export async function createCmsToken(name: string): Promise<CmsTokenInfo> {
 
 // The same-origin request the CMS REST API answers with the browser's own CMS session cookie.
 const CMS_GET: RequestInit = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
+
+/**
+ * The settings of the frontend prompt capture (GPU-2792) for the current CMS user. `extensionIds` and
+ * `tokenLifetime` (seconds) are set only when `allowed`.
+ */
+export interface FrontendPromptConfig {
+    enabled: boolean;
+    allowed: boolean;
+    extensionIds: string[];
+    tokenLifetime: number;
+}
+
+/**
+ * The settings of the frontend prompt capture: `GET /rest/frontendprompt/config`. An answer with a
+ * `responseInfo.responseCode` other than `OK` is thrown as an `HttpError`.
+ */
+export async function getFrontendPromptConfig(): Promise<FrontendPromptConfig> {
+    const url = '/rest/frontendprompt/config';
+    const response = await httpRequest<Partial<FrontendPromptConfig> & { responseInfo?: { responseCode?: string } }>(url, CMS_GET);
+
+    if (response.responseInfo?.responseCode !== 'OK') {
+        throw new HttpError(url, 200, response);
+    }
+
+    return {
+        enabled: response.enabled === true,
+        allowed: response.allowed === true,
+        extensionIds: response.extensionIds ?? [],
+        tokenLifetime: response.tokenLifetime ?? 0,
+    };
+}
 
 /** The logged-in CMS user (`GET /rest/user/me`), as far as the workspace needs it. */
 export interface CmsUser {

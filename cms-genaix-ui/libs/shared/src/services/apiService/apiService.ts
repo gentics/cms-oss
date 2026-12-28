@@ -150,6 +150,8 @@ export interface SessionFilters {
     /** The status of the session's open plan, else its latest (since rc.4). */
     plan_status?: PlanStatus[];
     workflow?: string[];
+    /** Only sessions carrying all of these labels, matched exactly (since rc.3). */
+    label?: string[];
     q?: string;
 }
 

@@ -177,3 +177,55 @@ button:disabled {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.actions.start {
+  justify-content: flex-start;
+}
+
+.instance {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.instance label {
+  margin-bottom: 8px;
+}
+
+.instance label span {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.instance .connection {
+  margin-right: auto;
+  color: var(--fg-muted);
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.target label {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+.target select {
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.warning {
+  margin: 0 0 8px;
+  color: var(--error);
+}

@@ -1,9 +1,27 @@
 {
   "type": "object",
   "properties": {
+    "cmsInstances": {
+      "title": "CMS installations",
+      "description": "The CMS installations prompts can be sent to, each with the hosts of its portals. Replaces the user's list.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "title": "Name", "type": "string" },
+          "cmsUrl": { "title": "CMS URL", "description": "e.g. https://cms.example.com", "type": "string" },
+          "portalHosts": {
+            "title": "Portal hosts",
+            "description": "Hosts of the portals of this CMS; *.example.com covers example.com and every subdomain",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
     "cmsUrl": {
-      "title": "CMS URL",
-      "description": "URL of the Gentics CMS, e.g. https://cms.example.com. Users cannot change it.",
+      "title": "CMS URL (single CMS)",
+      "description": "URL of one Gentics CMS, e.g. https://cms.example.com. Ignored when cmsInstances is set.",
       "type": "string"
     }
   }

@@ -2,36 +2,47 @@ import { DeliveryError, deliver } from './deliver.js';
 import { isConnected, retryDelayMinutes } from './capture.js';
 
 /**
- * A queued prompt: the captured prompt plus its delivery state
- * @typedef {import('./capture.js').CapturedPrompt & {state: 'queued'|'failed', attempts: number, nextAttemptAt: number, error?: string}} QueuedPrompt
+ * A queued prompt: the captured prompt, the CMS it goes to and its delivery state
+ * @typedef {import('./capture.js').CapturedPrompt & {cmsUrl: string, state: 'queued'|'failed', attempts: number, nextAttemptAt: number, error?: string}} QueuedPrompt
  */
 
 /**
- * Work through the queue once: deliver every prompt that is due, oldest first. Delivered prompts leave the queue.
- * Stops at the first `unauthorized`, since every further one would fail the same way.
+ * Work through the queue once: deliver every prompt that is due, oldest first, each to its CMS. Delivered prompts
+ * leave the queue. A CMS that is not connected (or refuses the token) holds back only its own prompts.
  * @param {QueuedPrompt[]} queue
- * @param {{cmsUrl: string|null, connection: {token: string, expires: number}|undefined, now: number, fetchFn?: typeof fetch}} env
- * @returns {Promise<{queue: QueuedPrompt[], delivered: number, needsConnect: boolean, nextAttemptAt: number|null}>}
+ * @param {{connections: Record<string, {token: string, expires: number}>, usable: (cmsUrl: string) => boolean, now: number, fetchFn?: typeof fetch}} env
+ *        `usable`: whether the CMS is still configured and the extension may access it
+ * @returns {Promise<{queue: QueuedPrompt[], delivered: number, needsConnect: string[], nextAttemptAt: number|null}>}
  */
-export async function processQueue(queue, { cmsUrl, connection, now, fetchFn }) {
+export async function processQueue(queue, { connections, usable, now, fetchFn }) {
 	const remaining = [];
+	const needsConnect = new Set();
 	let delivered = 0;
-	let needsConnect = !cmsUrl || !isConnected(connection, now);
 	const sorted = [...queue].sort((a, b) => a.capturedAt - b.capturedAt);
 
 	for (const item of sorted) {
-		if (needsConnect || item.state !== 'queued' || item.nextAttemptAt > now) {
+		if (item.state !== 'queued') {
+			remaining.push(item);
+			continue;
+		}
+		const connection = connections[item.cmsUrl];
+		if (needsConnect.has(item.cmsUrl) || !usable(item.cmsUrl) || !isConnected(connection, now)) {
+			needsConnect.add(item.cmsUrl);
+			remaining.push(item);
+			continue;
+		}
+		if (item.nextAttemptAt > now) {
 			remaining.push(item);
 			continue;
 		}
 		try {
-			await deliver(item, { cmsUrl, token: connection.token, fetchFn, now });
+			await deliver(item, { cmsUrl: item.cmsUrl, token: connection.token, fetchFn, now });
 			delivered++;
 		} catch (error) {
 			const kind = error instanceof DeliveryError ? error.kind : 'retry';
 			const attempts = item.attempts + 1;
 			if (kind === 'unauthorized') {
-				needsConnect = true;
+				needsConnect.add(item.cmsUrl);
 				remaining.push({ ...item, error: error.message });
 			} else if (kind === 'retry') {
 				remaining.push({ ...item, attempts, error: error.message, nextAttemptAt: now + retryDelayMinutes(attempts) * 60 * 1000 });
@@ -41,6 +52,11 @@ export async function processQueue(queue, { cmsUrl, connection, now, fetchFn }) 
 		}
 	}
 
-	const due = remaining.filter((item) => item.state === 'queued').map((item) => item.nextAttemptAt);
-	return { queue: remaining, delivered, needsConnect, nextAttemptAt: due.length > 0 ? Math.max(now, Math.min(...due)) : null };
+	const due = remaining.filter((item) => item.state === 'queued' && !needsConnect.has(item.cmsUrl)).map((item) => item.nextAttemptAt);
+	return {
+		queue: remaining,
+		delivered,
+		needsConnect: [...needsConnect],
+		nextAttemptAt: due.length > 0 ? Math.max(now, Math.min(...due)) : null,
+	};
 }

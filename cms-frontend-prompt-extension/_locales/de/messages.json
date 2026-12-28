@@ -89,5 +89,44 @@
   },
   "errorConnectFailed": {
     "message": "Das CMS hat die Erweiterung nicht verbunden."
+  },
+  "noInstances": {
+    "message": "Es ist noch kein CMS eingerichtet."
+  },
+  "openOptions": {
+    "message": "Einrichten"
+  },
+  "targetLabel": {
+    "message": "CMS:"
+  },
+  "targetChoose": {
+    "message": "CMS auswählen"
+  },
+  "targetNotConnected": {
+    "message": "Nicht verbunden; der Prompt wird gesendet, sobald die Verbindung steht."
+  },
+  "optionsIntro": {
+    "message": "Trage jedes CMS ein, für das du Prompts erfasst, mit den Hosts seiner Portale. Auf einer Portalseite geht der Prompt dann an das CMS dieses Portals."
+  },
+  "addInstance": {
+    "message": "CMS hinzufügen"
+  },
+  "save": {
+    "message": "Speichern"
+  },
+  "saved": {
+    "message": "Gespeichert."
+  },
+  "instanceName": {
+    "message": "Name"
+  },
+  "portalHostsLabel": {
+    "message": "Portal-Hosts"
+  },
+  "portalHostsPlaceholder": {
+    "message": "*.example.com, www.example.org"
+  },
+  "portalHostsHint": {
+    "message": "*.example.com umfasst auch example.com und alle Subdomains. Ohne Treffer fragt das Popup und merkt sich die Wahl pro Host."
   }
 }

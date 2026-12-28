@@ -8,13 +8,22 @@
 	<header>
 		<h1 data-i18n="popupTitle"></h1>
 	</header>
-	<section id="notConnected" hidden>
-		<p data-i18n="notConnected"></p>
-		<button id="openOptions" type="button" class="primary" data-i18n="connect"></button>
+	<section id="noInstances" hidden>
+		<p data-i18n="noInstances"></p>
+		<button type="button" class="primary open-options" data-i18n="openOptions"></button>
 	</section>
 	<form id="captureForm" hidden>
 		<p id="page" class="page"></p>
 		<blockquote id="selection" hidden></blockquote>
+		<div class="target">
+			<label for="targetSelect" data-i18n="targetLabel"></label>
+			<span id="targetName"></span>
+			<select id="targetSelect" hidden></select>
+		</div>
+		<p id="targetWarning" class="warning" hidden>
+			<span data-i18n="targetNotConnected"></span>
+			<button type="button" class="link open-options" data-i18n="connect"></button>
+		</p>
 		<label for="prompt" class="visually-hidden" data-i18n="promptLabel"></label>
 		<textarea id="prompt" rows="5" maxlength="16000" required data-i18n-placeholder="promptPlaceholder"></textarea>
 		<div class="actions">

@@ -8,8 +8,13 @@ Admin documentation: `cms-oss-doc/src/main/source/admin_frontend_prompt.textile`
 
 ## How it works
 
-1. **Connect (once per token lifetime).** The options page asks for the CMS URL (or takes it from the policy), asks
-   for access to that origin and opens `/workspace/#/connect-extension?extension=<id>` with
+0. **Several CMS.** The options hold a list of CMS installations (name, URL, portal hosts), or the administrator sets
+   it with the policy `cmsInstances`. A prompt goes to the CMS whose portal hosts match the page (`*.example.com`
+   covers example.com and every subdomain). When none or several match, the popup asks and remembers the choice for
+   that host; with a single CMS it is always that one. Every CMS has its own connection, and a CMS that is not
+   connected only holds back its own prompts.
+1. **Connect (per CMS, once per token lifetime).** "Connect" in the options asks for access to the CMS origin and
+   opens `/workspace/#/connect-extension?extension=<id>` with
    `chrome.identity.launchWebAuthFlow`. After login and "Connect", the Workspace creates an API token of the user
    (`frontend_prompt.tokenLifetimeDays`) and redirects to `https://<id>.chromiumapp.org/#token=…&expires=…`, which
    only this extension receives. The token is kept in `chrome.storage.local`.
@@ -31,17 +36,27 @@ the session twice.
 ## Install for development
 
 1. `chrome://extensions` → Developer mode → "Load unpacked" → this folder.
-2. Add the shown extension ID to `frontend_prompt.extensionIds` in the CMS configuration.
-3. Options of the extension → CMS URL → "Connect".
+2. Add the shown extension ID to `frontend_prompt.extensionIds` in the configuration of every CMS.
+3. Options of the extension → name, CMS URL and portal hosts per CMS → "Connect".
 
 ## Distribution
 
 Not via the Chrome Web Store: pack the folder (`chrome://extensions` → "Pack extension", keep the key so the ID
 stays the same) and force-install it for the selected users with the policy `ExtensionInstallForcelist`. Set the
-CMS URL with the policy for the extension's managed storage (`managed_schema.json`, property `cmsUrl`).
+CMS installations with the policy for the extension's managed storage (`managed_schema.json`): `cmsInstances`, a
+list of `{name, cmsUrl, portalHosts}`, or `cmsUrl` for a single CMS. The administrator's list replaces the user's.
+
+```json
+{
+  "cmsInstances": [
+    { "name": "WKO", "cmsUrl": "https://cms.wko.at", "portalHosts": ["*.wko.at"] },
+    { "name": "AK", "cmsUrl": "https://cms.arbeiterkammer.at", "portalHosts": ["*.arbeiterkammer.at"] }
+  ]
+}
+```
 
 ## Tests
 
 No dependencies, no build: `npm test` (Node.js `node --test`) covers the pure logic in `src/lib/capture.js`,
-`src/lib/deliver.js` and `src/lib/queue.js`. Popup, options and service worker use the `chrome.*` APIs and are
+`src/lib/instances.js`, `src/lib/deliver.js` and `src/lib/queue.js`. Popup, options and service worker use the `chrome.*` APIs and are
 tested manually.

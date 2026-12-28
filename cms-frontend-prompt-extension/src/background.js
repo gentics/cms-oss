@@ -1,7 +1,9 @@
-import { capturePrompt, connectUrl, parseRedirect } from './lib/capture.js';
+import { capturePrompt, connectUrl, isConnected, parseRedirect } from './lib/capture.js';
+import { normalizeInstances, resolveInstance } from './lib/instances.js';
 import { processQueue } from './lib/queue.js';
 import {
-	clearConnection, getCmsUrl, getConnection, getQueue, hasCmsPermission, setConnection, setQueue,
+	clearConnection, getConnections, getHostChoices, getInstances, getQueue, hasCmsPermission, setConnection,
+	setHostChoice, setInstances, setQueue,
 } from './lib/storage.js';
 
 const RETRY_ALARM = 'retry-queue';
@@ -21,38 +23,59 @@ function runQueue() {
 }
 
 async function processOnce() {
-	const { cmsUrl } = await getCmsUrl();
 	const queue = await getQueue();
 	if (queue.length === 0) {
-		await updateBadge(queue, false);
+		await updateBadge(queue, []);
 		return;
 	}
-	const connection = cmsUrl ? await getConnection(cmsUrl) : undefined;
-	const allowed = cmsUrl ? await hasCmsPermission(cmsUrl) : false;
-	const result = await processQueue(queue, { cmsUrl: allowed ? cmsUrl : null, connection, now: Date.now() });
-
+	const { instances } = await getInstances();
+	// prompts of the first version carry no CMS: they belong to the only one there was
+	if (instances.length === 1 && queue.some((item) => !item.cmsUrl)) {
+		queue.forEach((item) => {
+			item.cmsUrl ??= instances[0].cmsUrl;
+		});
+	}
+	const configured = new Set(instances.map((instance) => instance.cmsUrl));
+	const permitted = new Set();
+	for (const cmsUrl of configured) {
+		if (await hasCmsPermission(cmsUrl)) {
+			permitted.add(cmsUrl);
+		}
+	}
+	const result = await processQueue(queue, {
+		connections: await getConnections(),
+		usable: (cmsUrl) => permitted.has(cmsUrl),
+		now: Date.now(),
+	});
 	await setQueue(result.queue);
 
 	await chrome.alarms.clear(RETRY_ALARM);
-	if (result.nextAttemptAt && !result.needsConnect) {
+	if (result.nextAttemptAt) {
 		await chrome.alarms.create(RETRY_ALARM, { when: Math.max(result.nextAttemptAt, Date.now() + 30 * 1000) });
 	}
-	await updateBadge(await getQueue(), result.needsConnect);
+	await updateBadge(result.queue, result.needsConnect);
 }
 
 async function updateBadge(queue, needsConnect) {
 	const open = queue.length;
 	const failed = queue.some((item) => item.state === 'failed');
-	await chrome.action.setBadgeText({ text: needsConnect && open > 0 ? '!' : open > 0 ? String(open) : '' });
-	await chrome.action.setBadgeBackgroundColor({ color: needsConnect || failed ? '#b3261e' : '#029ddd' });
+	const blocked = needsConnect.length > 0 && open > 0;
+	await chrome.action.setBadgeText({ text: blocked ? '!' : open > 0 ? String(open) : '' });
+	await chrome.action.setBadgeBackgroundColor({ color: blocked || failed ? '#b3261e' : '#029ddd' });
 }
 
-/** Connect the extension: the Workspace issues it an API token of the user, after login and confirmation */
-async function connect() {
-	const { cmsUrl } = await getCmsUrl();
-	if (!cmsUrl) {
+async function findInstance(cmsUrl) {
+	const { instances } = await getInstances();
+	const instance = instances.find((entry) => entry.cmsUrl === cmsUrl);
+	if (!instance) {
 		throw new Error(chrome.i18n.getMessage('errorNoCmsUrl'));
 	}
+	return instance;
+}
+
+/** Connect the extension to one CMS: the Workspace issues it an API token of the user, after login and confirmation */
+async function connect(cmsUrl) {
+	await findInstance(cmsUrl);
 	if (!(await hasCmsPermission(cmsUrl))) {
 		throw new Error(chrome.i18n.getMessage('errorNoPermission'));
 	}
@@ -61,38 +84,61 @@ async function connect() {
 	if (!parsed) {
 		throw new Error(chrome.i18n.getMessage('errorConnectFailed'));
 	}
-	await setConnection({ cmsUrl, ...parsed });
+	await setConnection(cmsUrl, parsed);
 	await runQueue();
 }
 
 async function status() {
-	const { cmsUrl, managed } = await getCmsUrl();
-	const connection = cmsUrl ? await getConnection(cmsUrl) : undefined;
+	const { instances, managed } = await getInstances();
+	const connections = await getConnections();
+	const now = Date.now();
+	const names = Object.fromEntries(instances.map((instance) => [instance.cmsUrl, instance.name]));
 	return {
-		cmsUrl,
 		managed,
-		permission: cmsUrl ? await hasCmsPermission(cmsUrl) : false,
-		connection: connection ? { expires: connection.expires } : null,
-		queue: (await getQueue()).map(({ id, prompt, pageTitle, url, state, error, attempts }) => ({ id, prompt, pageTitle, url, state, error, attempts })),
+		instances: await Promise.all(instances.map(async (instance) => ({
+			...instance,
+			permission: await hasCmsPermission(instance.cmsUrl),
+			connection: isConnected(connections[instance.cmsUrl], now) ? { expires: connections[instance.cmsUrl].expires } : null,
+		}))),
+		queue: (await getQueue()).map(({ id, prompt, pageTitle, url, cmsUrl, state, error, attempts }) => ({
+			id, prompt, pageTitle, url, cmsUrl, cmsName: names[cmsUrl] ?? cmsUrl, state, error, attempts,
+		})),
 	};
 }
 
 async function handle(message) {
 	switch (message?.type) {
+	case 'resolve': {
+		const { instances } = await getInstances();
+		return resolveInstance(instances, message.url, await getHostChoices());
+	}
 	case 'capture': {
+		const instance = await findInstance(message.cmsUrl);
 		const item = capturePrompt(message.input, { id: crypto.randomUUID(), now: Date.now() });
-		await serial(async () => setQueue([...await getQueue(), { ...item, state: 'queued', attempts: 0, nextAttemptAt: 0 }]));
+		if (message.rememberForHost) {
+			await setHostChoice(message.rememberForHost, instance.cmsUrl);
+		}
+		await serial(async () => setQueue([...await getQueue(), { ...item, cmsUrl: instance.cmsUrl, state: 'queued', attempts: 0, nextAttemptAt: 0 }]));
 		void runQueue();
 		return { ok: true };
 	}
 	case 'status':
 		return status();
+	case 'saveInstances': {
+		const { managed } = await getInstances();
+		if (managed) {
+			throw new Error(chrome.i18n.getMessage('cmsUrlManaged'));
+		}
+		await setInstances(normalizeInstances(message.instances));
+		await runQueue();
+		return status();
+	}
 	case 'connect':
-		await connect();
+		await connect(message.cmsUrl);
 		return status();
 	case 'disconnect':
-		await clearConnection();
-		await updateBadge(await getQueue(), true);
+		await clearConnection(message.cmsUrl);
+		await runQueue();
 		return status();
 	case 'retry':
 		await serial(async () => setQueue((await getQueue())

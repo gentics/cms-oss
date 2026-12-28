@@ -8,8 +8,15 @@ const CMS = 'https://cms.example.com';
 const NOW = 1_800_000_000_000;
 const CONNECTION = { token: 'ext-token', expires: NOW / 1000 + 86400 };
 
+const OTHER = 'https://cms.other.example.com';
+
 function item(id, overrides = {}) {
-	return { id, prompt: `Prompt ${id}`, url: 'https://www.example.com/', pageTitle: '', selection: '', capturedAt: NOW - 1000, state: 'queued', attempts: 0, nextAttemptAt: 0, ...overrides };
+	return { id, prompt: `Prompt ${id}`, url: 'https://www.example.com/', pageTitle: '', selection: '', capturedAt: NOW - 1000, cmsUrl: CMS, state: 'queued', attempts: 0, nextAttemptAt: 0, ...overrides };
+}
+
+/** Environment of processQueue: both CMS usable, `connections` as given */
+function env(fetchFn, connections = { [CMS]: CONNECTION, [OTHER]: CONNECTION }) {
+	return { connections, usable: () => true, now: NOW, fetchFn };
 }
 
 /** A fake CMS: answers by path; records every request */
@@ -75,7 +82,7 @@ describe('classifyStatus', () => {
 describe('processQueue', () => {
 	it('delivers due prompts and removes them from the queue', async () => {
 		const cms = fakeCms();
-		const result = await processQueue([item('a'), item('b')], { cmsUrl: CMS, connection: CONNECTION, now: NOW, fetchFn: cms.fetchFn });
+		const result = await processQueue([item('a'), item('b')], env(cms.fetchFn));
 
 		assert.equal(result.delivered, 2);
 		assert.deepEqual(result.queue, []);
@@ -84,7 +91,7 @@ describe('processQueue', () => {
 
 	it('keeps a prompt for later on a temporary failure, with backoff', async () => {
 		const cms = fakeCms({ sessions: () => new Response(null, { status: 503 }) });
-		const result = await processQueue([item('a')], { cmsUrl: CMS, connection: CONNECTION, now: NOW, fetchFn: cms.fetchFn });
+		const result = await processQueue([item('a')], env(cms.fetchFn));
 
 		assert.equal(result.delivered, 0);
 		assert.equal(result.queue[0].state, 'queued');
@@ -95,26 +102,33 @@ describe('processQueue', () => {
 
 	it('marks a prompt failed when GenAIx refuses it', async () => {
 		const cms = fakeCms({ sessions: () => Response.json({ detail: 'invalid' }, { status: 422 }) });
-		const result = await processQueue([item('a')], { cmsUrl: CMS, connection: CONNECTION, now: NOW, fetchFn: cms.fetchFn });
+		const result = await processQueue([item('a')], env(cms.fetchFn));
 
 		assert.equal(result.queue[0].state, 'failed');
 		assert.match(result.queue[0].error, /422 invalid/);
 	});
 
-	it('stops and asks to connect when the token is refused', async () => {
-		const fetchFn = async () => new Response(null, { status: 401 });
-		const result = await processQueue([item('a'), item('b')], { cmsUrl: CMS, connection: CONNECTION, now: NOW, fetchFn });
+	it('holds back the prompts of a CMS that refuses the token, and delivers those of the others', async () => {
+		const cms = fakeCms();
+		const fetchFn = async (url, init) => (url.startsWith(CMS) ? new Response(null, { status: 401 }) : cms.fetchFn(url, init));
+		const result = await processQueue([item('a'), item('b'), item('c', { cmsUrl: OTHER })], env(fetchFn));
 
-		assert.equal(result.needsConnect, true);
-		assert.deepEqual(result.queue.map((entry) => entry.state), ['queued', 'queued']);
+		assert.deepEqual(result.needsConnect, [CMS]);
+		assert.equal(result.delivered, 1);
+		assert.deepEqual(result.queue.map((entry) => entry.id), ['a', 'b']);
+		// the second prompt of the refusing CMS is not even tried
+		assert.equal(cms.calls.length, 3);
 	});
 
-	it('sends nothing without a connection or before a prompt is due', async () => {
+	it('sends nothing to a CMS without a connection or access, or before a prompt is due', async () => {
 		const cms = fakeCms();
-		const without = await processQueue([item('a')], { cmsUrl: CMS, connection: undefined, now: NOW, fetchFn: cms.fetchFn });
-		const notDue = await processQueue([item('b', { nextAttemptAt: NOW + 5000 })], { cmsUrl: CMS, connection: CONNECTION, now: NOW, fetchFn: cms.fetchFn });
+		const without = await processQueue([item('a')], env(cms.fetchFn, {}));
+		const noAccess = await processQueue([item('a')], { ...env(cms.fetchFn), usable: () => false });
+		const notDue = await processQueue([item('b', { nextAttemptAt: NOW + 5000 })], env(cms.fetchFn));
 
-		assert.equal(without.needsConnect, true);
+		assert.deepEqual(without.needsConnect, [CMS]);
+		assert.equal(without.nextAttemptAt, null);
+		assert.deepEqual(noAccess.needsConnect, [CMS]);
 		assert.equal(notDue.nextAttemptAt, NOW + 5000);
 		assert.equal(cms.calls.length, 0);
 	});

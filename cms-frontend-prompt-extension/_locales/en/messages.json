@@ -89,5 +89,44 @@
   },
   "errorConnectFailed": {
     "message": "The CMS did not connect the extension."
+  },
+  "noInstances": {
+    "message": "No CMS is set up yet."
+  },
+  "openOptions": {
+    "message": "Set up"
+  },
+  "targetLabel": {
+    "message": "CMS:"
+  },
+  "targetChoose": {
+    "message": "Choose the CMS"
+  },
+  "targetNotConnected": {
+    "message": "Not connected; the prompt is sent once it is."
+  },
+  "optionsIntro": {
+    "message": "Enter every CMS you capture prompts for, with the hosts of its portals. On a portal page the prompt then goes to the CMS of that portal."
+  },
+  "addInstance": {
+    "message": "Add CMS"
+  },
+  "save": {
+    "message": "Save"
+  },
+  "saved": {
+    "message": "Saved."
+  },
+  "instanceName": {
+    "message": "Name"
+  },
+  "portalHostsLabel": {
+    "message": "Portal hosts"
+  },
+  "portalHostsPlaceholder": {
+    "message": "*.example.com, www.example.org"
+  },
+  "portalHostsHint": {
+    "message": "*.example.com also covers example.com and every subdomain. Without a match the popup asks and remembers the choice per host."
   }
 }

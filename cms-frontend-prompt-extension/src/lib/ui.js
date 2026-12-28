@@ -26,7 +26,7 @@ export function renderQueue(list, queue, onChange) {
 		const text = document.createElement('span');
 		text.className = 'prompt';
 		text.textContent = item.prompt;
-		text.title = item.pageTitle || item.url;
+		text.title = [item.cmsName, item.pageTitle || item.url].filter(Boolean).join(' · ');
 		const state = document.createElement('span');
 		state.className = 'state';
 		state.textContent = item.state === 'failed'

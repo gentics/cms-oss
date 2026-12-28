@@ -36,4 +36,19 @@ h3. REST Endpoint
 
 h3. Distribution of the extension
 
-The extension is not published in the Chrome Web Store. Distribute it to the selected users with the Chrome Enterprise policy @ExtensionInstallForcelist@, and set the URL of the CMS with the managed storage of the extension (policy @3rdparty.extensions.<extension id>.cmsUrl@), or let the user enter it in the extension's options.
+The extension is not published in the Chrome Web Store. Distribute it to the selected users with the Chrome Enterprise policy @ExtensionInstallForcelist@.
+
+One extension serves several CMS installations: each with its URL and the hosts of its portals. A prompt goes to the CMS whose portal hosts match the page (@*.example.com@ covers example.com and every subdomain); when none or several match, the extension asks and remembers the choice for that host. Each CMS is connected separately and must list the extension ID in its @frontend_prompt.extensionIds@.
+
+Set the CMS installations with the managed storage of the extension (policy for @3rdparty.extensions.<extension id>@), or let the users enter them in the extension's options:
+
+<shell>
+{
+  "cmsInstances": [
+    { "name": "Intranet", "cmsUrl": "https://cms.example.com", "portalHosts": ["*.example.com"] },
+    { "name": "Portal", "cmsUrl": "https://cms.example.org", "portalHosts": ["www.example.org"] }
+  ]
+}
+</shell>
+
+For a single CMS, @{"cmsUrl": "https://cms.example.com"}@ is enough.

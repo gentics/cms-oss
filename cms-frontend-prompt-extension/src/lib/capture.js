@@ -90,11 +90,30 @@ export function sessionTitle(prompt) {
 }
 
 /**
+ * The URL of the page without query and fragment: portals may carry sensitive values there (session or search
+ * parameters, tokens), and the CMS page is found by host and path alone (`resolve_url` ignores both too)
+ * @param {string} url
+ * @returns {string|null} the URL, null if it is not an http(s) URL
+ */
+export function pageUrl(url) {
+	let parsed;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+		return null;
+	}
+	return `${parsed.origin}${parsed.pathname}`;
+}
+
+/**
  * A captured prompt, as it is queued
  * @typedef {object} CapturedPrompt
  * @property {string} id random UUID
  * @property {string} prompt what the user wrote
- * @property {string} url URL of the portal page
+ * @property {string} url URL of the portal page, without query and fragment
  * @property {string} pageTitle title of the portal page
  * @property {string} selection text the user had selected on the page (may be empty)
  * @property {number} capturedAt milliseconds since the epoch
@@ -112,13 +131,14 @@ export function capturePrompt({ prompt, url, pageTitle = '', selection = '' }, {
 	if (!text) {
 		throw new Error('empty prompt');
 	}
-	if (!/^https?:\/\//i.test(url ?? '')) {
+	const cleanUrl = pageUrl(url ?? '');
+	if (!cleanUrl) {
 		throw new Error('not a web page');
 	}
 	return {
 		id,
 		prompt: text.slice(0, MAX_PROMPT_LENGTH),
-		url,
+		url: cleanUrl,
 		pageTitle: (pageTitle ?? '').trim().slice(0, 512),
 		selection: (selection ?? '').trim().slice(0, MAX_SELECTION_LENGTH),
 		capturedAt: now,

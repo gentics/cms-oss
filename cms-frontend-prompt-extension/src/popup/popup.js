@@ -1,3 +1,4 @@
+import { pageUrl } from '../lib/capture.js';
 import { ask, localize, renderQueue } from '../lib/ui.js';
 
 const form = document.getElementById('captureForm');
@@ -100,7 +101,8 @@ if (instances.length === 0) {
 		message.textContent = chrome.i18n.getMessage('notAWebPage');
 	}
 	showTarget(await ask({ type: 'resolve', url: page.url }));
-	document.getElementById('page').textContent = page.pageTitle || page.url;
+	// shown without query and fragment, as it is sent
+	document.getElementById('page').textContent = page.pageTitle || pageUrl(page.url) || page.url;
 	const selection = document.getElementById('selection');
 	selection.textContent = page.selection.length > 300 ? `${page.selection.slice(0, 300)}…` : page.selection;
 	selection.hidden = !page.selection;

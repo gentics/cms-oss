@@ -7,7 +7,7 @@ endprologue.
 h3. How it works
 
 # The user connects the extension once: it opens the Workspace page @/workspace/#/connect-extension@, where the user logs in (also by single sign-on) and confirms. The Workspace then creates an API token of the user (valid for @tokenLifetimeDays@, deleted by the CMS once it has expired) and hands it to the extension.
-# On a portal page, the user writes a prompt (optionally about a text selection) and sends it. The extension creates a short-lived API token for the session and starts the session through the GenAIx custom proxy (@/rest/proxy/genaix@), with the label @frontend-prompt@ and the page URL as context. The agent finds the CMS page behind the URL with the MCP tool @resolve_url@.
+# On a portal page, the user writes a prompt (optionally about a text selection) and sends it. The extension creates a short-lived API token for the session and starts the session through the GenAIx custom proxy (@/rest/proxy/genaix@), with the label @frontend-prompt@ and the page URL as context. Query and fragment of the URL are dropped when the prompt is captured, so they neither reach GenAIx nor stay in the extension's queue. The agent finds the CMS page behind the URL with the MCP tool @resolve_url@.
 # GenAIx only proposes a plan. The Workspace lists these sessions under "Captured on the portal"; the user approves, adjusts or discards each plan there. Before a plan runs, the Workspace registers a fresh API token for the session.
 
 h3. Configuration

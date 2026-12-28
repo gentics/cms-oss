@@ -19,7 +19,8 @@ Admin documentation: `cms-oss-doc/src/main/source/admin_frontend_prompt.textile`
    (`frontend_prompt.tokenLifetimeDays`) and redirects to `https://<id>.chromiumapp.org/#token=…&expires=…`, which
    only this extension receives. The token is kept in `chrome.storage.local`.
 2. **Capture.** The popup (toolbar button, `Alt+Shift+P`) takes the prompt, the page URL and title, and the selected
-   text, and queues it. `Ctrl+Enter` sends; the popup closes.
+   text, and queues it. Query and fragment of the URL are dropped right away: portals can carry sensitive values
+   there, and the CMS page is found by host and path alone. `Ctrl+Enter` sends; the popup closes.
 3. **Deliver (service worker).** For every queued prompt, with the extension's token:
    `GET /rest/proxy/genaix/mcp/connections?connector=cms` → `POST /rest/admin/token` (a token for this session,
    2 hours, pruned on expiry) → `POST /rest/proxy/genaix/sessions` with the label `frontend-prompt`, the page URL as

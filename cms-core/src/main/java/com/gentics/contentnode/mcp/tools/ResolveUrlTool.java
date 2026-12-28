@@ -42,7 +42,8 @@ import io.modelcontextprotocol.spec.McpSchema.Tool;
  * <ul>
  * <li>the URL is normalized first: protocol, credentials, default ports, query and fragment are removed, the host
  * is lower-cased, percent-encoding is decoded, and variants with and without {@code www.}, a trailing slash and
- * {@code index.html} are tried ({@link #candidates})</li>
+ * {@code index.html} are tried ({@link #candidates}); a URL without path, or with the path {@code /}, is the start
+ * page ({@code /} and {@code /index.html})</li>
  * <li>besides the publish path, the nice URL ({@code publish.nice_url}) and the alternate URLs
  * ({@code publish_alt_url}) are searched</li>
  * <li>only active entries of the publish table are considered</li>
@@ -145,7 +146,8 @@ public class ResolveUrlTool extends AbstractMcpTool {
 
 	/**
 	 * Normalize the given URL into the strings to look up in the publish table, in the form
-	 * {@code hostname/path}, most specific first. Returns an empty list if the value has no host or no path.
+	 * {@code hostname/path}, most specific first. A URL without path is the start page ({@code /}). Returns an empty
+	 * list if the value has no host.
 	 * @param url URL as given by the caller
 	 * @return candidates, without duplicates
 	 */
@@ -156,15 +158,20 @@ public class ResolveUrlTool extends AbstractMcpTool {
 		value = StringUtils.substringBefore(value, "#");
 		value = StringUtils.substringBefore(value, "?");
 
+		// without a path, the URL is the start page ("example.com" is "example.com/")
 		int slash = value.indexOf('/');
-		if (slash <= 0) {
+		if (slash == 0) {
 			return List.of();
+		}
+		if (slash < 0) {
+			value = value + "/";
+			slash = value.length() - 1;
 		}
 		String host = value.substring(0, slash);
 		host = StringUtils.substringAfterLast("@" + host, "@").toLowerCase(Locale.ROOT);
 		host = DEFAULT_PORT.matcher(host).replaceFirst("");
 		String path = MULTIPLE_SLASHES.matcher(value.substring(slash)).replaceAll("/");
-		if (host.isEmpty() || StringUtils.containsWhitespace(host) || "/".equals(path)) {
+		if (host.isEmpty() || StringUtils.containsWhitespace(host)) {
 			return List.of();
 		}
 
@@ -184,8 +191,12 @@ public class ResolveUrlTool extends AbstractMcpTool {
 			for (String p : paths) {
 				candidates.add(h + p);
 				if (p.endsWith("/")) {
+					// a folder or the start page: its index page; a nice URL without the trailing slash (not for the
+					// start page, whose path would be empty)
 					candidates.add(h + p + "index.html");
-					candidates.add(h + StringUtils.removeEnd(p, "/"));
+					if (!"/".equals(p)) {
+						candidates.add(h + StringUtils.removeEnd(p, "/"));
+					}
 				} else if (!StringUtils.substringAfterLast(p, "/").contains(".")) {
 					// a path without file extension may be a nice URL with a trailing slash, or a folder
 					candidates.add(h + p + "/");

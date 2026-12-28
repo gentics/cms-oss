@@ -30,6 +30,7 @@ public class ResolveUrlToolTest {
 	public void testInputValidation() {
 		assertAccepted(tool, Map.of("url", "https://www.example.com/news/index.html"));
 		assertAccepted(tool, Map.of("url", "www.example.com/news/", "nodeId", 3));
+		assertAccepted(tool, Map.of("url", "https://www.example.com/"));
 		assertRejected(tool, Map.of());
 		assertRejected(tool, Map.of("url", ""));
 		assertRejected(tool, Map.of("url", "www.example.com/", "nodeId", 0));
@@ -83,10 +84,22 @@ public class ResolveUrlToolTest {
 	}
 
 	@Test
-	public void testNoCandidatesWithoutHostOrPath() {
-		assertThat(ResolveUrlTool.candidates("example.com")).isEmpty();
-		assertThat(ResolveUrlTool.candidates("https://example.com/")).isEmpty();
+	public void testCandidatesStartPage() {
+		List<String> expected = List.of("www.example.com/", "www.example.com/index.html", "example.com/",
+				"example.com/index.html");
+
+		assertThat(ResolveUrlTool.candidates("https://www.example.com/")).containsExactlyElementsOf(expected);
+		assertThat(ResolveUrlTool.candidates("https://www.example.com/?utm=1#top")).containsExactlyElementsOf(expected);
+		assertThat(ResolveUrlTool.candidates("https://www.example.com")).containsExactlyElementsOf(expected);
+		assertThat(ResolveUrlTool.candidates("www.example.com")).containsExactlyElementsOf(expected);
+		assertThat(ResolveUrlTool.candidates("https://www.example.com/index.html"))
+				.containsExactly("www.example.com/index.html", "example.com/index.html");
+	}
+
+	@Test
+	public void testNoCandidatesWithoutHost() {
 		assertThat(ResolveUrlTool.candidates("/news/a.html")).isEmpty();
+		assertThat(ResolveUrlTool.candidates("https:///a.html")).isEmpty();
 		assertThat(ResolveUrlTool.candidates("just some text")).isEmpty();
 		assertThat(ResolveUrlTool.candidates("not a host/a.html")).isEmpty();
 	}

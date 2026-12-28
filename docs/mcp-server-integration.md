@@ -441,8 +441,9 @@ and extends it:
 * **Normalization** (`ResolveUrlTool#candidates`): protocol, credentials, default ports (80/443),
   query and fragment removed, host lower-cased, repeated slashes collapsed; candidates with the
   percent-decoded path (a `+` stays a `+`), with and without `www.`, and with and without trailing
-  slash / `index.html`. The Editor UI does the `www.` fallback on the client; the REST endpoint does
-  not normalize at all.
+  slash / `index.html`. A URL without path, or with the path `/`, is the start page: `/` (nice URL)
+  and `/index.html` (publish path) are tried. The Editor UI does the `www.` fallback on the client;
+  the REST endpoint does not normalize at all.
 * **Lookup order**: publish path, then `publish.nice_url`, then `publish_alt_url` (each stored with the
   node's hostname as prefix); only `publish.active = 1`. Within one kind, the first candidate wins;
   ties by node ID, then page ID. `nodeId` restricts the search to one node (channel).

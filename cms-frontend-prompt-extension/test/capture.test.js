@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import {
 	capturePrompt, connectUrl, FRONTEND_PROMPT_LABEL, isConnected, MAX_SELECTION_LENGTH, messageContent, normalizeCmsUrl,
-	parseRedirect, retryDelayMinutes, sessionBody, sessionTitle,
+	pageUrl, parseRedirect, retryDelayMinutes, sessionBody, sessionTitle,
 } from '../src/lib/capture.js';
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop';
@@ -42,6 +42,19 @@ describe('connectUrl and parseRedirect', () => {
 	});
 });
 
+describe('pageUrl', () => {
+	it('keeps origin and path', () => {
+		assert.equal(pageUrl('https://user:pw@www.example.com:8443/a/b.html?x=1#y'), 'https://www.example.com:8443/a/b.html');
+		assert.equal(pageUrl('https://www.example.com'), 'https://www.example.com/');
+	});
+
+	it('refuses what is not a web page', () => {
+		assert.equal(pageUrl('chrome://extensions'), null);
+		assert.equal(pageUrl('file:///tmp/a.html'), null);
+		assert.equal(pageUrl('nonsense'), null);
+	});
+});
+
 describe('isConnected', () => {
 	const now = 1_800_000_000_000;
 
@@ -59,6 +72,13 @@ describe('capturePrompt', () => {
 		const item = capturePrompt({ prompt: '  Fix the hours ', url: 'https://www.example.com/a', pageTitle: ' Contact ', selection: ' Mo-Fr ' }, meta);
 
 		assert.deepEqual(item, { id: 'id-1', prompt: 'Fix the hours', url: 'https://www.example.com/a', pageTitle: 'Contact', selection: 'Mo-Fr', capturedAt: 1 });
+	});
+
+	it('drops query and fragment of the page URL', () => {
+		const item = capturePrompt({ prompt: 'x', url: 'https://www.example.com/search.html?q=secret&token=abc#result-3' }, meta);
+
+		assert.equal(item.url, 'https://www.example.com/search.html');
+		assert.doesNotMatch(JSON.stringify(sessionBody({ ...item, pageTitle: '', selection: '' }, { connectionId: 'c', token: 't', tokenName: 'n', expires: 1 })), /secret|token=abc|result-3/);
 	});
 
 	it('cuts a long selection', () => {

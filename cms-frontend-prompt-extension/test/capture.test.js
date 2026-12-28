@@ -106,7 +106,7 @@ describe('sessionBody', () => {
 	it('labels the session, points at the page and carries the session token', () => {
 		const body = sessionBody(item, { connectionId: 'conn-1', token: 'tok', tokenName: 'genaix-pending-id-1', expires: 1_800_000_000 });
 
-		assert.deepEqual(body.labels, [FRONTEND_PROMPT_LABEL]);
+		assert.deepEqual(body.labels, [FRONTEND_PROMPT_LABEL, 'capture:id-1']);
 		assert.deepEqual(body.context.references, [{ type: 'url', id: 'https://www.example.com/contact.html', label: 'Contact' }]);
 		assert.equal(body.title, 'Fix the hours');
 		assert.deepEqual(body.authorizations, [{

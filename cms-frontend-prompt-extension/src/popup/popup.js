@@ -185,35 +185,44 @@ promptField.addEventListener('paste', (event) => {
 
 // ---------- send ----------
 
+let sending = false;
+
 form.addEventListener('submit', async (event) => {
 	event.preventDefault();
+	// Ctrl+Enter can submit again while the first one is still storing its files
+	if (sending) {
+		return;
+	}
 	if (!select.value) {
 		message.textContent = chrome.i18n.getMessage('targetChoose');
 		select.focus();
 		return;
 	}
-	const send = document.getElementById('send');
-	send.disabled = true;
+	// everything that is sent, taken before the first await, and the form locked meanwhile
+	sending = true;
+	form.inert = true;
 	const id = crypto.randomUUID();
+	const cmsUrl = select.value;
+	const files = [...attached];
+	const input = {
+		prompt: promptField.value,
+		...page,
+		attachments: files.map(({ id: fileId, name, type, size }) => ({ id: fileId, name, type, size })),
+	};
 	try {
 		// the files' content first: the service worker reads it from IndexedDB when it delivers
-		for (const file of attached) {
+		for (const file of files) {
 			await putFile(id, file.id, file.blob);
 		}
-		await ask({
-			type: 'capture',
-			id,
-			cmsUrl: select.value,
-			rememberForHost,
-			input: { prompt: promptField.value, ...page, attachments: attached.map(({ id: fileId, name, type, size }) => ({ id: fileId, name, type, size })) },
-		});
+		await ask({ type: 'capture', id, cmsUrl, rememberForHost, input });
 		form.hidden = true;
 		document.getElementById('done').hidden = false;
 		setTimeout(() => window.close(), 1300);
 	} catch (error) {
 		await deleteFiles(id).catch(() => {});
 		message.textContent = error.message;
-		send.disabled = false;
+		form.inert = false;
+		sending = false;
 	}
 });
 

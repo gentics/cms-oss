@@ -48,7 +48,13 @@ async function processOnce() {
 		usable: (cmsUrl) => permitted.has(cmsUrl),
 		now: Date.now(),
 		loadFile: getFile,
-		onDelivered: (item) => deleteFiles(item.id).catch(() => {}),
+		// each prompt's progress and delivery is stored as it happens; the files go only once the queue no longer
+		// holds the delivered prompt
+		onProgress: async (item) => setQueue((await getQueue()).map((entry) => (entry.id === item.id ? item : entry))),
+		onDelivered: async (item) => {
+			await setQueue((await getQueue()).filter((entry) => entry.id !== item.id));
+			await deleteFiles(item.id).catch(() => {});
+		},
 	});
 	await setQueue(result.queue);
 

@@ -10,12 +10,14 @@ import { isConnected, retryDelayMinutes } from './capture.js';
  * Work through the queue once: deliver every prompt that is due, oldest first, each to its CMS. Delivered prompts
  * leave the queue. A CMS that is not connected (or refuses the token) holds back only its own prompts.
  * @param {QueuedPrompt[]} queue
- * @param {{connections: Record<string, {token: string, expires: number}>, usable: (cmsUrl: string) => boolean, now: number, fetchFn?: typeof fetch, loadFile?: Function, onDelivered?: (item: QueuedPrompt) => Promise<void>}} env
+ * @param {{connections: Record<string, {token: string, expires: number}>, usable: (cmsUrl: string) => boolean, now: number, fetchFn?: typeof fetch, loadFile?: Function, onProgress?: (item: QueuedPrompt) => Promise<void>, onDelivered?: (item: QueuedPrompt) => Promise<void>}} env
  *        `usable`: whether the CMS is still configured and the extension may access it; `loadFile`: the content of an
- *        attached file; `onDelivered`: after a delivery, e.g. to forget the files
+ *        attached file; `onProgress`: store a prompt's progress at once (see `deliver`); `onDelivered`: store that a
+ *        prompt is delivered, then forget its files. Both run for each prompt as it goes, not at the end, so that a
+ *        worker stopped meanwhile neither repeats a step nor misses a file
  * @returns {Promise<{queue: QueuedPrompt[], delivered: number, needsConnect: string[], nextAttemptAt: number|null}>}
  */
-export async function processQueue(queue, { connections, usable, now, fetchFn, loadFile, onDelivered }) {
+export async function processQueue(queue, { connections, usable, now, fetchFn, loadFile, onProgress, onDelivered }) {
 	const remaining = [];
 	const needsConnect = new Set();
 	let delivered = 0;
@@ -39,9 +41,7 @@ export async function processQueue(queue, { connections, usable, now, fetchFn, l
 		// deliver records its progress (session, uploaded files) in this copy, which is kept on a failure
 		const working = structuredClone(item);
 		try {
-			await deliver(working, { cmsUrl: item.cmsUrl, token: connection.token, fetchFn, now, loadFile });
-			delivered++;
-			await onDelivered?.(working);
+			await deliver(working, { cmsUrl: item.cmsUrl, token: connection.token, fetchFn, now, loadFile, onProgress });
 		} catch (error) {
 			const kind = error instanceof DeliveryError ? error.kind : 'retry';
 			const attempts = item.attempts + 1;
@@ -53,7 +53,10 @@ export async function processQueue(queue, { connections, usable, now, fetchFn, l
 			} else {
 				remaining.push({ ...working, attempts, state: 'failed', error: error.message });
 			}
+			continue;
 		}
+		delivered++;
+		await onDelivered?.(working);
 	}
 
 	const due = remaining.filter((item) => item.state === 'queued' && !needsConnect.has(item.cmsUrl)).map((item) => item.nextAttemptAt);

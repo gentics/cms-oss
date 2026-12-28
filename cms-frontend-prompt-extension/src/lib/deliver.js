@@ -1,4 +1,4 @@
-import { authorization, messageBody, sessionBody } from './capture.js';
+import { authorization, captureLabel, messageBody, sessionBody } from './capture.js';
 
 /** How long the CMS API token of one session is valid: long enough for GenAIx to propose the plan. The Workspace
  * registers a fresh one before the plan runs. */
@@ -79,6 +79,12 @@ async function request(fetchFn, url, token, init = {}) {
 	return body;
 }
 
+/** Hex SHA-256 of a blob, as GenAIx reports it for an upload (`File.sha256`) */
+export async function sha256(blob) {
+	const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * Deliver a captured prompt: find the user's cms connection in GenAIx (`GET /mcp/connections`), create a
  * short-lived CMS API token for the session (`POST /rest/admin/token`) and start the session (`POST /sessions`)
@@ -87,21 +93,42 @@ async function request(fetchFn, url, token, init = {}) {
  * (`POST /sessions/{id}/messages`).
  *
  * Every request authenticates with the extension's token; the proxy replaces it with the CMS identity assertion, so
- * GenAIx never sees it. `item` is updated as the delivery goes on (`sessionId`, each attachment's `fileId`), so that a
- * retry after a failure goes on where it stopped and never creates a second session or uploads a file twice; a retry
- * registers a fresh CMS token on the existing session (`PUT /sessions/{id}/authorizations/{connection id}`).
+ * GenAIx never sees it.
+ *
+ * None of the POSTs is idempotent, and an answer can get lost after GenAIx did the work. So `item` records each
+ * step before it is sent (`sessionRequested`, `uploadRequested` per attachment, `messageRequested`) and its result
+ * after (`sessionId`, `fileId`), and `onProgress` stores it at once. A retry asks GenAIx before it repeats a step
+ * that was sent but not confirmed: the session by its label (`captureLabel`), an upload by its SHA-256 among the
+ * session's uploads, the message by the session's user messages. A retry on an existing session registers a fresh
+ * CMS token (`PUT /sessions/{id}/authorizations/{connection id}`).
  * @param {import('./capture.js').CapturedPrompt} item updated in place
- * @param {{cmsUrl: string, token: string, fetchFn?: typeof fetch, now?: number, loadFile?: (promptId: string, fileId: string) => Promise<Blob|undefined>}} options
+ * @param {{cmsUrl: string, token: string, fetchFn?: typeof fetch, now?: number, loadFile?: (promptId: string, fileId: string) => Promise<Blob|undefined>, onProgress?: (item: object) => Promise<void>}} options
  * @returns {Promise<{sessionId: string}>}
  * @throws {DeliveryError}
  */
-export async function deliver(item, { cmsUrl, token, fetchFn = fetch, now = Date.now(), loadFile }) {
+export async function deliver(item, { cmsUrl, token, fetchFn = fetch, now = Date.now(), loadFile, onProgress = async () => {} }) {
 	const genaix = `${cmsUrl}${GENAIX_PROXY}`;
-	const connections = await request(fetchFn, `${genaix}/mcp/connections?connector=cms`, token);
-	const items = connections?.items ?? [];
-	const connection = items.find((entry) => entry.default) ?? items[0];
+	const get = (path) => request(fetchFn, `${genaix}${path}`, token);
+	const send = (path, method, body) => request(fetchFn, `${genaix}${path}`, token, { method, body: body instanceof FormData ? body : JSON.stringify(body) });
+
+	const connections = await get('/mcp/connections?connector=cms');
+	const connection = (connections?.items ?? []).find((entry) => entry.default) ?? connections?.items?.[0];
 	if (!connection) {
 		throw new DeliveryError('failed', 'No cms connection in GenAIx');
+	}
+	const attachments = item.attachments ?? [];
+
+	// a session that was requested but not confirmed: did GenAIx create it?
+	if (!item.sessionId && item.sessionRequested) {
+		const found = await get(`/sessions?label=${encodeURIComponent(captureLabel(item.id))}&limit=1`);
+		if (found?.items?.[0]?.id) {
+			item.sessionId = found.items[0].id;
+			await onProgress(item);
+			if (attachments.length === 0) {
+				// without files, the message was part of the session's creation
+				return { sessionId: item.sessionId };
+			}
+		}
 	}
 
 	const tokenName = item.sessionId ? `genaix-${item.sessionId}-${Math.floor(now / 1000)}` : `genaix-pending-${item.id}`;
@@ -115,12 +142,10 @@ export async function deliver(item, { cmsUrl, token, fetchFn = fetch, now = Date
 	}
 	const credential = { connectionId: connection.id, token: created.token, tokenName, expires };
 
-	const attachments = item.attachments ?? [];
 	if (!item.sessionId) {
-		const session = await request(fetchFn, `${genaix}/sessions`, token, {
-			method: 'POST',
-			body: JSON.stringify(sessionBody(item, credential)),
-		});
+		item.sessionRequested = true;
+		await onProgress(item);
+		const session = await send('/sessions', 'POST', sessionBody(item, credential));
 		if (attachments.length === 0) {
 			return { sessionId: session?.id };
 		}
@@ -128,15 +153,14 @@ export async function deliver(item, { cmsUrl, token, fetchFn = fetch, now = Date
 			throw new DeliveryError('failed', 'GenAIx returned no session');
 		}
 		item.sessionId = session.id;
+		await onProgress(item);
 	} else {
 		const { connection_id: _connectionId, ...renewal } = authorization(credential);
-		await request(fetchFn, `${genaix}/sessions/${encodeURIComponent(item.sessionId)}/authorizations/${encodeURIComponent(connection.id)}`, token, {
-			method: 'PUT',
-			body: JSON.stringify(renewal),
-		});
+		await send(`/sessions/${encodeURIComponent(item.sessionId)}/authorizations/${encodeURIComponent(connection.id)}`, 'PUT', renewal);
 	}
 
-	const sessionUrl = `${genaix}/sessions/${encodeURIComponent(item.sessionId)}`;
+	const session = `/sessions/${encodeURIComponent(item.sessionId)}`;
+	let uploaded;
 	for (const attachment of attachments) {
 		if (attachment.fileId) {
 			continue;
@@ -145,19 +169,39 @@ export async function deliver(item, { cmsUrl, token, fetchFn = fetch, now = Date
 		if (!blob) {
 			throw new DeliveryError('failed', `The file ${attachment.name} is gone`);
 		}
+		const hash = await sha256(blob);
+		// an upload that was sent but not confirmed: is the file in the session?
+		if (attachment.uploadRequested) {
+			uploaded ??= (await get(`${session}/files?kind=upload&limit=100`))?.items ?? [];
+			const found = uploaded.find((file) => file.sha256 === hash && !attachments.some((other) => other.fileId === file.id));
+			if (found) {
+				attachment.fileId = found.id;
+				await onProgress(item);
+				continue;
+			}
+		}
+		attachment.uploadRequested = true;
+		await onProgress(item);
 		const form = new FormData();
 		form.append('file', new File([blob], attachment.name, { type: attachment.type || blob.type }));
 		form.append('mode', 'source');
-		const stored = await request(fetchFn, `${sessionUrl}/files`, token, { method: 'POST', body: form });
+		const stored = await send(`${session}/files`, 'POST', form);
 		if (!stored?.id) {
 			throw new DeliveryError('failed', `GenAIx returned no id for ${attachment.name}`);
 		}
 		attachment.fileId = stored.id;
+		await onProgress(item);
 	}
 
-	await request(fetchFn, `${sessionUrl}/messages`, token, {
-		method: 'POST',
-		body: JSON.stringify(messageBody(item, attachments.map((attachment) => attachment.fileId))),
-	});
+	// a message that was sent but not confirmed: the session starts without one, so any user message is ours
+	if (item.messageRequested) {
+		const messages = await get(`${session}/messages?limit=100`);
+		if ((messages?.items ?? []).some((message) => message.role === 'user')) {
+			return { sessionId: item.sessionId };
+		}
+	}
+	item.messageRequested = true;
+	await onProgress(item);
+	await send(`${session}/messages`, 'POST', messageBody(item, attachments.map((attachment) => attachment.fileId)));
 	return { sessionId: item.sessionId };
 }

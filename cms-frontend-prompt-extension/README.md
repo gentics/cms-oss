@@ -37,8 +37,11 @@ Admin documentation: `cms-oss-doc/src/main/source/admin_frontend_prompt.textile`
 4. **Approve.** The Workspace registers a fresh token for the session before a plan runs, so the 2-hour token
    suffices.
 
-`POST /sessions` has no idempotency key: a network error after GenAIx received the request can, on retry, create
-the session twice.
+None of the GenAIx `POST`s is idempotent, and an answer can get lost after GenAIx did the work. So every step is
+recorded in the queue before it is sent and after it is confirmed, prompt by prompt as it goes. A retry asks GenAIx
+before it repeats a step that was sent but not confirmed: the session by its label `capture:<prompt id>`, an upload by
+its SHA-256 among the session's uploads, the message by the session's user messages. A delivered prompt leaves the
+queue first; only then are its files deleted.
 
 ## Install for development
 

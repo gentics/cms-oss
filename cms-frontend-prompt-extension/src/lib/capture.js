@@ -5,6 +5,15 @@
 /** The label every session started by the extension carries; the Workspace lists these sessions. */
 export const FRONTEND_PROMPT_LABEL = 'frontend-prompt';
 
+/**
+ * The label that identifies the session of one captured prompt, so that a retry finds a session whose creation
+ * GenAIx did, but whose answer got lost (GenAIx labels: at most 64 characters)
+ * @param {string} promptId
+ */
+export function captureLabel(promptId) {
+	return `capture:${promptId}`;
+}
+
 /** Most characters of a text selection sent along with a prompt. */
 export const MAX_SELECTION_LENGTH = 8000;
 
@@ -233,7 +242,7 @@ export function sessionBody(item, { connectionId, token, tokenName, expires }) {
 	const hasFiles = (item.attachments ?? []).length > 0;
 	return {
 		title: sessionTitle(item.prompt),
-		labels: [FRONTEND_PROMPT_LABEL],
+		labels: [FRONTEND_PROMPT_LABEL, captureLabel(item.id)],
 		context: { references: [pageReference(item)], guidelines: [], connection_ids: [] },
 		// with files, the session starts empty: the files are uploaded first, then the message refers to them
 		...(!hasFiles && { message: messageBody(item, []) }),

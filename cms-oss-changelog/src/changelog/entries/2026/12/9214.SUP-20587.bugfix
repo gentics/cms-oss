@@ -1,0 +1,1 @@
+Formgen: Fixed forms being shown as successfully submitted although the submit was rejected with validation errors. The validation errors are now displayed and the form stays open, so the input can be corrected and submitted again.

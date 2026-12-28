@@ -1357,7 +1357,11 @@ export const submitForm = async (
     (global as any).submitRunning = false;
   }
   utils.endANRequest(uiState, updateState);
-  if (!apiResponse.success) {
+  // the forms plugin answers a submit with validation errors with HTTP 200
+  if (
+    !apiResponse.success ||
+    apiResponse.responseData?.hasValidationErrors === true
+  ) {
     handleError(apiResponse);
   } else {
     handleSuccess(apiResponse);

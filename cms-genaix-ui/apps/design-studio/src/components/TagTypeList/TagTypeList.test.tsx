@@ -9,6 +9,7 @@ import type { FrameElement } from '@/helper/frameEditing/frameEditing';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import type { OpenTemplateSet } from '@/services/templateSetService/templateSetService';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -89,6 +90,22 @@ describe('TagTypeList', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+    });
+
+    it('lists GenAIx\'s proposals only as they appear (`useDecompose`)', () => {
+        act(() => {
+            useDecomposeStore.getState().running(new AbortController());
+            useDecomposeStore.getState().revealing(['tt-2', 'tt-1']);
+        });
+        renderList([card, intro, banner]);
+
+        expect(rows().map((row) => row.getAttribute('aria-label'))).toEqual(['Card · 1 place · Content · Confirmed']);
+
+        act(() => useDecomposeStore.getState().showNext());
+        expect(rows().map((row) => row.getAttribute('aria-label'))).toEqual(['Banner · 1 place · Layout only · Review', 'Card · 1 place · Content · Confirmed']);
+
+        act(() => useDecomposeStore.getState().reset());
+        expect(rows()).toHaveLength(3);
     });
 
     it('says so when the open template has no tag types, also while other templates have some', () => {

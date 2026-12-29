@@ -7,6 +7,7 @@ import { createWrapper } from '@shared/test/renderWithProviders';
 
 import { templateSetKeys } from '@/hooks/useTemplateSetQueries';
 import type { DesignTemplate } from '@/services/templateSetService/templateSetService';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -116,6 +117,23 @@ describe('SetPanel', () => {
 
         act(() => finish());
         await waitFor(() => expect(panel()).not.toHaveAttribute('inert'));
+    });
+
+    it('locks its layers while GenAIx decomposes the set, but not "Cancel"', () => {
+        const { reset, running, setRun } = useDecomposeStore.getState();
+
+        renderPanel();
+        act(() => {
+            running(new AbortController());
+            setRun('ses_1', 'run_1');
+        });
+
+        expect(screen.getByText('No tag types yet.').closest('[inert]')).not.toBeNull();
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull();
+
+        act(() => reset());
+        expect(screen.getByText('No tag types yet.').closest('[inert]')).toBeNull();
     });
 
     it('shows the open template\'s name and its layers while editing, a new tree for each template, else its notice', async () => {

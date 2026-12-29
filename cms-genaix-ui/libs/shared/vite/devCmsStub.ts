@@ -2,6 +2,8 @@ import type { ServerResponse } from 'node:http';
 
 import type { Plugin } from 'vite';
 
+import { devGenaixDesign } from './devGenaixDesign.ts';
+
 /**
  * Development only, while no CMS is configured (`CMS_PROXY_TARGET` empty): the dev server stands in
  * for the CMS. It answers `GET /rest/user/me` with a fixed dev user, so the app is logged in without
@@ -31,7 +33,8 @@ import type { Plugin } from 'vite';
  * `GET /rest/proxy/genaix/me` with a dev identity that may start `design_create`, so the Studio's access check passes,
  * the Studio's check with GenAIx (`releaseDesignPlan`, not used while the check is a mock) and its save of tag types
  * (`buildDecomposition`): one design session with an authorized CMS credential and its design plan, whose `release`
- * always passes, and whose every message starts a run that has completed at once.
+ * always passes. Its messages, their runs and its events are `devGenaixDesign`'s: a save has completed at once and
+ * is only recorded as built, a decomposition writes fixed proposals into the set's files.
  * Every other `/rest` call still has no CMS behind it.
  */
 export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): Plugin {
@@ -189,7 +192,8 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
 
                 // The Studio's check (`releaseDesignPlan`) and build (`buildDecomposition`) with GenAIx: the user's design session
                 // of every set, `dev-design`, holds a CMS credential, so none is created; its design plan `dev-plan` passes every
-                // `release`, and the run of every message (`design_action: save`) has completed at once, building nothing.
+                // `release`, and the run of a `design_action: save` has completed at once, building nothing (`devGenaixDesign` records it as built and
+                // answers the session's messages and events).
                 const designPlan = { id: 'dev-plan', workflows: ['design_create'], status: 'done', version: 1, summary: 'Design', created_at: new Date().toISOString() };
 
                 answer('/rest/proxy/genaix/mcp/connections', 'GET', { items: [{ id: 'dev-cms', connector: 'cms', default: true }] });
@@ -197,7 +201,6 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
                 answer('/rest/proxy/genaix/sessions/dev-design', 'GET', { id: 'dev-design', status: 'active', authorizations: [{ connection_id: 'dev-cms', status: 'authorized' }] });
                 answer('/rest/proxy/genaix/sessions/dev-design/plans', 'GET', { items: [designPlan] });
                 answer('/rest/proxy/genaix/sessions/dev-design/plans/dev-plan/transitions', 'POST', { ...designPlan, status: 'released' });
-                answer('/rest/proxy/genaix/sessions/dev-design/messages', 'POST', { message_id: 'dev-message', run_id: 'dev-run', session_id: 'dev-design' });
                 answer('/rest/proxy/genaix/sessions/dev-design/runs/dev-run', 'GET', { id: 'dev-run', status: 'completed', started_at: new Date().toISOString(), step_count: 0 });
             }
 
@@ -210,6 +213,11 @@ export function devCmsStub({ genaixMe = false }: { genaixMe?: boolean } = {}): P
 
                 return [id, (JSON.parse(designFiles.get(path)!) as { name: string }).name];
             }));
+            // The messages and events of GenAIx's design session `dev-design`, whose decompositions are written into these files.
+            if (genaixMe) {
+                devGenaixDesign(server, designFiles);
+            }
+
             const notFound = (res: ServerResponse) => {
                 res.statusCode = 404;
                 res.setHeader('Content-Type', 'application/json');

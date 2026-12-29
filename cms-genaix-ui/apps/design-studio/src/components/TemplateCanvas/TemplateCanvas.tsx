@@ -24,8 +24,9 @@ import { useTagTypeActions } from '@/hooks/useTagTypeActions';
 import { useCloseTagTypeSettings } from '@/hooks/useTagTypeSettings';
 import { useCheckTemplateSet, useDecomposition, usePublishTemplateSet, useSavedPageTypes, useSaveTemplateSet, useSavingTemplateSet, useSetTemplates, useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import { ContentRepositoryRepairError, linkedTemplate, templateFile, TemplateSetBuildError, TemplateSetChangedError, TemplateSetCheckError, type TemplateSetCheckResult, TemplateSetConflictError, TemplateSetSaveError } from '@/services/templateSetService/templateSetService';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
-import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
+import { selectIsDirty, selectNeedsBuild, useTagTypeStore } from '@/store/useTagTypeStore';
 
 import styles from './TemplateCanvas.module.css';
 
@@ -112,8 +113,13 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     // The tag types changed since loaded or saved, and the revision they were loaded from or last saved to.
     const isDirty = useTagTypeStore(selectIsDirty);
     const tagTypeRevision = useTagTypeStore((state) => state.revisionId);
-    // A revision saved, but not built by GenAIx (its build failed): "Save" asks GenAIx again. Kept until the canvas goes.
-    const [unbuilt, setUnbuilt] = useState<string | null>(null);
+    // Saved, but not built by GenAIx (its build failed, or it only proposed the tag types): "Save" has GenAIx build them.
+    const needsBuild = useTagTypeStore(selectNeedsBuild);
+    const setNeedsBuild = useTagTypeStore((state) => state.setNeedsBuild);
+    // GenAIx decomposes the set (`useDecompose`), or what it proposed is still appearing.
+    const decomposing = useDecomposeStore((state) => state.phase);
+    // Nothing can be edited, saved, checked or published meanwhile: the new revision replaces the tag types worked on.
+    const isLocked = isSaving || decomposing !== 'idle';
     // The page type's CMS template once the set is saved: the canvas then shows the CMS's rendering of it (decided
     // 2026-12-17), until then the imported page. Pages are shown only once it is known whether the set is saved.
     const cmsTemplate = (key: string) => savedPageTypes?.find((entry) => entry.pageType === key);
@@ -136,7 +142,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     // The tag type whose place the page shows (`actions.focus`).
     const focused = actions.focused;
     const hasSelection = isEditing && !focused && (selection?.count ?? 0) > 0;
-    const { data: decomposition } = useDecomposition(setId, revisionId, variant !== null);
+    const { data: decomposition } = useDecomposition(setId, revisionId, variant);
     const loadTagTypes = useTagTypeStore((state) => state.load);
     const resetTagTypes = useTagTypeStore((state) => state.reset);
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
@@ -226,13 +232,13 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
     // the Studio's first save of the set into the CMS with the repair of the content repository, and GenAIx's build of
     // the tag types in the branch, each where needed; an overlay locks the canvas until all are done
     // (`SavingOverlay`). Then the canvas shows the CMS's rendering of the templates. Also Ctrl+S (⌘S), see below.
-    const needsSave = !isSaved || isDirty || unbuilt !== null;
-    const canSave = Boolean(set && savedPageTypes && needsSave && !isSaving);
+    const needsSave = !isSaved || isDirty || needsBuild;
+    const canSave = Boolean(set && savedPageTypes && needsSave && !isLocked);
     // The flow's buttons (decided 2026-12-22): one that cannot be clicked is not shown; one that is running stays, turning
     // its icon. They take turns, so one is shown at a time, always as the primary button. Whatever is not saved, or not
     // built, is saved before it is checked; nothing while a save, GenAIx's build included, is still running.
-    const canCheck = Boolean(set && isSaved && !needsSave && !isChecked && !isSaving && !publishSet.isPending);
-    const canPublish = Boolean(set && isSaved && !needsSave && isChecked && !isSaving);
+    const canCheck = Boolean(set && isSaved && !needsSave && !isChecked && !isLocked && !publishSet.isPending);
+    const canPublish = Boolean(set && isSaved && !needsSave && isChecked && !isLocked);
     // While a save runs, the overlay covers the bar, so no button of the flow is shown.
     const showCheck = canCheck || checkSet.isPending;
     const showPublish = canPublish || publishSet.isPending;
@@ -268,15 +274,19 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         const isFirstSave = !isSaved;
         // GenAIx builds changed tag types, those it has not built yet, and those a set has before its first save; not
         // a change of samples only, which only the preview shows (decided 2026-12-22).
-        const build = (isDirty && !differsOnlySamples(savedTagTypes, current)) || unbuilt !== null || (isFirstSave && current.length > 0);
+        const build = (isDirty && !differsOnlySamples(savedTagTypes, current)) || needsBuild || (isFirstSave && current.length > 0);
 
         // An "Undo" still open would change the tag types while they are locked.
         toast.close();
         saveSet.mutate({ set: { ...set, currentRevision: tagTypeRevision ?? revisionId }, tagTypes: isDirty ? current : null, isFirstSave, build }, {
-            onSuccess: ({ revisionId: savedRevision, saved, repairError, buildError, missing = [] }) => {
+            onSuccess: ({ saved, repairError, buildError, missing = [] }) => {
                 // What was checked has changed.
                 checkSet.reset();
-                setUnbuilt(buildError ? savedRevision : null);
+
+                if (build) {
+                    setNeedsBuild(Boolean(buildError));
+                }
+
                 toast.add({
                     title: saved ? t('studio.save.done', { count: saved.length }) : t('studio.save.savedTitle'),
                     description: [saved && !repairError ? t('studio.save.repaired') : '', build && !buildError && missing.length === 0 ? t('studio.save.built') : ''].filter(Boolean).join(' ') || undefined,
@@ -416,7 +426,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
 
     // A key the page passed on, as its frame has the focus.
     function handleFrameKey(key: FrameKey) {
-        if (isSaving) {
+        if (isLocked) {
             return;
         }
 
@@ -562,7 +572,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
             const target = event.target instanceof Element ? event.target : null;
 
             // `inert` keeps the focus out of the canvas, but not a key from this listener.
-            if (isSaving || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
+            if (isLocked || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey
                 || target?.closest('input, textarea, select, [contenteditable="true"]')
                 || document.querySelector('[role="dialog"]:not([data-slot="toast"]), [role="alertdialog"]:not([data-slot="toast"]), [role="menu"]')) {
                 return;
@@ -602,7 +612,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
         return () => document.removeEventListener('keydown', handleKeyDown);
         // `handleTagTypeKey` and `actions` change with the selection and the tag types, as `hasSelection` does.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
-    }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand, actions, focused, closeTagTypeSettings, isSaving]);
+    }, [open, index, templates, setOpenKey, hasSelection, isEditing, setCommand, actions, focused, closeTagTypeSettings, isLocked]);
 
     // Editing, Desktop and Mobile: in the floating title of an open template on a desktop (decided 2026-12-22), else
     // floating on their own, top right (on a phone bottom right), also while a tag type's settings replace the title.
@@ -625,7 +635,7 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
 
     return (
         <div className={styles.canvas}>
-            <div className={styles.bar} inert={isSaving}>
+            <div className={styles.bar} inert={isLocked}>
                 {isPhone && onShowPanel && (
                     <Button variant="ghost" size="icon" aria-label={t('studio.set.showPanel')} title={t('studio.set.showPanel')} onClick={onShowPanel}>
                         <PanelLeftOpenIcon size={20} />
@@ -685,14 +695,15 @@ export function TemplateCanvas({ setId, revisionId, variant, onShowPanel }: Temp
                 )}
             </div>
 
-            {saving && <SavingOverlay isBuilding={saving.build} />}
+            {/* Not while the proposed tag types appear, which are to be seen. */}
+            {(saving || decomposing === 'running') && <SavingOverlay isBuilding={saving?.build ?? false} isDecomposing={decomposing === 'running'} />}
 
             {/* A click beside the page clears the selection (mockup: a click in the preview on no element), or closes the tag type's place. */}
             <div
                 ref={stageRef}
                 className={styles.stage}
                 data-view={open ? 'template' : 'overview'}
-                inert={isSaving}
+                inert={isLocked}
                 style={stageStyle}
                 onClick={(event) => {
                     if (isDragClickRef.current) {

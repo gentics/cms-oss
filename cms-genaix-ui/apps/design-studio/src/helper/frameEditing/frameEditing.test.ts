@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { pathOf } from '@/helper/mapGenaixSelectors/mapGenaixSelectors';
+
 import { type FrameEditingSettings, type FrameElement, type FrameSelection, startFrameEditing } from './frameEditing';
 
 type FrameWindow = Window & typeof globalThis;
@@ -12,7 +14,7 @@ const colors = {
     interactive: '#029ddd', interactiveRgb: '2, 157, 221', interactiveFill: '#1aa4de', onFill: '#fff',
     fgPrimary: '#004c77', bgSurface: '#fff', fgSecondaryRgb: '62, 72, 80', fgSecondary: '#3e4850', fgMuted: '#697278',
     bgPreviewStage: '#eaf4fc', font: 'system-ui', durationState: '.13s', easing: 'ease',
-    tagContent: '#1b6b4a', tagStatic: '#697278', tagIntegration: '#004c77',
+    tagContent: '#1b6b4a', tagStatic: '#697278', tagIntegration: '#004c77', warning: '#8a5a00', warningBg: '#fff6e5',
 };
 
 function settings(isEditing = true): FrameEditingSettings {
@@ -529,6 +531,8 @@ describe('startFrameEditing', () => {
         for (const { id, selector } of tree) {
             expect(frame.win.document.querySelectorAll(selector)).toHaveLength(1);
             expect(frame.win.document.querySelector(selector)).toBe(frame.element(['main', 'intro', 'lead', 'grid', 'card1', 'head1', 'card2', 'head2'][id - 1]));
+            // The tag types GenAIx proposed are given the same paths.
+            expect(pathOf(frame.win.document.querySelector(selector)!)).toBe(selector);
         }
     });
 
@@ -562,6 +566,25 @@ describe('startFrameEditing', () => {
 
         frame.send({ type: 'gx-frame-groups', groups: [] });
         expect(frame.outlines('grp')).toHaveLength(0);
+    });
+
+    it('marks the label of a tag type to review with a warning dot and its title (mockup `.gtag.todo`), not a confirmed one', () => {
+        const frame = start(true, cards, cardPlaces);
+        const tree = frame.messages().filter((message) => message.type === 'gx-frame-tree').at(-1)?.elements as FrameElement[];
+        const idOf = (name: string) => tree.find((element) => element.selector.endsWith(name))!.id;
+
+        frame.send({ type: 'gx-frame-groups', groups: [
+            { areaId: idOf('article:nth-of-type(1)'), memberIds: [], label: 'Card <b>', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Card <b> · Review' },
+            { areaId: idOf('article:nth-of-type(2)'), memberIds: [], label: 'Teaser', kind: 'content', isGhost: false, isHovered: false },
+        ] });
+
+        const [toReview, confirmed] = frame.outlines('grp').map((outline) => outline.querySelector('.label')!);
+
+        expect(toReview!.getAttribute('title')).toBe('Card <b> · Review');
+        expect(toReview!.querySelectorAll('.todo')).toHaveLength(1);
+        expect(toReview!.textContent).toBe('Card <b>');
+        expect(confirmed!.hasAttribute('title')).toBe(false);
+        expect(confirmed!.querySelector('.todo')).toBeNull();
     });
 
     it('puts a tag type\'s label in the top right corner of its frame (mockup `.gtag`), even near the top of the page', () => {

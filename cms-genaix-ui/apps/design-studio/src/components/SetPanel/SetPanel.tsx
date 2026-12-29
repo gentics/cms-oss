@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { Splitter } from '@shared/components/Splitter/Splitter';
 import { Button } from '@shared/components/ui/button';
 
+import { DecomposeAi } from '@/components/DecomposeAi/DecomposeAi';
 import { LayerTree } from '@/components/LayerTree/LayerTree';
 import { TagTypeSettings } from '@/components/TagTypeSettings/TagTypeSettings';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { useTagTypeSettings } from '@/hooks/useTagTypeSettings';
 import { useSavingTemplateSet, useSetTemplates } from '@/hooks/useTemplateSetQueries';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 
 import styles from './SetPanel.module.css';
@@ -44,10 +46,11 @@ function clamp(value: number, min: number, max: number) {
  * at its far left hides it (`onHide`).
  *
  * While a template is open in editing mode, it shows its layers (`LayerTree`, `useEditingStore`), else that there are no
- * tag types yet. While a tag type's settings are open (`useTagTypeSettings`; e.g. right after creating it), they take
+ * tag types yet; above them the AI decomposition (`DecomposeAi`, mockup `hHeadHTML`). While a tag type's settings are open (`useTagTypeSettings`; e.g. right after creating it), they take
  * the layers' place (`TagTypeSettings`, mockup: drill-down in the "Tagtypen" tab, back with "← Alle Tagtypen").
  *
  * While the set is saved it is `inert`, as the canvas is under its overlay (`SavingOverlay`): nothing is edited meanwhile.
+ * While GenAIx decomposes it, only the layers are, so that "Cancel" works; on a phone the panel stays shown for it.
  */
 export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) {
     const { t } = useTranslation();
@@ -58,6 +61,7 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
     const templateKey = useEditingStore((state) => state.templateKey);
     const layersKey = useEditingStore((state) => (state.isEditing ? state.templateKey : null));
     const settings = useTagTypeSettings();
+    const isDecomposing = useDecomposeStore((state) => state.phase !== 'idle');
     const { tagType } = settings;
     const [isOpen, setIsOpen] = useState(true);
     // On a phone it does not collapse, also when it was collapsed in a wider window.
@@ -147,7 +151,7 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
                     <>
                         <div className={styles.head}>
                             {isPhone && onHide && (
-                                <Button variant="ghost" size="icon" aria-label={t('studio.set.hidePanel')} title={t('studio.set.hidePanel')} onClick={onHide}>
+                                <Button variant="ghost" size="icon" aria-label={t('studio.set.hidePanel')} title={t('studio.set.hidePanel')} disabled={isDecomposing} onClick={onHide}>
                                     <PanelLeftCloseIcon size={20} />
                                 </Button>
                             )}
@@ -167,9 +171,16 @@ export function SetPanel({ setId, revisionId, variant, onHide }: SetPanelProps) 
                             <div className={styles.body}>
                                 {layersKey !== null && tagType
                                     ? <TagTypeSettings key={tagType.id} settings={{ ...settings, tagType }} />
-                                    : layersKey !== null
-                                        ? <LayerTree key={layersKey} />
-                                        : <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>}
+                                    : (
+                                        <>
+                                            <DecomposeAi setId={setId} />
+                                            <div className={styles.layers} inert={isDecomposing}>
+                                                {layersKey !== null
+                                                    ? <LayerTree key={layersKey} />
+                                                    : <p className={styles.empty}>{t('studio.panel.empty.tagTypes')}</p>}
+                                            </div>
+                                        </>
+                                    )}
                             </div>
                         )}
                     </>

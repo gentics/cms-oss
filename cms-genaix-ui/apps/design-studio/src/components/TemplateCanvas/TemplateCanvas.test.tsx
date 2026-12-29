@@ -11,8 +11,9 @@ import type { FrameElement, FrameGroup } from '@/helper/frameEditing/frameEditin
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useTemplateSet } from '@/hooks/useTemplateSetQueries';
 import i18n from '@/i18n';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
-import { useTagTypeStore } from '@/store/useTagTypeStore';
+import { selectIsDirty, useTagTypeStore } from '@/store/useTagTypeStore';
 import { renderWithRouter } from '@/test/renderWithRouter';
 
 import { TemplateCanvas } from './TemplateCanvas';
@@ -40,8 +41,11 @@ const files: Record<string, string> = {
     'news.de.html': '<h1>Neuigkeiten</h1>',
 };
 
-/** A CMS with the page files `names` in the revision's `pages` directory, and the revision's `decomposition` if given. */
-function stubCms(names = Object.keys(files), decomposition?: object) {
+/**
+ * A CMS with the page files `names` in the revision's `pages` directory, and the revision's `decomposition` if given;
+ * `contents` replaces page files' HTML.
+ */
+function stubCms(names = Object.keys(files), decomposition?: object, contents: Record<string, string> = {}) {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input) => {
         const url = String(input);
 
@@ -56,7 +60,7 @@ function stubCms(names = Object.keys(files), decomposition?: object) {
         const name = url.split('/').pop()!;
 
         return url.startsWith(`/rest/devtools/packages/design-studio/files-private/${pages}/`) && files[name]
-            ? new Response(files[name])
+            ? new Response(contents[name] ?? files[name])
             : Response.json({}, { status: 404 });
     }));
 }
@@ -660,7 +664,8 @@ describe('TemplateCanvas', () => {
             expect(screen.queryByText('“Tag type 1” created')).not.toBeInTheDocument();
             expect(page.commands().at(-1)).toBe('clear');
             // Its area is the box around them.
-            expect(groupsSent(page.sent()).at(-1)).toEqual([{ areaId: 1, memberIds: [2, 3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false }]);
+            // Unconfirmed until Confirm: to review (mockup `.gtag.todo`).
+            expect(groupsSent(page.sent()).at(-1)).toEqual([{ areaId: 1, memberIds: [2, 3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Tag type 1 · Review' }]);
 
             // Confirmed, its settings closed: the page is selectable again.
             act(() => {
@@ -831,9 +836,9 @@ describe('TemplateCanvas', () => {
             await vi.waitFor(() => expect(useTagTypeStore.getState().openTagTypeId).toBe('tt-2'));
             expect(screen.queryByText('“Tag type 1 list” created')).not.toBeInTheDocument();
             expect(groupsSent(page.sent()).at(-1)).toEqual([
-                { areaId: 2, memberIds: [3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false },
-                { areaId: 4, memberIds: [5], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false },
-                { areaId: 1, memberIds: [], label: 'Tag type 1 list', kind: 'content', isGhost: false, isHovered: false },
+                { areaId: 2, memberIds: [3], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Tag type 1 · Review' },
+                { areaId: 4, memberIds: [5], label: 'Tag type 1', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Tag type 1 · Review' },
+                { areaId: 1, memberIds: [], label: 'Tag type 1 list', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Tag type 1 list · Review' },
             ]);
         });
 
@@ -891,6 +896,35 @@ describe('TemplateCanvas', () => {
             expect(page.commands().at(-1)).toBe('clear');
         });
 
+        it('draws GenAIx\'s proposals only as they appear (`useDecompose`), each to review', async () => {
+            const heading = element(1, null, 'h1', 'heading', 'body > h1');
+            const text = element(2, null, 'p', 'text', 'body > p');
+            const tagTypes = [
+                { id: 'tt-1', name: 'Title', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }], parts: [] },
+                { id: 'tt-2', name: 'Intro', kind: 'content', reusable: false, confirmed: false, source: 'ai', spots: [{ region_id: 'rg-2', page_type: 'home', selector: 'body > p' }], parts: [] },
+            ];
+
+            act(() => {
+                useDecomposeStore.getState().running(new AbortController());
+                useDecomposeStore.getState().revealing(['tt-2']);
+            });
+            stubCms(undefined, { revision_id: 'r0002-7f3a', page_types: [], tag_types: tagTypes });
+            await renderCanvas();
+
+            const { page } = await openHome([heading, text], [1]);
+
+            await vi.waitFor(() => expect(groupsSent(page.sent()).at(-1)).toEqual([
+                { areaId: 1, memberIds: [], label: 'Title', kind: 'content', isGhost: false, isHovered: false },
+            ]));
+
+            act(() => useDecomposeStore.getState().showNext());
+            await vi.waitFor(() => expect(groupsSent(page.sent()).at(-1)).toEqual([
+                { areaId: 1, memberIds: [], label: 'Title', kind: 'content', isGhost: false, isHovered: false },
+                { areaId: 2, memberIds: [], label: 'Intro', kind: 'content', isGhost: false, isHovered: false, reviewTitle: 'Intro · Review' },
+            ]));
+            act(() => useDecomposeStore.getState().reset());
+        });
+
         it('refuses to change an integration tag type, saying why, and links a look-alike area with a click on its label', async () => {
             const card = (n: number) => [
                 element(10 * n, null, 'article', 'container', `body > article:nth-of-type(${n})`, 'card'),
@@ -943,6 +977,32 @@ describe('TemplateCanvas', () => {
             ] }]));
         });
 
+        it('draws a tag type GenAIx proposed with selectors of its own, and shows its place and parts when it is opened', async () => {
+            const proposed = {
+                id: 'tt-intro', name: 'Intro', kind: 'content', confirmed: false, source: 'ai',
+                spots: [{ region_id: 'rg-intro', page_type: 'home', selector: 'section.intro' }],
+                parts: [{ id: 'headline', name: 'Headline', element: '.intro h1', editors: 'editable' }],
+            };
+            const area = { ...heading, id: 5, tag: 'section', kind: 'container', text: '', selector: 'body > main > section.intro', className: 'intro' } as FrameElement;
+            const headline = { ...heading, id: 6, parentId: 5, selector: 'body > main > section.intro > div > h1' } as FrameElement;
+
+            stubCms(undefined, { revision_id: 'r0002-7f3a', page_types: [], tag_types: [proposed] }, {
+                'home.en.html': '<main><section class="intro"><div><h1>Home page</h1></div></section><section></section></main>',
+                'home.de.html': '<main><section class="intro"><div><h1>Startseite</h1></div></section><section></section></main>',
+            });
+            await renderCanvas();
+
+            const { page } = await openHome([area, headline], []);
+
+            await vi.waitFor(() => expect(groupsSent(page.sent()).at(-1)).toEqual([expect.objectContaining({ areaId: 5, memberIds: [6], label: 'Intro' })]));
+
+            act(() => useTagTypeStore.getState().openSettings('tt-intro'));
+            await vi.waitFor(() => expect(page.sent().filter((message) => message.type === 'gx-frame-focus').at(-1)?.focus)
+                .toMatchObject({ holeIds: [5], pins: [{ elementId: 6, number: 1 }] }));
+            // Only read differently: nothing to save.
+            expect(selectIsDirty(useTagTypeStore.getState())).toBe(false);
+        });
+
         it('lets the places hovered in the Tag types list glow in the page, and none once they are left', async () => {
             const tagTypes = [
                 { id: 'tt-1', name: 'Intro', kind: 'content', reusable: false, confirmed: true, source: 'hand', spots: [{ region_id: 'rg-1', page_type: 'home', selector: 'body > h1' }, { region_id: 'rg-2', page_type: 'home', selector: 'body > p' }], parts: [{ id: 'p1', name: 'text', element: ':scope', field_types: ['text'], editors: 'editable' }] },
@@ -985,21 +1045,21 @@ describe('TemplateCanvas saving', () => {
 
     /**
      * A CMS with set 12 (node 41, publishing into content repository 3) and its page files, whose revision's
-     * `decomposition.json` has `pageTypes`, and `portals` assigned to node 41. Its package storage keeps what is
+     * `decomposition.json` has `pageTypes` and `tagTypes`, and `portals` assigned to node 41. Its package storage keeps what is
      * uploaded and lists and serves it. Every write succeeds; templates are created with ids from 88 up; the repair
      * answers `repair` once it resolves; the merge of branch 12 has `merge`'s conflicts (`409`) or succeeds. Behind its
      * GenAIx proxy the user has the design session `s1` of the set with the design plan `p1`, whose `release` (the check)
      * answers `release`, given the request's body; a message there (the build, `design_action: save`) is passed to
      * `message` and starts the run `run1`, which has ended as `run` says. Returns the requests, as `METHOD url`.
      */
-    function stubSaveCms({ pageTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] }, release = released, message = () => {}, run = () => ({ status: 'completed' }) }: { pageTypes?: object[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] }; release?: (body: unknown) => Response | Promise<Response>; message?: (body: unknown) => unknown; run?: () => object } = {}) {
+    function stubSaveCms({ pageTypes = [], tagTypes = [], portals = [{ id: 4, keyword: 'website', name: 'Website', type: 'Java' }], repair = Promise.resolve(repaired), merge = { conflicts: [] }, release = released, message = () => {}, run = () => ({ status: 'completed' }) }: { pageTypes?: object[]; tagTypes?: TagType[]; portals?: object[]; repair?: Promise<object>; merge?: { conflicts: object[] }; release?: (body: unknown) => Response | Promise<Response>; message?: (body: unknown) => unknown; run?: () => object } = {}) {
         const requests: string[] = [];
         const stored = new Map<string, string>([
             ['branches/12/design/design.json', JSON.stringify({
                 set_id: '12', name: 'Nordlicht', status: 'reviewed', variant: 'imported', branch_id: 12, node_id: 41, current_revision: 'r0002-7f3a',
                 revisions: [{ id: 'r0002-7f3a', previous: null, label: 'Imported site.zip', by: 'ui', at: '2026-12-18T00:00:00Z' }],
             })],
-            [`${revisionDir}/decomposition.json`, JSON.stringify({ revision_id: 'r0002-7f3a', page_types: pageTypes, tag_types: [] })],
+            [`${revisionDir}/decomposition.json`, JSON.stringify({ revision_id: 'r0002-7f3a', page_types: pageTypes, tag_types: tagTypes })],
             ...Object.entries(files).map(([name, text]) => [`${pages}/${name}`, text] as [string, string]),
         ]);
         const storagePath = (url: string) => url.slice(root.length + 1).split('/').map(decodeURIComponent).join('/');
@@ -1249,6 +1309,68 @@ describe('TemplateCanvas saving', () => {
         expect(requests.some((request) => request.startsWith('POST /rest/template'))).toBe(false);
     });
 
+    it('has GenAIx build the tag types it proposed with Save, unchanged, before they can be checked', async () => {
+        const messages: unknown[] = [];
+
+        stubSaveCms({ pageTypes: savedHome, tagTypes: [{ ...intro, source: 'ai', confirmed: false }], message: (body) => messages.push(body) });
+        const user = userEvent.setup();
+
+        await renderSet();
+        const save = await screen.findByRole('button', { name: 'Save' });
+
+        expect(save).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+        await user.click(save);
+
+        // Built, though this GenAIx wrote no record of it (`built`): Save does not stay.
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(messages).toEqual([{ parts: [{ type: 'design_action', action: 'save', revision_id: 'r0002-7f3a' }] }]);
+    });
+
+    it('offers no save for proposed tag types that GenAIx has built, or never builds', async () => {
+        const built = { construct_id: 41, keyword: 'intro', parts: {}, spots: [{ region_id: 'rg-1', page_type: 'home', template_id: 88, tag: 'intro' }] };
+
+        stubSaveCms({ pageTypes: savedHome, tagTypes: [{ ...intro, source: 'ai', built }, { ...intro, id: 'tt-2', source: 'ai', kind: 'layout_only', spots: [] }] });
+        await renderSet();
+
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['a hand-made tag type that GenAIx has not built, e.g. as its build failed before a reload', undefined],
+        ['a place GenAIx has not built of a hand-made tag type it has', { construct_id: 41, keyword: 'intro', parts: {}, spots: [] }],
+    ])('offers Save, not Check, for %s', async (_case, built) => {
+        const messages: unknown[] = [];
+
+        stubSaveCms({ pageTypes: savedHome, tagTypes: [{ ...intro, source: 'hand', built }], message: (body) => messages.push(body) });
+        const user = userEvent.setup();
+
+        await renderSet();
+        const save = await screen.findByRole('button', { name: 'Save' });
+
+        expect(screen.queryByRole('button', { name: 'Check (mock)' })).not.toBeInTheDocument();
+        await user.click(save);
+
+        expect(await screen.findByRole('button', { name: 'Check (mock)' })).toBeEnabled();
+        expect(messages).toEqual([{ parts: [{ type: 'design_action', action: 'save', revision_id: 'r0002-7f3a' }] }]);
+    });
+
+    it('offers neither Save nor Check while GenAIx decomposes the set', async () => {
+        stubSaveCms({ pageTypes: savedHome });
+        await renderSet();
+        await screen.findByRole('button', { name: 'Check (mock)' });
+
+        act(() => useDecomposeStore.getState().running(new AbortController()));
+        expect(screen.queryByRole('button', { name: /^(Save|Check \(mock\))$/ })).not.toBeInTheDocument();
+        await changeTagTypes([intro]);
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+        act(() => useDecomposeStore.getState().reset());
+        expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
     it('offers no check while GenAIx still builds what was saved', async () => {
         let status = 'running';
         let polls = 0;
@@ -1313,6 +1435,31 @@ describe('TemplateCanvas saving', () => {
         await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), { timeout: 4000 });
         expect(tab().closest('[inert]')).toBeNull();
 
+        fireEvent.keyDown(document, { key: 'Escape' });
+        await waitFor(() => expect(tab()).toHaveAttribute('aria-selected', 'false'));
+    });
+
+    it('locks the canvas while GenAIx decomposes the set, under the overlay until its tag types appear', async () => {
+        stubSaveCms({ pageTypes: savedHome });
+        const user = userEvent.setup();
+
+        await renderSet();
+        await user.click(await screen.findByRole('button', { name: 'Open home' }));
+        const tab = () => screen.getByRole('tab', { name: 'home' });
+
+        act(() => useDecomposeStore.getState().running(new AbortController()));
+        expect(screen.getByRole('status')).toHaveTextContent('GenAIx is decomposing …');
+        expect(tab().closest('[inert]')).not.toBeNull();
+        expect(screen.getByRole('button', { name: 'Edit' }).closest('[inert]')).not.toBeNull();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(tab()).toHaveAttribute('aria-selected', 'true');
+
+        act(() => useDecomposeStore.getState().revealing(['tt-1']));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(tab().closest('[inert]')).not.toBeNull();
+
+        act(() => useDecomposeStore.getState().reset());
+        expect(tab().closest('[inert]')).toBeNull();
         fireEvent.keyDown(document, { key: 'Escape' });
         await waitFor(() => expect(tab()).toHaveAttribute('aria-selected', 'false'));
     });

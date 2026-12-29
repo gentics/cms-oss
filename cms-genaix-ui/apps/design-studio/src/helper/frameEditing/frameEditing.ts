@@ -36,6 +36,9 @@ export interface FrameEditingColors {
     tagContent: string;
     tagStatic: string;
     tagIntegration: string;
+    /** The dot of a tag type to review (mockup `.gtag .tdot`: `--warning-bg`, ringed in `--warning`). */
+    warning: string;
+    warningBg: string;
 }
 
 /** What the Studio tells the frame: sent with the page (`editing`) and again on each change (`gx-frame-editing`). */
@@ -111,6 +114,11 @@ export interface FrameGroup {
     isGhost: boolean;
     /** Hovered in the panel's Tag types list: the frame glows (mockup `.grp.hov`). */
     isHovered: boolean;
+    /**
+     * A tag type not confirmed yet, as GenAIx proposes them: the label's title, e.g. "Card · Review", and the label gets
+     * a warning dot (mockup `.gtag.todo`, `.tdot`); absent for a confirmed one.
+     */
+    reviewTitle?: string;
 }
 
 /** A part's pin in the focus (`FrameFocus`): its element, its number in the settings, and how it is shown. */
@@ -502,10 +510,12 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
         return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function outline(kind: string, rect: DOMRect | FrameRect, label: string, areaId?: number) {
+    function outline(kind: string, rect: DOMRect | FrameRect, label: string, areaId?: number, reviewTitle?: string) {
         const place = `left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px`;
         const area = areaId === undefined ? '' : ` data-area="${areaId}"`;
-        const text = label ? `<span class="label${rect.top < 18 ? ' inside' : ''}"${area}>${escapeText(label)}</span>` : '';
+        const review = reviewTitle === undefined ? '' : ` title="${escapeText(reviewTitle)}"`;
+        const dot = reviewTitle === undefined ? '' : '<i class="todo"></i>';
+        const text = label ? `<span class="label${rect.top < 18 ? ' inside' : ''}"${area}${review}>${dot}${escapeText(label)}</span>` : '';
 
         return `<div class="${kind}" style="${place}">${text}</div>`;
     }
@@ -544,7 +554,8 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 .pc.fixed .pc-pin{background:${colors.bgSurface};color:${colors.fgSecondary};border:1.5px dashed ${colors.fgMuted}}
 .pc.hot .pc-pin,.pc.hov .pc-pin{transform:scale(1.15)}
 .label.inside{top:2px;bottom:auto;left:2px;margin:0}
-.grp>.label{top:-1.5px;right:-1.5px;bottom:auto;left:auto;margin:0;padding:4px 6px;border-radius:0 2px 0 3px;max-width:180px;overflow:hidden;text-overflow:ellipsis}`;
+.grp>.label{top:-1.5px;right:-1.5px;bottom:auto;left:auto;margin:0;padding:4px 6px;border-radius:0 2px 0 3px;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.todo{display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;background:${colors.warningBg};box-shadow:0 0 0 1.5px ${colors.warning};vertical-align:1px}`;
     }
 
     // The outlines' layer, made at first use and put back when the page removed it.
@@ -725,7 +736,7 @@ export function startFrameEditing(win: Window & typeof globalThis, initial: Fram
 
             const bounds = area.getBoundingClientRect();
 
-            html += outline(`grp ${group.kind}${group.isGhost ? ' ghost' : ''}${group.isHovered ? ' hov' : ''}`, { left: bounds.left - 3, top: bounds.top - 3, width: bounds.width + 6, height: bounds.height + 6 }, group.label, group.areaId);
+            html += outline(`grp ${group.kind}${group.isGhost ? ' ghost' : ''}${group.isHovered ? ' hov' : ''}`, { left: bounds.left - 3, top: bounds.top - 3, width: bounds.width + 6, height: bounds.height + 6 }, group.label, group.areaId, group.reviewTitle);
         }
 
         for (const element of selected) {

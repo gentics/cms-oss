@@ -342,7 +342,19 @@
                 "select": "Auswahlliste",
                 "reference": "Verweis auf Inhalte",
                 "input": "Eingabefeld"
-            }
+            },
+            "reviewTitle": "{{name}} · Prüfen"
+        },
+        "decompose": {
+            "decompose": "Mit KI zerlegen",
+            "proposeRest": "KI: Rest vorschlagen",
+            "working": "GenAIx zerlegt …",
+            "cancel": "Abbrechen",
+            "progress": "Zerlege … {{n}} von {{m}} Tagtypen",
+            "done": "Set zerlegt",
+            "nothing": "GenAIx hat keine neuen Tagtypen vorgeschlagen",
+            "failed": "Zerlegen mit KI fehlgeschlagen",
+            "noNode": "Das Set gehört zu keinem Node, daher kann GenAIx es nicht zerlegen."
         }
     }
 }

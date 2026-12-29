@@ -7,6 +7,7 @@ import { UiProvider } from '@shared/components/ui/provider';
 import { createWrapper } from '@shared/test/renderWithProviders';
 
 import type { FrameElement } from '@/helper/frameEditing/frameEditing';
+import { useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -194,6 +195,29 @@ describe('LayerTree', () => {
         expect(within(screen.getByRole('tablist', { name: 'Tag types or elements' })).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Tag types1', 'Elements8']);
         expect(screen.getByRole('tab', { name: 'Tag types' })).toHaveAttribute('aria-selected', 'true');
         expect(within(screen.getByRole('list', { name: 'Tag types of the set' })).getAllByRole('button').filter((button) => button.hasAttribute('aria-expanded')).map((button) => button.getAttribute('aria-label'))).toEqual(['Header · 1 place · Content · Confirmed']);
+    });
+
+    it('counts GenAIx\'s proposals only as they appear (`useDecompose`)', () => {
+        vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => new Promise(() => {})));
+        useTagTypeStore.getState().load('12', 'r0003-aaaa', [
+            { id: 'tt-1', name: 'Header', kind: 'layout_only', reusable: false, confirmed: false, source: 'ai', spots: [{ region_id: 'rg-1', page_type: '*', selector: '#e1' }], parts: [] },
+            { id: 'tt-2', name: 'Intro', kind: 'content', reusable: false, confirmed: false, source: 'ai', spots: [{ region_id: 'rg-2', page_type: 'home', selector: '#e2' }], parts: [] },
+        ]);
+        act(() => {
+            useDecomposeStore.getState().running(new AbortController());
+            useDecomposeStore.getState().revealing(['tt-1', 'tt-2']);
+            useEditingStore.getState().openTemplate('home');
+            useEditingStore.getState().setElements(elements);
+        });
+        render(<LayerTree />, { wrapper: createWrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } })) });
+
+        const tagTypesTab = () => screen.getByRole('tab', { name: 'Tag types' });
+
+        expect(tagTypesTab()).toHaveTextContent('Tag types0');
+        act(() => useDecomposeStore.getState().showNext());
+        expect(tagTypesTab()).toHaveTextContent('Tag types1');
+        act(() => useDecomposeStore.getState().reset());
+        expect(tagTypesTab()).toHaveTextContent('Tag types2');
     });
 
     it('says when the template has no elements yet', () => {

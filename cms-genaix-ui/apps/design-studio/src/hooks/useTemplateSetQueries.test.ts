@@ -41,6 +41,7 @@ vi.mock('@/services/templateSetService/templateSetService', async (importOrigina
     fetchSetTemplates: vi.fn(),
     fetchTemplatePage: vi.fn(),
     fetchTemplateFile: vi.fn(),
+    templateFile: (template: { files: Record<string, string> }) => Object.values(template.files)[0],
     deleteTemplateSet: vi.fn(),
     importTemplateSet: vi.fn(),
     fetchDecomposition: vi.fn(),
@@ -532,10 +533,31 @@ describe('useSaveTemplateSet', () => {
         await act(async () => load());
         await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
         expect(result.current.saving).toBeUndefined();
-        expect(queryClient.getQueryData(templateSetKeys.decomposition('s1', 'r0004-dddd'))).toEqual(built);
+        expect(queryClient.getQueryData(templateSetKeys.decomposition('s1', 'r0004-dddd', 'imported'))).toEqual(built);
         expect(queryClient.getQueryData(templateSetKeys.saved('s1', 'r0004-dddd'))).toEqual(pageTypes);
         // GenAIx's record has nothing of the tag type.
         expect(result.current.save.data?.missing).toEqual([intro.name]);
+    });
+
+    it('loads what GenAIx built with its areas named by the Studio\'s paths before the save ends', async () => {
+        const proposed = { ...intro, source: 'ai' as const, spots: [{ region_id: 'rg-1', page_type: 'home', selector: '.intro' }], parts: [{ id: 'p1', name: 'Title', element: '.intro h1', editors: 'editable' as const }] };
+
+        vi.mocked(buildDecomposition).mockResolvedValue();
+        vi.mocked(fetchTemplateSet).mockResolvedValue({ ...openSet, currentRevision: 'r0004-dddd' });
+        vi.mocked(fetchSavedPageTypes).mockResolvedValue([]);
+        vi.mocked(fetchDecomposition).mockResolvedValue({ revision_id: 'r0004-dddd', page_types: [], tag_types: [proposed] });
+        vi.mocked(fetchSetTemplates).mockResolvedValue([{ key: 'home', files: { en: 'pages/home.en.html' } }]);
+        vi.mocked(fetchTemplatePage).mockResolvedValue('<body><main><div class="intro"><h1>Hello</h1></div></main></body>');
+        const queryClient = createQueryClient();
+        const { result } = renderHook(() => useSaveTemplateSet(), { wrapper: createWrapper(queryClient) });
+
+        await act(() => result.current.mutateAsync({ set: openSet, tagTypes: null, isFirstSave: false, build: true }));
+
+        expect(queryClient.getQueryData(templateSetKeys.decomposition('s1', 'r0004-dddd', 'imported'))).toMatchObject({
+            tag_types: [{ spots: [{ selector: 'body > main > div' }], parts: [{ element: 'h1' }] }],
+        });
+        vi.mocked(fetchSetTemplates).mockReset();
+        vi.mocked(fetchTemplatePage).mockReset();
     });
 
     it('is sending until GenAIx has taken the build, though pending until it is built', async () => {

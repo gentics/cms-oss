@@ -107,6 +107,11 @@
   padding: 16px;
 }
 
+/* Only locks the layers (`inert`), without a box of its own. */
+.layers {
+  display: contents;
+}
+
 .empty {
   margin: 0;
   color: var(--fg-muted);

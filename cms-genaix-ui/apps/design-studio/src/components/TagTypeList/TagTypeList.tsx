@@ -7,6 +7,7 @@ import { Button } from '@shared/components/ui/button';
 import { shortText } from '@/helper/frameEditing/frameEditing';
 import { absolute, isOnPage, type PageView, type TagType, type TagTypeSpot } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useTagTypeActions } from '@/hooks/useTagTypeActions';
+import { hiddenIds, useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -35,7 +36,10 @@ export function TagTypeList() {
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
     const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
     const view: PageView = { pageType: templateKey ?? '', elements };
-    const listed = listedTagTypes(tagTypes, view);
+    // GenAIx's proposals not revealed yet (`useDecompose`) are not listed yet.
+    const reveal = useDecomposeStore((state) => state.reveal);
+    const hiddenTagTypeIds = new Set(hiddenIds(reveal));
+    const listed = listedTagTypes(tagTypes, view).filter((tagType) => !hiddenTagTypeIds.has(tagType.id));
 
     function toggle(id: string) {
         setClosedIds((ids) => {

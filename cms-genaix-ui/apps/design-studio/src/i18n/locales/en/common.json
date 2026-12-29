@@ -342,7 +342,19 @@
                 "select": "Choice list",
                 "reference": "Reference to content",
                 "input": "Input field"
-            }
+            },
+            "reviewTitle": "{{name}} · Review"
+        },
+        "decompose": {
+            "decompose": "Decompose with AI",
+            "proposeRest": "AI: propose the rest",
+            "working": "GenAIx is decomposing …",
+            "cancel": "Cancel",
+            "progress": "Decomposing … {{n}} of {{m}} tag types",
+            "done": "Set decomposed",
+            "nothing": "GenAIx proposed no new tag types",
+            "failed": "Decomposing with AI failed",
+            "noNode": "The set belongs to no node, so GenAIx cannot decompose it."
         }
     }
 }

@@ -436,7 +436,8 @@ test.describe('App', () => {
         const heading = page.frameLocator('iframe[title="Template home"]').getByRole('heading', { level: 1, name: 'Fair 2027' });
         const bar = page.getByRole('toolbar');
         const panel = page.getByRole('complementary', { name: 'Panel' });
-        const save = panel.getByRole('button', { name: 'Save' });
+        // The one Save above the canvas.
+        const save = page.getByRole('button', { name: 'Save', exact: true });
 
         await heading.click();
         await expect(bar).toHaveAccessibleName('1 selected');
@@ -445,7 +446,8 @@ test.describe('App', () => {
         await expect(page.getByText('“Tag type 1” created')).toBeVisible();
         await panel.getByRole('tab', { name: /Tag types/ }).last().click();
         await save.click();
-        await expect(page.getByText('Tag types saved')).toBeVisible();
+        // The set's first save, which also creates its templates in the CMS.
+        await expect(page.getByText(/^\d+ templates saved to the CMS$/)).toBeVisible();
         await expect(save).toBeHidden();
 
         await page.reload();
@@ -459,11 +461,42 @@ test.describe('App', () => {
         await expect(bar).toHaveAccessibleName('1 selected');
         await page.keyboard.press('Shift+G');
         await save.click();
-        await expect(page.getByText('Tag types saved')).toBeVisible();
+        await expect(page.getByText('Template set saved')).toBeVisible();
         await page.reload();
         await page.getByRole('button', { name: 'Open home' }).click();
         await panel.getByRole('tab', { name: /Tag types/ }).last().click();
         await expect(panel.getByRole('tabpanel', { name: 'Tag types' })).toContainText('No tag types yet.');
+    });
+
+    test('decomposes a set with AI: GenAIx\'s status, its tag types appearing, then to review', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        // The second set, after the test that saves it, as GenAIx (the dev server's stand-in, `devGenaixDesign`) writes a
+        // new revision of it, which stays until the dev server restarts.
+        await page.goto('/#/sets/15');
+
+        const panel = page.getByRole('complementary', { name: 'Panel' });
+        const decompose = panel.getByRole('button', { name: 'Decompose with AI' });
+
+        await decompose.click();
+        await expect(panel.getByRole('status')).toContainText(/Reading the templates|Proposing tag types/);
+        await expect(panel.getByRole('button', { name: 'Cancel' })).toBeVisible();
+        // The canvas is locked meanwhile, under an overlay.
+        await expect(page.getByRole('main').getByText('Please wait a moment.')).toBeVisible();
+        await expect(page.getByText('Set decomposed')).toBeVisible();
+        await expect(page.getByText('Please wait a moment.')).toBeHidden();
+        await expect(decompose).toBeHidden();
+        // GenAIx only proposed them: Save has it build them.
+        await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+        await expect(panel.getByRole('button', { name: 'AI: propose the rest' })).toBeHidden();
+
+        await page.getByRole('button', { name: 'Open home' }).click();
+        await panel.getByRole('tab', { name: /Tag types/ }).last().click();
+
+        const list = panel.getByRole('list', { name: 'Tag types of the set' });
+
+        await expect(list.getByRole('button', { name: 'Hero · 1 place · Content · Review' })).toBeVisible();
+        await expect(list.getByRole('button', { name: 'Teaser · 3 places · Content · Review' })).toBeVisible();
+        await expect(list.getByRole('button', { name: 'Header · 1 place · Layout only · Review' })).toBeVisible();
     });
 
     test('shows the panel on the left, resizes and collapses it', async ({ page }) => {

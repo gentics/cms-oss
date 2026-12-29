@@ -1110,7 +1110,7 @@ export type TemplateSetCheckResult =
  * (`design_target`, immutable; `03-genaix-api.md` §3.2). GenAIx lists only the caller's sessions, so every user has
  * their own on the shared branch (`10-design-studio.md` §3.3).
  */
-async function designSessionId(set: OpenTemplateSet): Promise<string> {
+export async function designSessionId(set: OpenTemplateSet): Promise<string> {
     const label = designSessionLabel(set.id);
     const { items: [existing] } = await listSessions({ label: [label], workflow: [DESIGN_WORKFLOW], status: ['active'] }, { limit: 1 });
 

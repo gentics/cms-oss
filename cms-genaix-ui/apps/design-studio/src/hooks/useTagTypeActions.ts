@@ -9,6 +9,7 @@ import {
     type PageView, placedOn, selectionInfo, type TagType, type TagTypeNames, type TagTypeOperation, takeOut,
 } from '@/helper/tagTypeStructure/tagTypeStructure';
 import { useCloseTagTypeSettings } from '@/hooks/useTagTypeSettings';
+import { hiddenIds, useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -59,6 +60,8 @@ export function useTagTypeActions() {
     const selectedIds = useEditingStore((state) => state.selection?.ids);
     const send = useEditingStore((state) => state.send);
     const hoveredRegionIds = useEditingStore((state) => state.hoveredRegionIds);
+    // GenAIx's proposals not revealed yet (`useDecompose`) have no frame yet.
+    const reveal = useDecomposeStore((state) => state.reveal);
     const isEditing = useEditingStore((state) => state.isEditing);
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
     const change = useTagTypeStore((state) => state.change);
@@ -277,16 +280,20 @@ export function useTagTypeActions() {
     const groups = useMemo((): FrameGroup[] => {
         const bySelector = new Map(elements.map((element) => [element.selector, element]));
         const placed = placedOn(tagTypes, view);
+        const hiddenTagTypeIds = new Set(hiddenIds(reveal));
+        const visibleTagTypes = tagTypes.filter((tagType) => !hiddenTagTypeIds.has(tagType.id));
         const kindOf = (tagType: TagType): FrameGroup['kind'] => tagType.kind === 'integration' ? 'integration' : tagType.kind === 'layout_only' ? 'static' : 'content';
 
         return [
-            ...tagTypes.flatMap((tagType) => tagType.spots.flatMap((spot) => {
+            ...visibleTagTypes.flatMap((tagType) => tagType.spots.flatMap((spot) => {
                 const area = (spot.page_type === view.pageType || spot.page_type === '*') ? bySelector.get(spot.selector) : undefined;
                 const memberIds = Array.from(placed).filter(([, owner]) => owner.regionId === spot.region_id).flatMap(([selector]) => bySelector.get(selector)?.id ?? []);
 
-                return area ? [{ areaId: area.id, memberIds, label: tagType.name, kind: kindOf(tagType), isGhost: false, isHovered: hoveredRegionIds.includes(spot.region_id) }] : [];
+                const reviewTitle = tagType.confirmed ? undefined : t('studio.tagTypes.reviewTitle', { name: tagType.name });
+
+                return area ? [{ areaId: area.id, memberIds, label: tagType.name, kind: kindOf(tagType), isGhost: false, isHovered: hoveredRegionIds.includes(spot.region_id), reviewTitle }] : [];
             })),
-            ...lookAlikes(tagTypes, view).map(({ id, area }) => ({
+            ...lookAlikes(tagTypes, view).filter(({ id }) => !hiddenTagTypeIds.has(id)).map(({ id, area }) => ({
                 areaId: area.id,
                 memberIds: [],
                 label: t('studio.tagTypes.sameAsLink', { name: tagTypes.find((tagType) => tagType.id === id)?.name ?? '' }),
@@ -295,7 +302,7 @@ export function useTagTypeActions() {
                 isHovered: false,
             })),
         ];
-    }, [tagTypes, view, elements, hoveredRegionIds, t]);
+    }, [tagTypes, view, elements, hoveredRegionIds, reveal, t]);
 
     /** The tag type whose settings are open, and its place on this template; `null` without one here, or when not editing. */
     const focused = useMemo(() => {

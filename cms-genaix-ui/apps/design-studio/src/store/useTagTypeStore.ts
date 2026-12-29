@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { missingInTemplates } from '@/helper/tagTypeSettings/tagTypeSettings';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
 
 /**
@@ -22,6 +23,11 @@ interface TagTypeState {
     tagTypes: TagType[];
     /** The tag types as loaded or saved. */
     savedTagTypes: TagType[];
+    /**
+     * Whether GenAIx has yet to build the tag types saved: `true` after a failed build, or a save without one before a
+     * decomposition; `false` once built; `null` when only the tag types themselves tell (`selectNeedsBuild`).
+     */
+    needsBuild: boolean | null;
     /** The tag type whose settings are open; `null` when none is. */
     openTagTypeId: string | null;
     /** The tag type just created whose settings are open, and the tag types before it was created. */
@@ -42,6 +48,7 @@ interface TagTypeState {
     change: (tagTypes: TagType[]) => () => boolean;
     /** They were saved as the revision `revisionId`. */
     saved: (revisionId: string, tagTypes: TagType[]) => void;
+    setNeedsBuild: (needsBuild: boolean | null) => void;
     /** Drops the unsaved changes: the tag types as last loaded or saved, the settings closed. */
     discard: () => void;
     /**
@@ -84,6 +91,7 @@ export const useTagTypeStore = create<TagTypeState>((set, get) => ({
     revisionId: null,
     tagTypes: [],
     savedTagTypes: [],
+    needsBuild: null,
     ...closed,
 
     load: (setId, revisionId, tagTypes) => {
@@ -109,6 +117,8 @@ export const useTagTypeStore = create<TagTypeState>((set, get) => ({
     },
 
     saved: (revisionId, tagTypes) => set({ revisionId, savedTagTypes: tagTypes }),
+
+    setNeedsBuild: (needsBuild) => set({ needsBuild }),
 
     discard: () => set((state) => ({ tagTypes: state.savedTagTypes, ...closed })),
 
@@ -153,10 +163,21 @@ export const useTagTypeStore = create<TagTypeState>((set, get) => ({
         return true;
     },
 
-    reset: () => set({ setId: null, revisionId: null, tagTypes: [], savedTagTypes: [], ...closed }),
+    reset: () => set({ setId: null, revisionId: null, tagTypes: [], savedTagTypes: [], needsBuild: null, ...closed }),
 }));
 
 /** Whether the tag types changed since they were loaded or saved. */
 export function selectIsDirty(state: Pick<TagTypeState, 'tagTypes' | 'savedTagTypes'>) {
     return state.tagTypes !== state.savedTagTypes;
+}
+
+/**
+ * Whether GenAIx has yet to build tag types that are saved (`needsBuild`). Where the Studio does not know, e.g. after a
+ * reload, GenAIx's record of its build tells (`missingInTemplates`; "A tag type without `built` is not built",
+ * `12-design-studio-files.md` §3), for tag types made by hand and proposed alike: a decomposition only writes a
+ * revision, and a build may have failed after the save. Not told by the record: a failed build of a change to, or the
+ * removal of, a tag type built before.
+ */
+export function selectNeedsBuild({ needsBuild, tagTypes }: Pick<TagTypeState, 'needsBuild' | 'tagTypes'>) {
+    return needsBuild ?? missingInTemplates(tagTypes).length > 0;
 }

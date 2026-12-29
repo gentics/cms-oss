@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@shared/components/ui/
 import { TagTypeList } from '@/components/TagTypeList/TagTypeList';
 import { type FrameElement, shortText } from '@/helper/frameEditing/frameEditing';
 import { tagTypesOn } from '@/helper/tagTypeStructure/tagTypeStructure';
+import { hiddenIds, useDecomposeStore } from '@/store/useDecomposeStore';
 import { useEditingStore } from '@/store/useEditingStore';
 import { useTagTypeStore } from '@/store/useTagTypeStore';
 
@@ -48,8 +49,11 @@ export function LayerTree() {
     const send = useEditingStore((state) => state.send);
     const templateKey = useEditingStore((state) => state.templateKey);
     const tagTypes = useTagTypeStore((state) => state.tagTypes);
-    // The tag types with a place on the open template, as the list shows them (mockup `ord.length`).
-    const tagTypeCount = tagTypesOn(tagTypes, templateKey ?? '').length;
+    const reveal = useDecomposeStore((state) => state.reveal);
+    // The tag types with a place on the open template, as the list shows them (mockup `ord.length`): GenAIx's proposals
+    // only as they appear (`useDecompose`).
+    const hiddenTagTypeIds = new Set(hiddenIds(reveal));
+    const tagTypeCount = tagTypesOn(tagTypes, templateKey ?? '').filter((tagType) => !hiddenTagTypeIds.has(tagType.id)).length;
     // Elements while there are no tag types (mockup `hTreeTab`: "Tagtypen" once there is one).
     const [view, setView] = useState<View>(tagTypeCount > 0 ? 'tagTypes' : 'elements');
     const [openIds, setOpenIds] = useState<ReadonlySet<number>>(new Set());

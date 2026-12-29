@@ -1,0 +1,23 @@
+/* The panel's head with the AI decomposition (mockup `.hhead`): above the layers or the empty text. */
+.head {
+  margin-bottom: 12px;
+}
+
+/* While GenAIx works or its tag types appear (mockup `.decomp-progress`): the status with the dots, "Cancel" beside. */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 12px;
+}
+
+.status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--fg-secondary);
+  font-size: var(--font-size-sm);
+}

@@ -7,6 +7,7 @@ import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
 import { buildTemplateDocument, pageInAnyRevision, type TemplateDocument } from '@/helper/designPage/designPage';
+import { hasForeignSelectors, mapGenaixSelectors } from '@/helper/mapGenaixSelectors/mapGenaixSelectors';
 import { sampleKey } from '@/helper/previewTags/previewTags';
 import { missingInTemplates } from '@/helper/tagTypeSettings/tagTypeSettings';
 import type { TagType } from '@/helper/tagTypeStructure/tagTypeStructure';
@@ -32,6 +33,7 @@ import {
     type SavedPageType,
     saveTagTypes,
     saveTemplateSet,
+    templateFile,
     type TemplateSet,
     TemplateSetNameTakenError,
 } from '@/services/templateSetService/templateSetService';
@@ -60,8 +62,8 @@ export const templateSetKeys = {
     file: (id: string, path: string) => ['template-sets', 'set', id, 'file', path] as const,
     /** The page types of a revision of a set that its first save gave a CMS template (`fetchSavedPageTypes`). */
     saved: (id: string, revisionId: string) => ['template-sets', 'set', id, 'saved', revisionId] as const,
-    /** The `decomposition.json` of a revision of a set. */
-    decomposition: (id: string, revisionId: string) => ['template-sets', 'set', id, 'decomposition', revisionId] as const,
+    /** The `decomposition.json` of a revision of a set, read with the pages of a variant (`useDecomposition`). */
+    decomposition: (id: string, revisionId: string, variant: string | null) => ['template-sets', 'set', id, 'decomposition', revisionId, variant] as const,
     /** The mutation that deletes a set (`useDeleteTemplateSet`), for the deletes under way (`useDeletingTemplateSetIds`). */
     deleteSet: () => ['template-sets', 'delete'] as const,
     /** The mutation that saves a set (`useSaveTemplateSet`), for the save under way (`useSavingTemplateSet`). */
@@ -359,7 +361,7 @@ async function loadBuiltRevision(queryClient: QueryClient, id: string, builtRevi
             const { currentRevision } = set;
 
             const [decomposition] = await Promise.all([
-                queryClient.fetchQuery({ queryKey: templateSetKeys.decomposition(id, currentRevision), queryFn: ({ signal }) => fetchDecomposition(id, currentRevision, signal), staleTime: Infinity, retry: false }),
+                queryClient.fetchQuery({ queryKey: templateSetKeys.decomposition(id, currentRevision, set.variant), queryFn: ({ signal }) => loadDecomposition(id, currentRevision, set.variant, signal), staleTime: Infinity, retry: false }),
                 queryClient.fetchQuery({ queryKey: templateSetKeys.saved(id, currentRevision), queryFn: ({ signal }) => fetchSavedPageTypes(id, currentRevision, signal), staleTime: Infinity, retry: false }),
             ]);
 
@@ -412,16 +414,32 @@ export function usePublishTemplateSet() {
     });
 }
 
+// The decomposition of a revision (`fetchDecomposition`), its areas and parts named by the Studio's paths: what others
+// named, as GenAIx does, is looked up in the revision's pages (`mapGenaixSelectors`), which are read for that only. A page's
+// first language is read, as its translations are built alike.
+async function loadDecomposition(id: string, revisionId: string, variant: string | null, signal: AbortSignal) {
+    const decomposition = await fetchDecomposition(id, revisionId, signal);
+
+    if (variant === null || !hasForeignSelectors(decomposition.tag_types)) {
+        return decomposition;
+    }
+
+    const templates = await fetchSetTemplates(id, revisionId, variant, signal);
+    const pages = await Promise.all(templates.map(async (template) => [template.key, await fetchTemplatePage(templateFile(template, ''), signal)] as const));
+
+    return { ...decomposition, tag_types: mapGenaixSelectors(decomposition.tag_types, Object.fromEntries(pages)) };
+}
+
 /**
- * The decomposition of the revision `revisionId` of the set `id` (`fetchDecomposition`); none, without a request,
- * unless `isEnabled` (a set without a variant has none). A revision never changes, so it is not read again while
- * cached. A notification once loading it has failed for good.
+ * The decomposition of the revision `revisionId` of the set `id`, whose variant is `variant` (`loadDecomposition`);
+ * none, without a request, for a set without a variant (`null`). A revision never changes, so it is not read again
+ * while cached. A notification once loading it has failed for good.
  */
-export function useDecomposition(id: string, revisionId: string, isEnabled = true) {
+export function useDecomposition(id: string, revisionId: string, variant: string | null) {
     return useQuery({
-        queryKey: templateSetKeys.decomposition(id, revisionId),
-        queryFn: ({ signal }) => fetchDecomposition(id, revisionId, signal),
-        enabled: isEnabled,
+        queryKey: templateSetKeys.decomposition(id, revisionId, variant),
+        queryFn: ({ signal }) => loadDecomposition(id, revisionId, variant, signal),
+        enabled: variant !== null,
         staleTime: Infinity,
         meta: { errorMessageKey: 'studio.tagTypes.loadFailed' },
     });

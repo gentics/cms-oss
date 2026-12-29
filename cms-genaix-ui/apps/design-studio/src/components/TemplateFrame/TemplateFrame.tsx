@@ -408,6 +408,8 @@ function editingSettings(isEditing: boolean, t: TFunction, _theme: string): Fram
             tagContent: token('--success'),
             tagStatic: token('--fg-muted'),
             tagIntegration: token('--fg-primary'),
+            warning: token('--warning'),
+            warningBg: token('--warning-bg'),
         },
     };
 }

@@ -151,6 +151,8 @@ export interface SessionFilters {
     plan_status?: PlanStatus[];
     workflow?: string[];
     q?: string;
+    /** Only sessions carrying every one of these labels, matched exactly (since rc.3). */
+    label?: string[];
 }
 
 // GET /me: identity, capabilities and MCP connection status.
@@ -319,6 +321,12 @@ export function postMessage(sessionId: string, body: MessageCreateBody): Promise
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
+}
+
+// GET /sessions/{session_id}/runs/{run_id}: the run's status, `error` and usage. The contract's polling fallback
+// for a client that does not follow the event stream.
+export function getRun(sessionId: string, runId: string): Promise<Run> {
+    return genaixRequest<Run>(`/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}`);
 }
 
 // POST /sessions/{session_id}/runs/{run_id}/cancel: `202` with the run, now `cancelling`; the stream

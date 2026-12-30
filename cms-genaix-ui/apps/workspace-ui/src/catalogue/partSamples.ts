@@ -322,15 +322,15 @@ const fileUnnamed: FileRefPart = { type: 'file_ref', file_id: '0f3e9a21-5c84-4b1
 const designRevision: DesignRevisionPart = {
     type: 'design_revision',
     revision_id: 'r0004-7f3a',
-    previous_revision_id: 'r0003-c21e',
-    package: 'design-umdasch-2026-11',
-    path: 'revisions/r0004-7f3a',
+    previous_revision_id: 'r0003-9e04',
+    label: 'Decomposed by hand, 3 tag types proposed',
+    status: 'decomposed',
+    variants: ['b'],
     pages: [
-        { page_key: 'home', language: 'de', file: 'pages/home.de.html' },
-        { page_key: 'home', language: 'en', file: 'pages/home.en.html' },
+        { variant: 'b', page_type: 'home', language: 'de', file: 'variants/b/pages/home.de.html' },
+        { variant: 'b', page_type: 'home', language: 'en', file: 'variants/b/pages/home.en.html' },
     ],
-    status: 'verified',
-    text: 'Revision r0004-7f3a, verified.',
+    text: 'Revision r0004-7f3a, decomposed.',
 };
 
 const unknownWithText: UnknownPart = { type: 'chart_v2', text: 'Aufrufe der letzten 30 Tage: 12 840 (+14 %).', series: [1, 2, 3] };

@@ -1,5 +1,5 @@
 import { Select as SelectPrimitive } from '@base-ui/react/select';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon } from 'lucide-react';
 
 import { cn } from './utils';
 
@@ -11,16 +11,25 @@ function Select<Value, Multiple extends boolean | undefined = false>(props: Sele
     return <SelectPrimitive.Root {...props} />;
 }
 
-/** `fullWidth`: as wide as its container, as a text field is (e.g. in a settings review). */
-function SelectTrigger({ className, children, fullWidth = false, ...props }: SelectPrimitive.Trigger.Props & { fullWidth?: boolean }) {
+/**
+ * `fullWidth`: as wide as its container, as a text field is (e.g. in a settings review). `size="compact"`: a choice
+ * inside a line of small muted text, as wide as its value, without a border, tinted on hover (the Design Studio's
+ * field role, mockup `.hprow .psel`); its text starts where a text field's text starts (`-ml-4`).
+ */
+function SelectTrigger({ className, children, fullWidth = false, size = 'default', ...props }: SelectPrimitive.Trigger.Props & { fullWidth?: boolean; size?: 'default' | 'compact' }) {
+    const isCompact = size === 'compact';
+
     return (
         <SelectPrimitive.Trigger
             data-slot="select-trigger"
             data-width={fullWidth ? 'full' : undefined}
+            data-size={isCompact ? 'compact' : undefined}
             className={cn(
                 fullWidth && 'w-full',
-                'inline-flex h-32 min-w-[160px] cursor-pointer items-center justify-between gap-8 rounded-md border border-line-field bg-surface px-8 py-6 text-base leading-normal text-ink transition-colors',
-                'focus-visible:border-azure focus-visible:shadow-[0_0_0_3px_rgba(var(--interactive-rgb),.16)] data-popup-open:border-azure',
+                isCompact
+                    ? 'inline-flex min-w-0 max-w-full -ml-4 cursor-pointer items-center gap-4 rounded-sm px-4 text-xs leading-[1.45] text-muted transition-colors hover:bg-azure/10 hover:text-slate data-popup-open:bg-azure/10 data-popup-open:text-slate'
+                    : 'inline-flex h-32 min-w-[160px] cursor-pointer items-center justify-between gap-8 rounded-md border border-line-field bg-surface px-8 py-6 text-base leading-normal text-ink transition-colors',
+                !isCompact && 'focus-visible:border-azure focus-visible:shadow-[0_0_0_3px_rgba(var(--interactive-rgb),.16)] data-popup-open:border-azure',
                 'aria-invalid:border-err/55 aria-invalid:bg-errbg data-invalid:border-err/55 data-invalid:bg-errbg',
                 'data-disabled:cursor-not-allowed data-disabled:opacity-42',
                 className,
@@ -28,12 +37,20 @@ function SelectTrigger({ className, children, fullWidth = false, ...props }: Sel
             {...props}
         >
             {children}
-            <SelectPrimitive.Icon className="text-slate">
-                <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
-                    <path d="M5 1 9.5 5.5h-9z" />
-                    <path d="M5 13 .5 8.5h9z" />
-                </svg>
-            </SelectPrimitive.Icon>
+            {isCompact
+                ? (
+                    <SelectPrimitive.Icon className="flex">
+                        <ChevronDownIcon size={12} aria-hidden="true" />
+                    </SelectPrimitive.Icon>
+                )
+                : (
+                    <SelectPrimitive.Icon className="text-slate">
+                        <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+                            <path d="M5 1 9.5 5.5h-9z" />
+                            <path d="M5 13 .5 8.5h9z" />
+                        </svg>
+                    </SelectPrimitive.Icon>
+                )}
         </SelectPrimitive.Trigger>
     );
 }

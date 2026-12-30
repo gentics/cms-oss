@@ -1,0 +1,48 @@
+/* A refused check: one row per failing check, its kind, its label and GenAIx's message. */
+.checks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.label {
+  font-weight: 500;
+}
+.message {
+  grid-column: 2;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  white-space: pre-line;
+}
+.blocking,
+.warning {
+  padding: 0 8px;
+  border-radius: var(--corner-full);
+  font-size: var(--font-size-sm);
+}
+.blocking {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+/* The acknowledged check is running: the icon turns until it is done. */
+.spinner {
+  animation: spin var(--duration-attention) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

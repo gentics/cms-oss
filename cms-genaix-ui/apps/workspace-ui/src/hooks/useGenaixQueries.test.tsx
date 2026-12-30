@@ -3,12 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import { GenaixApiError } from '@shared/services/apiService/apiService';
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 import { stubUploads } from '@shared/test/stubUploads';
 
 import { pendingFileSource } from '@/helper/composerParts/composerParts';
-import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@/helper/sessionAuthorization/sessionAuthorization';
 import { selectSession, useWorkspaceEventStore } from '@/store/useWorkspaceEventStore';
 
 import { useAnswerInteraction,
@@ -27,7 +27,7 @@ import { useAnswerInteraction,
 } from './useGenaixQueries';
 
 // The CMS credential has tests of its own (`sessionAuthorization.test.ts`); here only where it goes.
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     newSessionCmsAuthorization: vi.fn(),
     ensureSessionCmsAuthorization: vi.fn(),
 }));

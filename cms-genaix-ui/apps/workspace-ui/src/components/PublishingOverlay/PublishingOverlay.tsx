@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
-import { ThinkingDots } from '@/components/ThinkingIndicator/ThinkingIndicator';
+import { ThinkingDots } from '@shared/components/ThinkingDots/ThinkingDots';
 
 import styles from './PublishingOverlay.module.css';
 

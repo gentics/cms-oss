@@ -3,6 +3,7 @@ import { CheckIcon, ExternalLinkIcon, EyeIcon, MessagesSquareIcon, SendIcon } fr
 import { Fragment, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Topbar } from '@shared/components/Topbar/Topbar';
 import { Button } from '@shared/components/ui/button';
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
 import type { PlanState, Publication } from '@shared/services/apiService/genaix/types';
@@ -10,7 +11,6 @@ import type { PlanState, Publication } from '@shared/services/apiService/genaix/
 import { Composer, type ComposerHandle } from '@/components/Composer/Composer';
 import { RecentSessions } from '@/components/RecentSessions/RecentSessions';
 import { TaskDrawer } from '@/components/TaskDrawer/TaskDrawer';
-import { Topbar } from '@/components/Topbar/Topbar';
 import { pagePublicationsOf } from '@/helper/planActions/planActions';
 import { readOnlyPreviewUrl } from '@/helper/previewUrl/previewUrl';
 import { usePlanState } from '@/hooks/useGenaixQueries';

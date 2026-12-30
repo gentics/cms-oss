@@ -60,6 +60,7 @@ export type UserVerbatimPart = GenaixSchema<'UserVerbatimPart'>;
 export type UserFileRefPart = GenaixSchema<'UserFileRefPart'>;
 export type UserSettingPart = GenaixSchema<'UserSettingPart'>;
 export type UserPlanItem = GenaixSchema<'UserPlanItem'>;
+export type UserDesignActionPart = GenaixSchema<'UserDesignActionPart'>;
 // Prefixed so it does not shadow the DOM `Event` type.
 export type GenaixEvent = GenaixSchema<'Event'>;
 export type GenaixEventType = GenaixSchema<'EventType'>;
@@ -147,3 +148,8 @@ export type Check = GenaixSchema<'Check'>;
 export type PlanItem = GenaixSchema<'PlanItem'>;
 export type PlannedObject = GenaixSchema<'PlannedObject'>;
 export type DerivedSettings = GenaixSchema<'DerivedSettings'>;
+
+// Design Studio (since rc.7): where a session designs (`SessionContext.design_target`), and the format of a
+// revision's `decomposition.json` in the CMS (not a wire type, `12-design-studio-files.md` §3)
+export type DesignTarget = GenaixSchema<'DesignTarget'>;
+export type DesignDecomposition = GenaixSchema<'DesignDecomposition'>;

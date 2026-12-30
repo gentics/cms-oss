@@ -1,12 +1,12 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Topbar } from '@shared/components/Topbar/Topbar';
 import { useCmsUser } from '@shared/hooks/useCmsAuth';
 
 import { Composer, type ComposerHandle } from '@/components/Composer/Composer';
 import { RecentSessions } from '@/components/RecentSessions/RecentSessions';
 import { TaskDrawer } from '@/components/TaskDrawer/TaskDrawer';
-import { Topbar } from '@/components/Topbar/Topbar';
 import { useSessionStart } from '@/hooks/useSessionStart';
 
 import styles from './DashboardPage.module.css';

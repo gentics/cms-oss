@@ -1,0 +1,27 @@
+/* The canvas, with the notice centred on it when the user may not use the Studio. */
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 24px;
+  background: var(--bg-canvas);
+  color: var(--fg-primary);
+}
+
+.notice {
+  max-width: 440px;
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: var(--font-size-lg);
+  font-weight: 500;
+}
+
+.body {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}

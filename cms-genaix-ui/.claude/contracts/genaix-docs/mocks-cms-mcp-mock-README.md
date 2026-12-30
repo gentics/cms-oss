@@ -91,6 +91,7 @@ bootstraps the bearer token in the first place):
 | `POST /rest/admin/token` | Body `{"name": "...", "expires": 0, "pruneOnExpiry": false}` → creates a token for the session's user, returns `{token, id, name, expires}` |
 | `GET /rest/admin/token` | Lists the session's user's tokens as `{id, name, created, expires, lastUsed}` (never the raw token again) |
 | `DELETE /rest/admin/token/{id}` | Revokes one token; it stops working for MCP auth immediately |
+| `POST /rest/branch` | Mock only: body `{"name": "...", "design": true}` → a fresh branch, with the fixture design (branch 7's design files as loaded) when `design` is set; returns `{id}`. Conformance runs start each Design Studio scenario on their own branch |
 
 `expires` is a Unix timestamp in seconds; `0` (the default) means the token never expires, and a
 past or present value is rejected with **HTTP 400**. A token is accepted for MCP auth only while
@@ -208,6 +209,26 @@ Mocked, and not representative of the real CMS:
   (`create_folder` does not check the folder permission `create` on the parent).
 - **`nodeIds` scoping is trivial**: there is exactly one node (id `1`, "Acme GmbH"), so
   cross-node behaviour cannot be exercised here.
+- **CMS branches** (since 1.0.0-rc.7, `branching.py`, after cms-oss `f-gpu-2793`'s
+  `admin_branches.textile`): constructs, templates, portal implementations and (for reads)
+  datasources take `branch`. An object is copied into the branch on its first change there and
+  keeps its id (the real CMS gives the copy an id of its own, listed in the branch, and also
+  addresses it by the original's, as `get_branch` and merge conflicts do); an object created in a branch is invisible without it. `get_branch` lists the
+  changed objects with a SHA-256 fingerprint over their contents (timestamps excluded).
+  `merge_branch` merges all or refuses with every conflict (`modified`: the default branch changed
+  the original after the copy; `deleted`: the original is gone; `duplicate`: a created construct
+  or portal implementation keyword exists in the default branch; `inuse`: the branch deletes an
+  object a page or template uses). `keep_branch_object` and `reset_branch_object` resolve one
+  object. Folder links change in a branch only for templates created in it; every template
+  counts as a master template (no channels). Pages are not branched: `render_preview` renders the
+  branch's template and returns `?branch=<id>` on the preview URL. A portal implementation
+  created in a branch cannot be assigned before the merge. Fixture branches: `7` (empty, the
+  design target) and `8` (seeded with a `deleted` and an `inuse` conflict). - **Design files** (`12-design-studio-files.md`): kept in memory per branch, standing in for the
+  CMS's API-only file storage that does not exist yet (D-252). `write_design_files` writes
+  `design.json` only with `expectCurrentRevision` naming the current revision (else `409`, the
+  conditional write G3) and never overwrites a file of a revision. Fixture `design_files.json`:
+  branch `7` holds an imported set at revision `r0004-7f3a` with five tag types, `Termine`
+  unconfirmed.
 
 ## How to add fixtures
 
@@ -216,8 +237,8 @@ only in memory. To add content:
 
 1. Edit the relevant `fixtures/*.json` file (`pages.json`, `constructs.json`, `templates.json`,
    `folders.json`, `files.json`, `images.json`, `users.json`, `groups.json`, `tokens.json`,
-   `part_types.json`, `datasources.json`). Keep ids stable and below the `next_*_id()` starting
-   counters in `state.py` (pages start at 200, constructs at 100, categories at 100, users at
+   `part_types.json`, `datasources.json`, `portal_implementations.json`, `branches.json`). Keep ids stable and below the `next_*_id()` starting
+   counters in `state.py` (pages start at 200, constructs and templates at 100, categories at 100, users at
    100, files/images at 100, folders at 100) so runtime creates never collide with fixture ids.
 2. A page's `tags` map must use tag names that exist in its template's `templateTags`, and each
    tag's `constructId`/`constructKeyword` must resolve in `constructs.json`. A construct part
@@ -247,6 +268,7 @@ python scripts/call.py create_construct '{"keyword": "my_box", "name": {"en": "M
 | `server.py` | Starlette app: MCP transport wiring, bearer auth, `tools/list`/`tools/call` dispatch, `/healthz`, `/preview/page/{id}`, the three `/rest/admin/token` routes |
 | `toolspec.py` | Loads and dereferences `tools.json`; role-visibility helper |
 | `state.py` | In-memory `Store`, seeded from `fixtures/`, plus id counters and token bookkeeping |
+| `branching.py` | CMS branches: the branch view over the default objects, copy on first change, fingerprint, merge with conflicts, keep and reset |
 | `common.py` | `ObjectRef`/`Problem` builders, list envelope, schema-driven example generator |
 | `audit.py` | JSON-lines audit log writer |
 | `handlers/` | One module per tool group; `handlers.REGISTRY` auto-collects every public function by name (a function named `search_content` implements the `search_content` tool), `handlers/forms.py` and `handlers/guidelines.py` among them |

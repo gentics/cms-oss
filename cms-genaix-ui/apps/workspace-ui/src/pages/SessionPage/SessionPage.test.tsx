@@ -27,7 +27,7 @@ vi.mock('@/components/ChatStream/ChatStream', () => ({ ChatStream: () => null })
 
 // Making sure the session holds a CMS credential before a turn is tested in
 // sessionAuthorization.test.ts; here it would take the stubbed fetch responses meant for sending.
-vi.mock('@/helper/sessionAuthorization/sessionAuthorization', () => ({
+vi.mock('@shared/helper/sessionAuthorization/sessionAuthorization', () => ({
     ensureSessionCmsAuthorization: () => Promise.resolve(),
     newSessionCmsAuthorization: () => Promise.resolve({ connection_id: 'c-1', auth_type: 'bearer', token: 'cmstok_dev_1' }),
 }));

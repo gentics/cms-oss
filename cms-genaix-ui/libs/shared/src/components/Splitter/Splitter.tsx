@@ -61,7 +61,7 @@ export function Splitter({ className, label, hidden, isDragging, value, min, max
             aria-valuemin={min}
             aria-valuemax={max}
             tabIndex={0}
-            title={t('workspace.resizeHint')}
+            title={t('splitter.resizeHint')}
             hidden={hidden}
             className={[styles.splitter, className, isDragging ? styles.dragging : ''].filter(Boolean).join(' ')}
             onPointerDown={handlePointerDown}

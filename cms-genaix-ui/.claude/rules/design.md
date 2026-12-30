@@ -297,7 +297,7 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 - **Dashboard:** eine Eingabe, sonst nichts. Oben verankert (Abstand oben `min(28vh, 280px)`), max. 660 px breit. Die Eingabe hat **keinen Kasten**: Text auf der Fläche, beim Fokus eine weiche Fläche `rgba(interactive,.07)`. Offene Aufgaben hinter einem Button oben rechts (Icon `list-checks`, Zähler-Badge); er öffnet sie als Drawer von rechts.
 - **Review:** links die Vorschau (flexibel, auf `--bg-preview-stage`), rechts ein Panel mit 400 px (340 px unter 1180 px) mit Checkliste und Veröffentlichen-Aktionen unten.
 - **Vorschau-Bühne:** Die Seite liegt als weißes Blatt (`--bg-surface`, Rand `rgba(fg-primary,.15)`, `--corner-xl`, `--elevation-1`) auf `--bg-preview-stage`, 12 px Rand. Mobil: 390 px breit, 6-px-Rahmen `rgba(fg-primary,.34)`, Radius 22 px.
-- **Overlays:** Drawer links 380 px, Aufgaben-Drawer rechts 480 px · Dialog max. 720 × 600 px · Popover 350–410 px · Toast oben rechts, max. 520 px.
+- **Overlays:** Drawer links 380 px, Aufgaben-Drawer rechts 480 px · Dialog max. 720 × 600 px · Popover 350–410 px · Toast oben rechts, max. 520 px (im Design Studio unterhalb von Topbar und Template-Leiste, damit er deren Buttons nicht verdeckt).
 - **Kundenseite in der Vorschau:** hat eigene Stile (u. a. Gewicht 600, Verläufe). Diese gelten **nicht** für die Workspace-UI.
 
 ---
@@ -354,6 +354,8 @@ Für Bedeutungen, die hier fehlen, gilt das nächstliegende Lucide-Icon.
 **Erfolg nach dem Veröffentlichen:** Marke 72 px, Radius 24 px, `--success-bg`/`--success`, Ring `8px rgba(success,.06)`; Überschrift `--font-size-2xl`; darunter die Eingabe für eine neue Session.
 
 ---
+
+**Speichern-Overlay (Design Studio; Entscheidung 2026-12-23):** Solange „Speichern“ läuft, liegt ein Overlay über dem ganzen Canvas samt Template-Leiste, aber unter der Topbar: Backdrop `rgba(var(--shadow-tone-rgb), .28)` mit `blur(4px)`, wie beim Veröffentlichen im Workspace. In der Mitte eine Karte (`--bg-surface`, `--corner-3xl`, `--elevation-modal`) mit den großen „Denkt“-Punkten (§8), wer gerade speichert (`--fg-primary`, 500), und darunter der Bitte zu warten (`--fg-secondary`). Canvas und Panel sind so lange gesperrt; das Panel wird nicht überdeckt.
 
 ## 13. Texte (Ton)
 

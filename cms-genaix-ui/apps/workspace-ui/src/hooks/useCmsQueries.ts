@@ -13,14 +13,14 @@ import {
     listCmsLanguages,
     listCmsNodePackages,
     listCmsNodes,
-    listCmsPackageInternalFiles,
+    listCmsPackageFiles,
     listCmsTemplates,
     loadCmsFolderNodeId,
     loadCmsMasterNodeId,
-    loadCmsPackageInternalFile,
+    loadCmsPackageFile,
     loadCmsPage,
     loadCmsPageTags,
-    saveCmsPackageInternalFile,
+    saveCmsPackageFile,
     saveCmsPageTag,
     searchCmsItems,
 } from '@shared/services/cmsApiService/cmsApiService';
@@ -344,7 +344,7 @@ async function listGuidelinePackages(nodeId: number, signal: AbortSignal) {
 // The guidelines of the package `packageName`: the files in its `files-internal/guidelines/` that are
 // named as guidelines (`guidelineFromFile`), unsorted.
 async function listCmsPackageGuidelines(packageName: string, signal: AbortSignal): Promise<Guideline[]> {
-    const files = await listCmsPackageInternalFiles(packageName, GUIDELINES_DIR, signal);
+    const files = await listCmsPackageFiles(packageName, 'files-internal', GUIDELINES_DIR, signal);
 
     return files.flatMap((file) => (file.directory ? [] : guidelineFromFile(packageName, file.name) ?? []));
 }
@@ -392,18 +392,18 @@ export function useCmsFolderNodeId(folderId: number | undefined) {
 }
 
 /**
- * The text of the guideline `guideline` (`loadCmsPackageInternalFile`). Asked anew on every mount and
+ * The text of the guideline `guideline` (`loadCmsPackageFile`). Asked anew on every mount and
  * whenever `invalidate`d, as the agent may have written it meanwhile. Off without a guideline.
  */
 export function useCmsGuidelineText(guideline: Guideline | undefined) {
     return useQuery({
         queryKey: cmsKeys.packageFile(guideline?.package ?? '', guideline ? guidelinePath(guideline) : ''),
-        queryFn: guideline === undefined ? skipToken : ({ signal }) => loadCmsPackageInternalFile(guideline.package, guidelinePath(guideline), signal),
+        queryFn: guideline === undefined ? skipToken : ({ signal }) => loadCmsPackageFile(guideline.package, 'files-internal', guidelinePath(guideline), signal),
     });
 }
 
 /**
- * Writes the text of a guideline (`saveCmsPackageInternalFile`), directly through the CMS, not through
+ * Writes the text of a guideline (`saveCmsPackageFile`), directly through the CMS, not through
  * the agent; the saved text goes into the cache that `useCmsGuidelineText` reads, and its draft
  * (`useGuidelineDraftStore`) is dropped, also when the editor is gone by then. A failure is an error
  * notification and keeps the draft. Not retried: the user saves again.
@@ -412,7 +412,7 @@ export function useSaveCmsGuideline() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ guideline, text }: { guideline: Guideline; text: string }) => saveCmsPackageInternalFile(guideline.package, guidelinePath(guideline), text),
+        mutationFn: ({ guideline, text }: { guideline: Guideline; text: string }) => saveCmsPackageFile(guideline.package, 'files-internal', guidelinePath(guideline), text),
         onSuccess: (_result, { guideline, text }) => {
             queryClient.setQueryData(cmsKeys.packageFile(guideline.package, guidelinePath(guideline)), text);
             useGuidelineDraftStore.getState().setDraft(guidelineDraftKey(guideline.package, guidelinePath(guideline)), undefined);

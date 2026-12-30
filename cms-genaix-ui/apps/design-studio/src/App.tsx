@@ -15,6 +15,7 @@ function App() {
     return (
         <>
             <LoginGate>
+                {/* TEMPORARY, for testing only: the access check (`DesignAccessGate`) is off. Put it back around the router before committing. */}
                 <RouterProvider router={router} />
             </LoginGate>
 

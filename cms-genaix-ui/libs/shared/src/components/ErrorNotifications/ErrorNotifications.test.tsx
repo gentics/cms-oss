@@ -8,6 +8,10 @@ import { useErrorNotificationStore } from '@shared/store/useErrorNotificationSto
 
 import { ErrorNotifications } from './ErrorNotifications';
 
+// An app's message, added as the apps add theirs: the library has none of its own for a failed action.
+i18n.addResourceBundle('en', 'common', { dashboard: { startFailed: 'The session could not be started' } }, true, true);
+i18n.addResourceBundle('de', 'common', { dashboard: { startFailed: 'Die Session konnte nicht gestartet werden' } }, true, true);
+
 function addError(messageKey: string, detail?: string) {
     act(() => {
         useErrorNotificationStore.getState().addError({ messageKey, detail });

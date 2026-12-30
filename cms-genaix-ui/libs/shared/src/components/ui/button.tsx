@@ -20,6 +20,19 @@ const buttonVariants = cva(
                 quiet: 'font-normal text-muted not-data-disabled:hover:text-slate aria-expanded:text-slate',
                 // A heading that folds its content in and out: no fill, the text turns blue on hover (design.md §2, §4.1).
                 disclosure: 'text-ink not-data-disabled:hover:text-azure',
+                // A tile that starts something new in a grid of cards (design.md §12 "Bildraster", upload tile): dashed
+                // `--border-strong` on `--bg-subtle`, content stacked and centred; it fills its grid cell.
+                tile: 'flex-col gap-8 rounded-2xl border-dashed border-line2 bg-tint font-normal whitespace-normal text-ink not-data-disabled:hover:border-azure',
+                // A row of a list in a panel that opens or selects what it names (the Design Studio's tag types, its
+                // mockup's `.tree .lrow`): full width, its content from the left, no fill until hovered (`--bg-subtle`).
+                row: 'w-full justify-start font-normal text-ink not-data-disabled:hover:bg-tint',
+                // A toggle offered beside a setting (the Design Studio's "Link all", the mockup's `.htog`): `--interactive`
+                // border and text on `--bg-surface`, tinted on hover; pressed, filled (`--interactive-fill`, white text).
+                outline: 'border-azure bg-surface text-azure not-data-disabled:hover:bg-azure/8 aria-pressed:border-akzent aria-pressed:bg-akzent aria-pressed:text-white not-data-disabled:aria-pressed:hover:bg-akzent',
+                // One choice of a segmented switch (design.md §12 "Tabs / Segmente", the mockup's `.seg button`): it shares
+                // its track (`--bg-subtle`, laid out by its user) with the others; the pressed one on `--bg-surface`, raised
+                // by `--elevation-1` at `.10` (design.md §6.3: "aktiver Segment-Knopf").
+                segment: 'min-w-0 flex-1 font-normal text-slate not-data-disabled:hover:text-ink aria-pressed:bg-surface aria-pressed:font-medium aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgba(var(--shadow-tone-rgb),.10)]',
             },
             size: {
                 default: 'px-12 py-8',
@@ -31,6 +44,10 @@ const buttonVariants = cva(
                 brand: 'gap-9 py-4 pr-8 pl-4',
                 // Inline with text, no padding of its own (meta text, `--font-size-xs`).
                 text: 'gap-4 rounded-xs p-0 text-xs',
+                // The mockup's list row: at least 36 px high.
+                row: 'min-h-36 rounded-md py-8 pr-8 pl-6',
+                // A segment of a switch, at least 32 px high (the mockup's `.tkind .hkind button`).
+                segment: 'min-h-32 gap-4 rounded-sm p-6 text-sm',
             },
         },
         defaultVariants: {
@@ -40,16 +57,20 @@ const buttonVariants = cva(
     },
 );
 
-type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants>;
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { fullWidth?: boolean };
 
-/** Button in the variants of design.md §12. Icon-only buttons need an `aria-label`. */
-function Button({ className, variant = 'secondary', size = 'default', ...props }: ButtonProps) {
+/**
+ * Button in the variants of design.md §12. Icon-only buttons need an `aria-label`. `fullWidth`: as wide as its
+ * container (e.g. the Confirm of a panel's foot, mockup `.hconfirm`).
+ */
+function Button({ className, variant = 'secondary', size = 'default', fullWidth = false, ...props }: ButtonProps) {
     return (
         <ButtonPrimitive
             data-slot="button"
             data-variant={variant}
             data-size={size}
-            className={cn(buttonVariants({ variant, size }), className)}
+            data-width={fullWidth ? 'full' : undefined}
+            className={cn(buttonVariants({ variant, size }), fullWidth && 'w-full', className)}
             {...props}
         />
     );

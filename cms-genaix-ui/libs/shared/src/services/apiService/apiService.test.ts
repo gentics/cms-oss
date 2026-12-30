@@ -14,6 +14,7 @@ import {
     genaixRetryDelay,
     getMe,
     getPlanState,
+    getRun,
     getSession,
     isRetryableGenaixError,
     listMcpConnections,
@@ -335,6 +336,18 @@ describe('routes', () => {
         expect(url).toBe('/rest/proxy/genaix/sessions/s-1/runs/r-1/cancel');
         expect(init?.method).toBe('POST');
         expect(JSON.parse(init?.body as string)).toEqual({ reason: 'User pressed Stop.' });
+    });
+
+    it('getRun reads one run of a session', async () => {
+        const run = { id: 'r-1', status: 'completed', started_at: '2026-10-07T09:22:48Z', step_count: 4 };
+        const fetchMock = stubFetch(Response.json(run));
+
+        await expect(getRun('s-1', 'r-1')).resolves.toEqual(run);
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/proxy/genaix/sessions/s-1/runs/r-1');
+        expect(init?.method ?? 'GET').toBe('GET');
     });
 
     it('answerInteraction posts the answer wrapped as InteractionAnswerRequest', async () => {

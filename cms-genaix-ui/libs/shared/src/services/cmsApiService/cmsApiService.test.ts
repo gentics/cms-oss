@@ -10,31 +10,48 @@ import {
     CmsLoginError,
     cmsPasswordLinkUrl,
     type CmsTokenInfo,
+    createCmsBranch,
     createCmsPasswordLink,
+    createCmsTemplate,
     createCmsToken,
+    deleteCmsBranch,
+    deleteCmsPackageFile,
     getCmsKeycloakConfig,
     getCmsUiLanguage,
     getCmsUser,
     getCmsUserGroups,
     isCmsFeatureActive,
     listCmsAssignableGroups,
+    listCmsBranches,
     listCmsExternalFormTypes,
     listCmsFolders,
+    listCmsMarkupLanguages,
     listCmsNodePackages,
+    listCmsNodePortalImplementations,
     listCmsNodes,
-    listCmsPackageInternalFiles,
+    listCmsPackageFiles,
+    listCmsTemplateObjectProperties,
     listCmsTemplates,
+    listCmsTemplateTags,
     loadCmsFolderNodeId,
     loadCmsMasterNodeId,
-    loadCmsPackageInternalFile,
+    loadCmsNode,
+    loadCmsPackageFile,
+    loadCmsPackageFileBlob,
     loadCmsPage,
     loadCmsPageTags,
+    loadCmsPortalImplementationFile,
     loginToCms,
     logoutFromCms,
-    saveCmsPackageInternalFile,
+    mergeCmsBranch,
+    previewCmsPage,
+    putCmsPortalImplementationFile,
+    repairCmsContentRepository,
+    saveCmsPackageFile,
     saveCmsPageTag,
     searchCmsItems,
     ssoLoginToCms,
+    uploadCmsPackageFiles,
 } from './cmsApiService';
 
 const NOW_S = 1_790_800_000;
@@ -379,6 +396,66 @@ describe('loadCmsPage', () => {
     });
 });
 
+describe('listCmsBranches', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the branches with the session cookie and the signal, and none when the CMS names none', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }], numItems: 1 }), Response.json({}));
+        const controller = new AbortController();
+
+        await expect(listCmsBranches(controller.signal)).resolves.toEqual([{ id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch', expect.objectContaining({ credentials: 'same-origin', signal: controller.signal }));
+        await expect(listCmsBranches()).resolves.toEqual([]);
+    });
+});
+
+describe('createCmsBranch', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('creates the branch with POST, its name as JSON and the session cookie, and resolves its id and name', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ branch: { id: 12, name: 'Agentur Nordlicht', cdate: 0, edate: 0 }, responseInfo: { responseCode: 'OK' } }));
+
+        await expect(createCmsBranch('Agentur Nordlicht')).resolves.toMatchObject({ id: 12, name: 'Agentur Nordlicht' });
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/branch');
+        expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+        expect(JSON.parse(String(init?.body))).toEqual({ name: 'Agentur Nordlicht' });
+    });
+
+    it('throws an HttpError, also for a name another branch has', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 409 }));
+
+        await expect(createCmsBranch('Taken')).rejects.toMatchObject({ name: 'HttpError', status: 409 });
+    });
+});
+
+describe('deleteCmsBranch', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('deletes the branch with DELETE and the session cookie, its id encoded in the path', async () => {
+        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
+
+        await expect(deleteCmsBranch('br 1/a')).resolves.toBeUndefined();
+
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch/br%201%2Fa', expect.objectContaining({ method: 'DELETE', credentials: 'same-origin' }));
+    });
+
+    it('throws an HttpError, also for a branch that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }), Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(deleteCmsBranch('gone')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+        await expect(deleteCmsBranch('locked')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+    });
+});
+
 describe('canPublishCmsPage', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
@@ -578,37 +655,53 @@ describe('devtools package files', () => {
         expect(fetchMock).toHaveBeenCalledWith('/rest/devtools/nodes/3/packages', expect.objectContaining({ credentials: 'same-origin' }));
     });
 
-    it('listCmsPackageInternalFiles lists one directory of files-internal', async () => {
+    it('listCmsPackageFiles lists one directory of files-internal', async () => {
         const fetchMock = stubFetchSequence(Response.json({ items: [file], numItems: 1 }));
 
-        await expect(listCmsPackageInternalFiles('corporate', 'guidelines')).resolves.toEqual([file]);
+        await expect(listCmsPackageFiles('corporate', 'files-internal', 'guidelines')).resolves.toEqual([file]);
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/corporate/files-internal?path=guidelines');
     });
 
-    it('listCmsPackageInternalFiles answers a directory that does not exist yet with no files, and throws other errors', async () => {
+    it('listCmsPackageFiles answers a directory that does not exist yet with no files, and throws other errors', async () => {
         stubFetchSequence(Response.json({}, { status: 404 }), Response.json({}, { status: 403 }));
 
-        await expect(listCmsPackageInternalFiles('corporate', 'guidelines')).resolves.toEqual([]);
-        await expect(listCmsPackageInternalFiles('corporate', 'guidelines')).rejects.toMatchObject({ status: 403 });
+        await expect(listCmsPackageFiles('corporate', 'files-internal', 'guidelines')).resolves.toEqual([]);
+        await expect(listCmsPackageFiles('corporate', 'files-internal', 'guidelines')).rejects.toMatchObject({ status: 403 });
     });
 
-    it('loadCmsPackageInternalFile returns the file as text', async () => {
+    it('loadCmsPackageFile returns the file as text', async () => {
         const fetchMock = stubFetchSequence(new Response('# Tone of voice\n', { headers: { 'Content-Type': 'text/markdown' } }));
 
-        await expect(loadCmsPackageInternalFile('corporate', file.path)).resolves.toBe('# Tone of voice\n');
+        await expect(loadCmsPackageFile('corporate', 'files-internal', file.path)).resolves.toBe('# Tone of voice\n');
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/corporate/files-internal/guidelines/10_tone-of-voice.default.md');
     });
 
-    it('loadCmsPackageInternalFile throws an HttpError for a file that does not exist', async () => {
+    it('loadCmsPackageFile throws an HttpError for a file that does not exist', async () => {
         stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
 
-        await expect(loadCmsPackageInternalFile('corporate', file.path)).rejects.toBeInstanceOf(HttpError);
+        await expect(loadCmsPackageFile('corporate', 'files-internal', file.path)).rejects.toBeInstanceOf(HttpError);
     });
 
-    it('saveCmsPackageInternalFile posts the text as a multipart part to the file\'s directory, named as the file', async () => {
+    it('loadCmsPackageFileBlob returns the file as it is, with the type the CMS answers with', async () => {
+        const fetchMock = stubFetchSequence(new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } }));
+        const blob = await loadCmsPackageFileBlob('design-messe', 'files-internal', 'design/revisions/r1/assets/logo 1.png');
+
+        expect(blob.type).toBe('image/png');
+        expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([137, 80, 78, 71]);
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/design-messe/files-internal/design/revisions/r1/assets/logo%201.png');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin' });
+    });
+
+    it('loadCmsPackageFileBlob throws an HttpError for a file that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
+
+        await expect(loadCmsPackageFileBlob('design-messe', 'files-internal', 'design/x.png')).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('saveCmsPackageFile posts the text as a multipart part to the file\'s directory, named as the file', async () => {
         const fetchMock = stubFetchSequence(new Response(null, { status: 201 }));
 
-        await expect(saveCmsPackageInternalFile('corporate', file.path, '# Tone of voice\n')).resolves.toBeUndefined();
+        await expect(saveCmsPackageFile('corporate', 'files-internal', file.path, '# Tone of voice\n')).resolves.toBeUndefined();
 
         const [url, init] = fetchMock.mock.calls[0]!;
         const part = (init?.body as FormData).get('file') as File;
@@ -620,26 +713,98 @@ describe('devtools package files', () => {
         await expect(part.text()).resolves.toBe('# Tone of voice\n');
     });
 
-    it('saveCmsPackageInternalFile posts a file of the storage\'s root to the root, with the trailing slash', async () => {
+    it('saveCmsPackageFile posts a file of the storage\'s root to the root, with the trailing slash', async () => {
         const fetchMock = stubFetchSequence(new Response(null, { status: 201 }));
 
-        await saveCmsPackageInternalFile('corporate', 'notes.md', '');
+        await saveCmsPackageFile('corporate', 'files-internal', 'notes.md', '');
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/corporate/files-internal/');
     });
 
-    it('saveCmsPackageInternalFile throws an HttpError for a refused save', async () => {
+    it('saveCmsPackageFile throws an HttpError for a refused save', async () => {
         stubFetchSequence(Response.json({ messages: [] }, { status: 400 }));
 
-        await expect(saveCmsPackageInternalFile('corporate', file.path, '')).rejects.toMatchObject({ status: 400 });
+        await expect(saveCmsPackageFile('corporate', 'files-internal', file.path, '')).rejects.toMatchObject({ status: 400 });
     });
 
     it('encodes each segment of a file\'s path, and the package name', async () => {
         const fetchMock = stubFetchSequence(new Response(''));
 
-        await loadCmsPackageInternalFile('my package', 'guidelines/tone of voice.md');
+        await loadCmsPackageFile('my package', 'files-internal', 'guidelines/tone of voice.md');
 
         expect(fetchMock.mock.calls[0]![0]).toBe('/rest/devtools/packages/my%20package/files-internal/guidelines/tone%20of%20voice.md');
+    });
+
+    it('uses the storage it is given: files-private once the CMS has it', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [] }), new Response(''), new Response(null, { status: 201 }), new Response(null, { status: 204 }));
+
+        await listCmsPackageFiles('design-x', 'files-private', 'design');
+        await loadCmsPackageFile('design-x', 'files-private', 'design/design.json');
+        await uploadCmsPackageFiles('design-x', 'files-private', 'design', [new File(['{}'], 'design.json')]);
+        await deleteCmsPackageFile('design-x', 'files-private', 'design/design.json');
+
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            '/rest/devtools/packages/design-x/files-private?path=design',
+            '/rest/devtools/packages/design-x/files-private/design/design.json',
+            '/rest/devtools/packages/design-x/files-private/design/',
+            '/rest/devtools/packages/design-x/files-private/design/design.json',
+        ]);
+    });
+
+    it('uploadCmsPackageFiles posts every file as one multipart part to the directory, each under its own name', async () => {
+        const fetchMock = stubFetchSequence(new Response(null, { status: 201 }));
+        const page = new File(['<html></html>'], 'home.de.html', { type: 'text/html' });
+        const image = new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' });
+
+        await expect(uploadCmsPackageFiles('design-x', 'files-internal', 'design/revisions/r0005-2b91/pages', [page, image])).resolves.toBeUndefined();
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+        const parts = (init?.body as FormData).getAll('file') as File[];
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(url).toBe('/rest/devtools/packages/design-x/files-internal/design/revisions/r0005-2b91/pages/');
+        expect(init?.method).toBe('POST');
+        expect(new Headers(init?.headers).has('Content-Type')).toBe(false);
+        expect(parts.map((part) => [part.name, part.type])).toEqual([['home.de.html', 'text/html'], ['logo.png', 'image/png']]);
+        await expect(parts[0]!.text()).resolves.toBe('<html></html>');
+        expect(new Uint8Array(await parts[1]!.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+    });
+
+    it('uploadCmsPackageFiles posts to the storage\'s root, with the trailing slash, for the directory \'\', and encodes the directory', async () => {
+        const fetchMock = stubFetchSequence(new Response(null, { status: 201 }), new Response(null, { status: 201 }));
+
+        await uploadCmsPackageFiles('my package', 'files-internal', '', [new File([''], 'notes.md')]);
+        await uploadCmsPackageFiles('corporate', 'files-internal', 'design/my pages', [new File([''], 'a.html')]);
+
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            '/rest/devtools/packages/my%20package/files-internal/',
+            '/rest/devtools/packages/corporate/files-internal/design/my%20pages/',
+        ]);
+    });
+
+    it('uploadCmsPackageFiles throws an HttpError for a refused upload', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 400 }));
+
+        await expect(uploadCmsPackageFiles('corporate', 'files-internal', 'design', [new File([''], 'a.html')])).rejects.toMatchObject({ name: 'HttpError', status: 400 });
+    });
+
+    it('deleteCmsPackageFile deletes the file at its path', async () => {
+        const fetchMock = stubFetchSequence(new Response(null, { status: 204 }));
+
+        await expect(deleteCmsPackageFile('my package', 'files-internal', 'guidelines/tone of voice.md')).resolves.toBeUndefined();
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/devtools/packages/my%20package/files-internal/guidelines/tone%20of%20voice.md');
+        expect(init?.method).toBe('DELETE');
+        expect(init?.credentials).toBe('same-origin');
+    });
+
+    it('deleteCmsPackageFile throws an HttpError, also for a file that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }), Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(deleteCmsPackageFile('corporate', 'files-internal', 'gone.md')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+        await expect(deleteCmsPackageFile('corporate', 'files-internal', 'locked.md')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
     });
 });
 
@@ -740,5 +905,237 @@ describe('createCmsPasswordLink', () => {
 describe('cmsPasswordLinkUrl', () => {
     it('links the editor UI\'s set-password page on this host, past single sign-on, with the token encoded', () => {
         expect(cmsPasswordLinkUrl('a.b+c')).toBe(`${window.location.origin}/editor/?skip-sso#/set-password?token=a.b%2Bc`);
+    });
+});
+
+describe('loadCmsNode', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('loads the node with the session cookie and resolves it, its root folder included', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ node: { id: 3, name: 'Website', folderId: 21 } }));
+
+        await expect(loadCmsNode(3)).resolves.toMatchObject({ id: 3, folderId: 21 });
+        expect(fetchMock).toHaveBeenCalledWith('/rest/node/3', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+});
+
+describe('listCmsNodePortalImplementations', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the portal implementations assigned to the node, and none when the CMS names none', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 4, keyword: 'website', name: 'Website' }] }), Response.json({}));
+
+        await expect(listCmsNodePortalImplementations(3)).resolves.toEqual([{ id: 4, keyword: 'website', name: 'Website' }]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/node/3/portalimplementations', expect.objectContaining({ credentials: 'same-origin' }));
+        await expect(listCmsNodePortalImplementations(3)).resolves.toEqual([]);
+    });
+});
+
+describe('putCmsPortalImplementationFile', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('puts the content in the branch, the path\'s segments encoded and the Blob\'s type as the content type', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ file: { id: 9 } }));
+        const content = new Blob(['body {}'], { type: 'text/css' });
+
+        await expect(putCmsPortalImplementationFile(4, 'static/design/12/css/my style.css', content, '12')).resolves.toBeUndefined();
+
+        const [url, init] = fetchMock.mock.calls[0]!;
+
+        expect(url).toBe('/rest/portalimplementations/4/content/static/design/12/css/my%20style.css?branch=12');
+        expect(init).toMatchObject({ method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'text/css' }, body: content });
+    });
+
+    it('sends no content type for a Blob without one, so the CMS guesses it from the name', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ file: { id: 9 } }));
+
+        await putCmsPortalImplementationFile(4, 'static/a.bin', new Blob(['x']), '12');
+
+        expect(fetchMock.mock.calls[0]![1]?.headers).toEqual({ Accept: 'application/json' });
+    });
+
+    it('throws an HttpError for a portal implementation that does not exist', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
+
+        await expect(putCmsPortalImplementationFile(4, 'templates/home.hbs', new Blob(['x']), '12')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+    });
+});
+
+describe('listCmsTemplateObjectProperties', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the object property definitions of templates', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 7, keyword: 'object.templateName', constructId: 5 }] }));
+
+        await expect(listCmsTemplateObjectProperties()).resolves.toEqual([{ id: 7, keyword: 'object.templateName', constructId: 5 }]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/objectproperty?type=template', expect.objectContaining({ credentials: 'same-origin' }));
+    });
+});
+
+describe('listCmsTemplateTags', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists a template\'s tags with their constructs, in the branch if given, and none when the CMS names none', async () => {
+        const tag = { name: 'tagtyp_1', constructId: 44, construct: { id: 44, name: 'Tagtyp 1', parts: [{ keyword: 'text', name: 'Text', type: 'STRING', editable: true }] } };
+        const fetchMock = stubFetchSequence(Response.json({ items: [tag] }), Response.json({}));
+
+        await expect(listCmsTemplateTags(13, '4')).resolves.toEqual([tag]);
+        await expect(listCmsTemplateTags(13)).resolves.toEqual([]);
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/rest/template/13/tag?embed=construct&branch=4', '/rest/template/13/tag?embed=construct']);
+    });
+});
+
+describe('listCmsMarkupLanguages', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('lists the markup languages, and none when the CMS names none', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ items: [{ id: 1, name: 'HTML', extension: 'html' }] }), Response.json({}));
+
+        await expect(listCmsMarkupLanguages()).resolves.toEqual([{ id: 1, name: 'HTML', extension: 'html' }]);
+        expect(fetchMock).toHaveBeenCalledWith('/rest/markupLanguage', expect.objectContaining({ credentials: 'same-origin' }));
+        await expect(listCmsMarkupLanguages()).resolves.toEqual([]);
+    });
+});
+
+describe('createCmsTemplate', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('creates the template in the branch with POST, its text object tags as STRING properties of their part', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ template: { id: 88, name: 'Nordlicht · home' }, responseInfo: { responseCode: 'OK' } }));
+
+        await expect(createCmsTemplate({
+            name: 'Nordlicht · home',
+            folderId: 21,
+            markupLanguageId: 1,
+            source: '',
+            textObjectTags: { 'object.templateName': { constructId: 5, part: 'text', text: 'design-12-home' } },
+        }, '12')).resolves.toEqual({ id: 88, name: 'Nordlicht · home' });
+
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/template?branch=12');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+        expect(postedBody(fetchMock)).toEqual({
+            template: {
+                name: 'Nordlicht · home',
+                folderId: 21,
+                source: '',
+                markupLanguage: { id: 1 },
+                objectTags: {
+                    'object.templateName': {
+                        name: 'object.templateName',
+                        constructId: 5,
+                        active: true,
+                        properties: { text: { type: 'STRING', stringValue: 'design-12-home' } },
+                    },
+                },
+            },
+        });
+    });
+
+    it('throws an HttpError when the CMS refuses', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(createCmsTemplate({ name: 'x', folderId: 21, markupLanguageId: 1, source: '' }, '12')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+    });
+});
+
+describe('previewCmsPage', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('renders the unsaved page in the branch with POST and resolves the HTML', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ preview: '<html>home</html>', responseInfo: { responseCode: 'OK' } }));
+
+        await expect(previewCmsPage({ name: 'Preview', folderId: 21, templateId: 88 }, 41, '12')).resolves.toBe('<html>home</html>');
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/page/preview?branch=12');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', credentials: 'same-origin' });
+        expect(postedBody(fetchMock)).toEqual({ page: { name: 'Preview', folderId: 21, templateId: 88 }, nodeId: 41 });
+    });
+
+    it('throws a refusal the CMS answers with 200 as an HttpError carrying its response code', async () => {
+        const body = { responseInfo: { responseCode: 'FAILURE', responseMessage: 'Rendering the page preview failed' }, preview: '' };
+
+        stubFetchSequence(Response.json(body));
+
+        await expect(previewCmsPage({ name: 'Preview', folderId: 21, templateId: 88 }, 41, '12')).rejects.toMatchObject({ name: 'HttpError', status: 200, body });
+    });
+});
+
+describe('loadCmsPortalImplementationFile', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('loads the file of the portal implementation in the branch, the path\'s segments encoded', async () => {
+        const fetchMock = stubFetchSequence(new Response('body {}', { headers: { 'Content-Type': 'text/css' } }));
+        const blob = await loadCmsPortalImplementationFile(4, 'static/design/12/css/my site.css', '12');
+
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/portalimplementations/4/content/static/design/12/css/my%20site.css?branch=12');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ credentials: 'same-origin' });
+        expect(blob.type).toBe('text/css');
+        expect(await blob.text()).toBe('body {}');
+    });
+
+    it('throws an HttpError for a file the branch does not have', async () => {
+        stubFetchSequence(Response.json({ messages: [] }, { status: 404 }));
+
+        await expect(loadCmsPortalImplementationFile(4, 'static/a.css', '12')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+    });
+});
+
+describe('repairCmsContentRepository', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('repairs the content repository with PUT, waiting for the end, and resolves the check\'s outcome', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ contentRepository: { id: 3, name: 'Mesh', checkStatus: 'ok', checkResult: 'All fine' }, responseInfo: { responseCode: 'OK' } }));
+
+        await expect(repairCmsContentRepository(3)).resolves.toEqual({ checkStatus: 'ok', checkResult: 'All fine' });
+        expect(fetchMock.mock.calls[0]![0]).toBe('/rest/contentrepositories/3/structure/repair?wait=0');
+        expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'PUT', credentials: 'same-origin' });
+    });
+
+    it('throws a refusal the CMS answers with 200, and one with an error status', async () => {
+        stubFetchSequence(Response.json({ responseInfo: { responseCode: 'FAILURE' } }), Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(repairCmsContentRepository(3)).rejects.toMatchObject({ name: 'HttpError', status: 200 });
+        await expect(repairCmsContentRepository(3)).rejects.toMatchObject({ name: 'HttpError', status: 403 });
+    });
+});
+
+describe('mergeCmsBranch', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('merges the branch with POST and the session cookie, its id encoded in the path', async () => {
+        const fetchMock = stubFetchSequence(Response.json({ conflicts: [], responseInfo: { responseCode: 'OK' } }));
+
+        await expect(mergeCmsBranch('12')).resolves.toBeUndefined();
+        expect(fetchMock).toHaveBeenCalledWith('/rest/branch/12/merge', expect.objectContaining({ method: 'POST', credentials: 'same-origin' }));
+    });
+
+    it('throws the conflicts of a rejected merge, and every other error as an HttpError', async () => {
+        const conflicts = [{ type: 'template', id: 88, keyword: 'Nordlicht · home', reason: 'duplicate' }];
+
+        stubFetchSequence(Response.json({ conflicts, responseInfo: { responseCode: 'FAILURE' } }, { status: 409 }), Response.json({ messages: [] }, { status: 403 }));
+
+        await expect(mergeCmsBranch('12')).rejects.toMatchObject({ name: 'CmsBranchMergeConflictError', conflicts });
+        await expect(mergeCmsBranch('12')).rejects.toMatchObject({ name: 'HttpError', status: 403 });
     });
 });

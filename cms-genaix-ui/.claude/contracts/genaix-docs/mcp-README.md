@@ -93,7 +93,7 @@ EOF
 | `content_write` | 11 | 11 | The only mutation path for content. One object per call. |
 | `constructs` | 13 | 12 | Tier 1 Handlebars construct authoring, part type and datasource discovery, and devtools package membership. |
 | `admin` | 7 | 7 | Users, groups and the permission impact preview. Scenario S4, optional. |
-| `design` | 5 | 0 | Design Studio placeholders: templates and render diff. |
+| `design` | 15 | 0 | Design Studio (phase two): templates, portal implementations, design files and the branch (read, merge, conflicts); every write in a CMS branch. `render_diff` stays future. |
 
 `tools/list` is computed per user, and whole groups disappear when the user's type-level permissions rule
 them out. A client must tolerate the list changing between calls.

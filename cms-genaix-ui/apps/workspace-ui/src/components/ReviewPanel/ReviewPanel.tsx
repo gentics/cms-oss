@@ -3,11 +3,11 @@ import { BanIcon, ChevronDownIcon, CircleAlertIcon, CircleCheckIcon, CircleDashe
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ThinkingDots } from '@shared/components/ThinkingDots/ThinkingDots';
 import { Button } from '@shared/components/ui/button';
 import type { Check, Plan, PlanState, PlanStatus, Publication } from '@shared/services/apiService/genaix/types';
 
 import { PlanHead } from '@/components/PlanBar/PlanHead';
-import { ThinkingDots } from '@/components/ThinkingIndicator/ThinkingIndicator';
 import { guidelineName } from '@/helper/guidelines/guidelines';
 import { checkSummary, isCheckForPage, isFailingCheck, isGateCheck } from '@/helper/pageChecks/pageChecks';
 import { GATED_ACTIONS, planActions, writtenPagesOf } from '@/helper/planActions/planActions';

@@ -38,6 +38,26 @@ describe('Input', () => {
         expect(values).toEqual(['a', 'ab']);
     });
 
+    it('has an inline variant, a name edited where it is shown', async () => {
+        const user = userEvent.setup();
+        const values: string[] = [];
+
+        render(
+            <>
+                <Input aria-label="Name" variant="inline" defaultValue="Teaser" onValueChange={(value) => values.push(value)} />
+                <Input aria-label="Other" />
+            </>,
+            { wrapper: UiProvider },
+        );
+
+        const field = screen.getByRole('textbox', { name: 'Name' });
+
+        expect(field).toHaveAttribute('data-variant', 'inline');
+        expect(screen.getByRole('textbox', { name: 'Other' })).not.toHaveAttribute('data-variant');
+        await user.type(field, 's');
+        expect(values).toEqual(['Teasers']);
+    });
+
     it('can be marked invalid and disabled', () => {
         render(
             <>

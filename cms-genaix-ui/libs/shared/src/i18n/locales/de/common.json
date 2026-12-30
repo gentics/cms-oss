@@ -1,6 +1,21 @@
 {
     "topbar": {
-        "brand": "Gentics Workspace"
+        "brand": "Gentics Workspace",
+        "home": "Zurück zum Dashboard",
+        "switchLanguage": "Zu {{language}} wechseln",
+        "languages": {
+            "en": "English",
+            "de": "Deutsch"
+        },
+        "darkMode": "Dunkler Modus",
+        "lightMode": "Heller Modus",
+        "logout": "Abmelden",
+        "profile": {
+            "label": "Profil",
+            "labelWithName": "Profil von {{name}}",
+            "groups_one": "Gruppe",
+            "groups_other": "Gruppen"
+        }
     },
     "login": {
         "username": "Benutzername",
@@ -67,7 +82,11 @@
             "revise_plan_missing": "Es gibt keinen Plan zum Überarbeiten.",
             "design_target_required": "Ein Design braucht ein Designziel.",
             "design_target_immutable": "Das Designziel einer Sitzung kann nicht geändert werden.",
-            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere."
+            "design_revision_conflict": "Diese Design-Revision ist veraltet: Es gibt eine neuere.",
+            "design_merge_conflict": "Das Design konnte nicht veröffentlicht werden: Es steht in Konflikt mit Änderungen, die inzwischen im CMS gemacht wurden.",
+            "design_branch_changed": "Das Design wurde seit der Prüfung geändert. Bitte die Prüfung erneut starten.",
+            "design_action_invalid": "Diese Design-Aktion ist hier nicht möglich.",
+            "design_branch_not_merged": "Die Veröffentlichung konnte nicht vermerkt werden: Das Design enthält noch Änderungen, die nicht im CMS veröffentlicht sind."
         },
         "cms": {
             "AUTHREQUIRED": "Bitte melden Sie sich im CMS an.",
@@ -91,5 +110,14 @@
         "noCmsConnection": "Es gibt keine CMS-Verbindung, mit der gearbeitet werden kann.",
         "invalidResponse": "Der Server hat eine unlesbare Antwort gesendet.",
         "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+    },
+    "workspace": {
+        "hideLeftColumn": "Linke Spalte ausblenden",
+        "showLeftColumn": "Linke Spalte einblenden",
+        "hideRightColumn": "Rechte Spalte ausblenden",
+        "showRightColumn": "Rechte Spalte einblenden"
+    },
+    "splitter": {
+        "resizeHint": "Ziehen · Doppelklick setzt zurück"
     }
 }

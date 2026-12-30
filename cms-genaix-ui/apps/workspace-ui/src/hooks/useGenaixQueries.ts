@@ -1,6 +1,7 @@
 import { skipToken, useInfiniteQuery, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { errorMessageKey } from '@shared/helper/errorMapper/errorMapper';
+import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@shared/helper/sessionAuthorization/sessionAuthorization';
 import {
     answerInteraction,
     archiveSession,
@@ -36,7 +37,6 @@ import type {
 import { useErrorNotificationStore } from '@shared/store/useErrorNotificationStore';
 
 import { partReferences, resolvePendingFileSources } from '@/helper/composerParts/composerParts';
-import { ensureSessionCmsAuthorization, newSessionCmsAuthorization } from '@/helper/sessionAuthorization/sessionAuthorization';
 import { useWorkspaceEventStore } from '@/store/useWorkspaceEventStore';
 
 /** Query keys of the GenAIx server state. */

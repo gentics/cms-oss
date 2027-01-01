@@ -149,5 +149,5 @@ consulting and custom development. Contact [sales@gentics.com](mailto:sales@gent
 
 ---
 
-Copyright (c) 2014-2026 Gentics Software GmbH. Gentics is a registered trademark of Gentics Software GmbH,
+Copyright (c) 2014-2027 Gentics Software GmbH. Gentics is a registered trademark of Gentics Software GmbH,
 see [`TRADEMARKS.md`](TRADEMARKS.md).
